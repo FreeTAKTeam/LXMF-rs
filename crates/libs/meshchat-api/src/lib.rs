@@ -167,7 +167,7 @@ fn build_router(
         .route("/api/v1/destination/{destination_hash}/lxmf-stamp-info", get(stamp_info))
         .route("/api/v1/ping/{destination_hash}/lxmf.delivery", get(unsupported))
         .route("/api/v1/interface-stats", get(interface_control::interface_stats))
-        .route("/api/v1/path-table", get(unsupported))
+        .route("/api/v1/path-table", get(path_table))
         .route("/api/v1/comports", get(interface_control::comports))
         .route("/api/v1/reticulum/interfaces", get(interface_control::interfaces))
         .route("/api/v1/reticulum/interfaces/enable", post(interface_control::enable))
@@ -361,6 +361,23 @@ async fn path_status(
         "next_hop":value.get("next_hop"),
         "next_hop_interface":value.get("next_hop_interface")
     }})))
+}
+
+/// MeshChat's path table: the daemon's `get_path_table` rows (hash, timestamp, via, hops, expires,
+/// interface), as Python MeshChat returns `Reticulum.get_path_table()`. Without a runtime bridge
+/// (embedded tests) no path is known, as `path_status` answers.
+async fn path_table(State(state): State<Arc<AppState>>) -> ApiResult {
+    let rows = match state.rpc("get_path_table", Some(json!({}))).await {
+        Ok(rows) => rows,
+        Err(ApiError(_, message)) if message == "runtime management bridge is not configured" => {
+            Value::Array(Vec::new())
+        }
+        Err(error) => return Err(error),
+    };
+    if !rows.is_array() {
+        return Err(ApiError::unavailable("daemon path table is malformed"));
+    }
+    Ok(Json(json!({ "path_table": rows })))
 }
 
 async fn drop_path(
