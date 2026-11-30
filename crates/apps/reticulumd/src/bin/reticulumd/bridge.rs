@@ -109,7 +109,7 @@ pub(super) struct TransportBridge {
     probe_destination: Option<Arc<tokio::sync::Mutex<SingleInputDestination>>>,
 }
 
-pub(super) use identity_resolver::PeerCryptoCache;
+pub(super) use identity_resolver::{identity_from_key_hex, PeerCryptoCache};
 
 #[derive(Clone, Copy)]
 pub(super) struct PeerCrypto {

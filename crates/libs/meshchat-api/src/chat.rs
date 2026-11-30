@@ -1,4 +1,7 @@
+mod announce_aspects;
 mod imported_history;
+
+pub(super) use announce_aspects::announce_aspects;
 
 use crate::{ApiError, ApiResult, AppState};
 use axum::{

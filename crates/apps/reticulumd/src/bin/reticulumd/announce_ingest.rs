@@ -1,4 +1,4 @@
-use super::bridge::{PeerCrypto, PeerCryptoCache};
+use super::bridge::{identity_from_key_hex, PeerCrypto, PeerCryptoCache};
 use reticulum_daemon::announce_names::{
     delivery_stamp_cost_from_app_data, lxmf_aspect_from_name_hash, parse_peer_name_from_app_data,
     pn_peering_cost_from_app_data, pn_stamp_cost_flexibility_from_app_data,
@@ -39,7 +39,9 @@ pub(super) async fn ingest_announce_event(
     let timestamp = now_epoch_secs_i64();
     let app_data = event.app_data.as_slice();
     let app_data_hex = (!app_data.is_empty()).then(|| hex::encode(app_data));
-    let aspect = lxmf_aspect_from_name_hash(dest.desc.name.as_name_hash_slice());
+    let name_hash = dest.desc.name.as_name_hash_slice();
+    let aspect = lxmf_aspect_from_name_hash(name_hash);
+    let announced_aspect = aspect.clone().or_else(|| other_aspect_from_name_hash(name_hash));
     drop(dest);
     let hops = Some(u32::from(event.hops));
     let interface = Some(hex::encode(event.interface.as_slice()));
@@ -99,11 +101,81 @@ pub(super) async fn ingest_announce_event(
         ) {
             log::error!("[daemon] failed to persist announce identity peer={peer}: {err}");
         }
+        if let Some(aspect) = announced_aspect.as_deref() {
+            if let Err(err) = daemon.record_announce_aspect(peer.as_str(), aspect, timestamp) {
+                log::error!(
+                    "[daemon] failed to persist announce aspect peer={peer} aspect={aspect}: {err}"
+                );
+            }
+        }
     })
     .await
     {
         log::error!("[daemon] announce persistence worker failed peer={persistence_peer}: {error}");
     }
+}
+
+/// Aspects beyond LXMF's that clients tell apart (MeshChat's visualiser shows Nomad Network
+/// nodes); LXMF's own come from `lxmf_aspect_from_name_hash`, which also drives stamp costs.
+const OTHER_ASPECTS: [(&str, &str); 2] = [("nomadnetwork", "node"), ("lxst", "telephony")];
+/// Every aspect recorded for announces, LXMF's included.
+const ALL_ASPECTS: [(&str, &str); 5] = [
+    ("lxmf", "delivery"),
+    ("lxmf", "propagation"),
+    ("lxmf", "propagation.control"),
+    OTHER_ASPECTS[0],
+    OTHER_ASPECTS[1],
+];
+
+/// The aspect `destination` was announced under, found by hashing its announced identity under
+/// each known aspect: a destination hash is the aspect's name hash plus the identity's hash.
+fn aspect_of(destination: &str, identity: rns_transport::identity::Identity) -> Option<String> {
+    ALL_ASPECTS.into_iter().find_map(|(app, aspect)| {
+        let name = rns_transport::destination::DestinationName::new(app, aspect);
+        let hash = rns_transport::destination::SingleOutputDestination::new(identity, name)
+            .desc
+            .address_hash;
+        hash.to_hex_string().eq_ignore_ascii_case(destination).then(|| format!("{app}.{aspect}"))
+    })
+}
+
+/// Names the aspect of every destination announced before aspects were recorded, from the
+/// identity its announce left behind, so clients need not wait for it to announce again.
+pub(super) fn backfill_announce_aspects(daemon: &RpcDaemon) {
+    let pending = match daemon.announce_identities_without_aspect() {
+        Ok(pending) => pending,
+        Err(err) => {
+            return log::error!(
+                "[daemon] announce aspect backfill could not read identities: {err}"
+            )
+        }
+    };
+    let found: Vec<(String, String, i64)> = pending
+        .into_iter()
+        .filter_map(|(destination, public_key, verifying_key, at)| {
+            let identity = match identity_from_key_hex(&public_key, &verifying_key) {
+                Ok(identity) => identity,
+                Err(err) => {
+                    log::debug!(
+                        "[daemon] announce aspect backfill skips destination={destination}: {err}"
+                    );
+                    return None;
+                }
+            };
+            aspect_of(&destination, identity).map(|aspect| (destination, aspect, at))
+        })
+        .collect();
+    match daemon.record_announce_aspects(&found) {
+        Ok(()) => log::info!("[daemon] named the aspect of {} earlier announces", found.len()),
+        Err(err) => log::error!("[daemon] announce aspect backfill could not save: {err}"),
+    }
+}
+
+fn other_aspect_from_name_hash(name_hash: &[u8]) -> Option<String> {
+    OTHER_ASPECTS.into_iter().find_map(|(app, aspect)| {
+        let name = rns_transport::destination::DestinationName::new(app, aspect);
+        (name.as_name_hash_slice() == name_hash).then(|| format!("{app}.{aspect}"))
+    })
 }
 
 fn announce_stamp_cost(
@@ -123,6 +195,52 @@ mod tests {
         encode_delivery_announce_app_data, encode_propagation_node_app_data,
         PropagationNodeAnnounceConfig,
     };
+
+    #[test]
+    fn an_identity_names_the_aspect_of_its_destinations() {
+        let identity = rns_transport::identity::PrivateIdentity::new_from_name("aspect-backfill")
+            .as_identity()
+            .to_owned();
+        let destination = |app: &str, aspect: &str| {
+            let name = rns_transport::destination::DestinationName::new(app, aspect);
+            rns_transport::destination::SingleOutputDestination::new(identity, name)
+                .desc
+                .address_hash
+                .to_hex_string()
+        };
+        assert_eq!(
+            aspect_of(&destination("nomadnetwork", "node"), identity).as_deref(),
+            Some("nomadnetwork.node")
+        );
+        assert_eq!(
+            aspect_of(&destination("lxmf", "delivery").to_uppercase(), identity).as_deref(),
+            Some("lxmf.delivery")
+        );
+        assert_eq!(aspect_of(&destination("example", "thing"), identity), None);
+    }
+
+    #[test]
+    fn other_aspects_are_recognised_by_name_hash() {
+        let hash = |app: &str, aspect: &str| {
+            rns_transport::destination::DestinationName::new(app, aspect)
+                .as_name_hash_slice()
+                .to_vec()
+        };
+        assert_eq!(
+            other_aspect_from_name_hash(&hash("nomadnetwork", "node")).as_deref(),
+            Some("nomadnetwork.node")
+        );
+        assert_eq!(
+            other_aspect_from_name_hash(&hash("lxst", "telephony")).as_deref(),
+            Some("lxst.telephony")
+        );
+        assert_eq!(
+            other_aspect_from_name_hash(&hash("lxmf", "delivery")),
+            None,
+            "LXMF's own are named elsewhere"
+        );
+        assert_eq!(other_aspect_from_name_hash(&hash("example", "thing")), None);
+    }
 
     #[test]
     fn announce_stamp_cost_uses_delivery_shape_for_delivery_aspect() {
