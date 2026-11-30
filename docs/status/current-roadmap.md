@@ -359,6 +359,28 @@ delivered; the guest high-load profile still needs a fresh run.
 
 ## RCH resource regressions: issues 663, 657 and 655
 
+The [#780 increment](https://github.com/FreeTAKTeam/LXMF-rs/issues/780) keeps
+a cached announce on disk once a path-table save has written it to
+`cache/announces`; the announce table then holds only the packet hash, as Python
+`Transport.cache`/`get_cached_packet` does. An announce still waiting for its
+first save, and every announce queued for retransmission, keeps its packet in
+memory, so nothing is released before it is on disk. Restore no longer reloads
+packets into memory. Path responses and `Transport::cached_announce` read
+back the file named by the live path row's packet hash, as Python does, outside
+the handler lock; path responses load on the next retransmit tick, at most 32
+files per tick, and are unpacked without re-verifying the signature. Cleanup is
+unchanged: it keeps the files that current path and tunnel rows name, which are
+the files these reads use. The test-only
+allocator probe `issue_780_cached_announce_heap_per_destination` (100,000
+destinations, 180-byte announce payload) measures 499 bytes of heap per cached
+destination on `9c62b1805` (probe added, code unchanged), 455 bytes after the
+change before a save and 107 bytes after it.
+`reticulumd` now accepts `[reticulum] announce_cache_capacity = <n>` (default
+100,000; 0 is rejected because the transport treats 0 as unbounded) to bound
+the cached-announce count. Live daemon memory, a pinned-Python path request
+against a restarted transport node, and production acceptance are not yet
+measured.
+
 The 2026-11-07 persistence allocation follow-up removes full-table MessagePack
 value trees and duplicate path metadata vectors during checkpoint saves while
 retaining shared packet references and existing publication/cleanup rules.

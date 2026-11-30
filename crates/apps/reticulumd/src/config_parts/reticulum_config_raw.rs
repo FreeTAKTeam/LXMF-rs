@@ -65,6 +65,8 @@ struct ReticulumConfigRaw {
     qlen_in_pr: Option<usize>,
     #[serde(default)]
     qlen_in_il: Option<usize>,
+    #[serde(default)]
+    announce_cache_capacity: Option<usize>,
 }
 
 impl ReticulumConfigRaw {

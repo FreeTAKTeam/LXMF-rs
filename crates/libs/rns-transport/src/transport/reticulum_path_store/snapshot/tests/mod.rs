@@ -108,7 +108,7 @@ fn assert_equivalent(new: &Snapshot, old: &SnapshotParts) {
     assert_eq!(new.packets.len(), old.2.len());
     for (new, old) in new.packets.iter().zip(&old.2) {
         assert_eq!((new.0, new.1), (old.0, old.1));
-        assert!(Arc::ptr_eq(&new.2, &old.2), "packet bodies must be shared in the same order");
+        assert!(new.2.same_as(&old.2), "packet bodies must be shared in the same order");
     }
     assert_no_fill_growth(new);
 }
@@ -271,7 +271,7 @@ fn queued_and_cached_packet_sources_both_count_and_preserve_shared_handles() {
             .iter()
             .find(|(hash, _, _)| *hash == entry.packet_hash)
             .expect("captured handle");
-        assert!(Arc::ptr_eq(&original, captured));
+        assert!(original.same_as(captured));
     }
 }
 
@@ -363,13 +363,14 @@ fn checkpoint_capture_allocation_probe() {
     assert_eq!(packets.len(), other.2.len());
     for (left, right) in packets.iter().zip(&other.2) {
         assert_eq!((left.0, left.1), (right.0, right.1));
-        assert!(Arc::ptr_eq(&left.2, &right.2));
+        assert!(left.2.same_as(&right.2));
     }
     let mut packet_digest = Sha256::new();
     for (hash, iface, packet) in &packets {
         packet_digest.update(hash.as_slice());
         packet_digest.update(iface.as_slice());
-        packet_digest.update(packet.to_bytes().expect("packet bytes"));
+        packet_digest
+            .update(packet.memory().expect("in-memory packet").to_bytes().expect("packet bytes"));
     }
     println!(
         "{}",

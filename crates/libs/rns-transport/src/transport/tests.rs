@@ -6,6 +6,8 @@ include!("tests_parts/reticulum_path_restore_bad_cache.rs");
 
 include!("tests_parts/unchanged_path_cache.rs");
 include!("tests_parts/path_save_report.rs");
+#[path = "tests_parts/announce_cache_on_disk.rs"]
+mod announce_cache_on_disk;
 #[path = "tests_parts/destination_map_prune.rs"]
 mod destination_map_prune;
 

@@ -483,12 +483,8 @@ async fn newer_cached_path_announce_survives_scheduled_queue_restart() {
     assert_eq!(report.restored_active_paths, 1);
     assert!(restored.has_path(&destination_hash).await);
     assert_eq!(tier_sizes(&restored).await, (0, 1));
-    let handler = restored.get_handler();
-    let handler = handler.lock().await;
-    let persisted = handler
-        .announce_table
-        .cached_packet_for_destination(&destination_hash)
-        .expect("restored announce cache entry");
+    let persisted =
+        restored.cached_announce(&destination_hash).await.expect("restored announce cache entry");
     assert_eq!(persisted.data, cached.data, "restart must retain the latest accepted announce");
     assert_eq!(
         persisted.context,
