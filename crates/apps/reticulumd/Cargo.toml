@@ -42,7 +42,9 @@ rustls = { workspace = true }
 rustls-pki-types = { workspace = true }
 x509-parser = { workspace = true }
 zeromq = { workspace = true, optional = true }
-mimalloc = "0.1.52"
+# #709: without no_thp, mimalloc asks Linux for 2 MiB huge pages on its arena, so
+# sparse live data keeps whole huge pages resident (120 MiB for a 12 MB heap).
+mimalloc = { version = "0.1.52", features = ["no_thp"] }
 cap = "0.1.2"
 
 [features]
