@@ -171,7 +171,7 @@ pub(super) fn persisted_identity_for_destination(
     identity_matches_destination(identity, destination_hash).then_some(identity)
 }
 
-fn identity_from_key_hex(
+pub(in super::super) fn identity_from_key_hex(
     public_key_hex: &str,
     verifying_key_hex: &str,
 ) -> Result<Identity, &'static str> {
