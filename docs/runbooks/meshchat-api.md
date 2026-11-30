@@ -59,14 +59,16 @@ export, and transport-toggle routes edit that same file. Both `[[interfaces]]`
 and `[interfaces.<name>]` layouts are supported; unrelated TOML settings and
 comments are preserved. Import/export use MeshChat's ConfigObj-style text for
 the supported interface types. `GET /api/v1/interface-stats` reads the daemon's
-live interface snapshot. Saved edits take effect after restarting `reticulumd`;
+live interface snapshot, and `GET /api/v1/path-table` the daemon's path table
+(`get_path_table`: hash, timestamp, via, hops, expires, interface), as MeshChat's
+network visualiser reads it; interface names match the interface snapshot's. Saved edits take effect after restarting `reticulumd`;
 the API does not claim to hot-apply them. Without `--config`, saved-config
 operations return HTTP 503 rather than reporting a successful write.
 
 This is a **partial implementation** of the 2.4.0 contract. Every declared
 route is registered, but operations without a matching daemon capability
 return HTTP 501 with a JSON `message`. These include audio call actions and
-binary audio WebSockets, NomadNet downloads/identify, path-table reads, delivery ping,
+binary audio WebSockets, NomadNet downloads/identify, delivery ping,
 propagation sync cancellation, and audio attachment sends. Config PATCH rejects
 keys that would need a daemon side effect. Other unsupported attachment kinds
 are rejected explicitly.
