@@ -317,6 +317,9 @@ fn spawn_meshchat_api(
         log::error!("MeshChat API bind must be loopback until an access policy is configured");
         return;
     }
+    // The API lists each announce's aspect: name those announced before aspects were recorded.
+    let backfill = daemon.clone();
+    tokio::task::spawn_blocking(move || announce_ingest::backfill_announce_aspects(&backfill));
     tokio::spawn(async move {
         if let Err(err) = meshchat_api::serve(bind, daemon, assets, state_path, config_path).await {
             log::error!("MeshChat API stopped: {err}");
