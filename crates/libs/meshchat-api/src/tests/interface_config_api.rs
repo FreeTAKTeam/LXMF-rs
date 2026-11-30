@@ -186,6 +186,13 @@ impl rns_rpc::PathLookupBridge for DiscoveryBridge {
         Ok(())
     }
 
+    fn path_table(&self, _max_hops: Option<u64>) -> Result<Value, std::io::Error> {
+        Ok(json!([{
+            "hash":"ab".repeat(16), "timestamp":1_700_000_000, "via":"cd".repeat(16), "hops":2,
+            "expires":1_700_600_000, "interface":"meshchat-tcp", "interface_hash":"ef".repeat(16),
+        }]))
+    }
+
     fn discovered_interfaces(&self) -> Result<Value, std::io::Error> {
         Ok(json!([{
             "discovery_hash":[171, 205], "name":"Hub", "type":"BackboneInterface", "transport":true,
@@ -230,6 +237,23 @@ async fn discovered_interfaces_and_discovery_policy_roundtrip() {
     assert!(contents.contains("discover_interfaces = true"));
     let (_, listed) = call(app, "GET", "/api/v1/reticulum/discovered-interfaces", None).await;
     assert_eq!(listed["discovery_enabled"], true);
+}
+
+#[tokio::test]
+async fn path_table_returns_daemon_rows_and_is_empty_without_a_bridge() {
+    let daemon = RpcDaemon::test_instance();
+    daemon.set_path_lookup_bridge(Arc::new(DiscoveryBridge));
+    let (status, body) =
+        call(router(Arc::new(daemon), None), "GET", "/api/v1/path-table", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["path_table"][0]["hash"], "ab".repeat(16));
+    assert_eq!(body["path_table"][0]["hops"], 2);
+    assert_eq!(body["path_table"][0]["interface"], "meshchat-tcp");
+
+    let app = router(Arc::new(RpcDaemon::test_instance()), None);
+    let (status, body) = call(app, "GET", "/api/v1/path-table", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body, json!({ "path_table": [] }));
 }
 
 #[tokio::test]
