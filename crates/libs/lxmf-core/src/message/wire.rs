@@ -14,7 +14,7 @@ use rns_core::ratchets::decrypt_with_identity;
 use serde::Deserialize;
 use serde_bytes::ByteBuf;
 use sha2::{Digest, Sha256};
-use x25519_dalek::{EphemeralSecret, PublicKey};
+use x25519_dalek::PublicKey;
 
 pub const SIGNATURE_LENGTH: usize = ed25519_dalek::SIGNATURE_LENGTH;
 pub const LXM_URI_PREFIX: &str = "lxm://";
@@ -337,7 +337,7 @@ fn encrypt_for_identity<R: CryptoRngCore + Copy>(
     plaintext: &[u8],
     rng: R,
 ) -> Result<Vec<u8>, LxmfError> {
-    let secret = EphemeralSecret::random_from_rng(rng);
+    let secret = rns_core::identity::random_x25519_secret(rng);
     let ephemeral_public = PublicKey::from(&secret);
     let shared = secret.diffie_hellman(&destination.public_key);
     let derived = DerivedKey::new(&shared, Some(destination.address_hash.as_slice()));

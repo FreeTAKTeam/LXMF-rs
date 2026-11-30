@@ -36,7 +36,7 @@ impl Link {
             proof_generation_ready: true,
             expected_proof_hops: None,
             proof_hops_rebalanced: false,
-            priv_identity: PrivateIdentity::new(StaticSecret::random_from_rng(OsRng), signing_key),
+            priv_identity: PrivateIdentity::new(rns_core::identity::random_x25519_secret(OsRng), signing_key),
             peer_identity,
             identified_peer_identity: None,
             derived_key: DerivedKey::new_empty(),

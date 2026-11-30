@@ -5,13 +5,30 @@ use alloc::format;
 use alloc::string::String;
 use ed25519_dalek::{ed25519::signature::Signer, Signature, SigningKey, VerifyingKey};
 use sha2::{Digest, Sha256};
-use x25519_dalek::{EphemeralSecret, PublicKey, SharedSecret, StaticSecret};
+use x25519_dalek::{PublicKey, SharedSecret, StaticSecret};
 
 use crate::{
     crypt::fernet::{CachedFernet, Fernet, PlainText, Token},
     error::RnsError,
     hash::{AddressHash, Hash},
 };
+
+/// A fresh X25519 secret drawn from a `rand_core` 0.6 RNG.
+///
+/// dalek 3.x takes `rand_core` 0.10 RNGs, so the key bytes are drawn here to keep this
+/// crate's 0.6 RNG API. Clamping happens inside x25519-dalek, as with `random_from_rng`.
+pub fn random_x25519_secret<R: CryptoRngCore>(mut rng: R) -> StaticSecret {
+    let mut bytes = [0u8; 32];
+    rng.fill_bytes(&mut bytes);
+    StaticSecret::from(bytes)
+}
+
+/// A fresh Ed25519 signing key drawn from a `rand_core` 0.6 RNG (see [`random_x25519_secret`]).
+pub fn random_signing_key<R: CryptoRngCore>(mut rng: R) -> SigningKey {
+    let mut bytes = [0u8; 32];
+    rng.fill_bytes(&mut bytes);
+    SigningKey::from_bytes(&bytes)
+}
 
 pub const PUBLIC_KEY_LENGTH: usize = ed25519_dalek::PUBLIC_KEY_LENGTH;
 pub const PRIVATE_KEY_LENGTH: usize = PUBLIC_KEY_LENGTH * 2;
@@ -153,7 +170,7 @@ impl EncryptIdentity for Identity {
         out_buf: &'a mut [u8],
     ) -> Result<&'a [u8], RnsError> {
         let mut out_offset = 0;
-        let ephemeral_key = EphemeralSecret::random_from_rng(rng);
+        let ephemeral_key = random_x25519_secret(rng);
         {
             let ephemeral_public = PublicKey::from(&ephemeral_key);
             let ephemeral_public_bytes = ephemeral_public.as_bytes();
@@ -240,8 +257,8 @@ impl PrivateIdentity {
     }
 
     pub fn new_from_rand<R: CryptoRngCore>(mut rng: R) -> Self {
-        let sign_key = SigningKey::generate(&mut rng);
-        let private_key = StaticSecret::random_from_rng(rng);
+        let sign_key = random_signing_key(&mut rng);
+        let private_key = random_x25519_secret(rng);
 
         Self::new(private_key, sign_key)
     }
@@ -465,7 +482,7 @@ impl DerivedKey {
         pub_key: &PublicKey,
         salt: Option<&[u8]>,
     ) -> Self {
-        let secret = EphemeralSecret::random_from_rng(rng);
+        let secret = random_x25519_secret(rng);
         let shared_key = secret.diffie_hellman(pub_key);
         Self::new(&shared_key, salt)
     }

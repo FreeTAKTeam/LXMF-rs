@@ -3,7 +3,7 @@ use rand_core::CryptoRngCore;
 
 use ed25519_dalek::{ed25519::signature::Signer, Signature, SigningKey, VerifyingKey};
 use sha2::{Digest, Sha256};
-use x25519_dalek::{EphemeralSecret, PublicKey, SharedSecret, StaticSecret};
+use x25519_dalek::{PublicKey, SharedSecret, StaticSecret};
 
 use crate::{
     crypt::fernet::{CachedFernet, Fernet, PlainText, Token},
@@ -149,7 +149,7 @@ impl EncryptIdentity for Identity {
         out_buf: &'a mut [u8],
     ) -> Result<&'a [u8], RnsError> {
         let mut out_offset = 0;
-        let ephemeral_key = EphemeralSecret::random_from_rng(rng);
+        let ephemeral_key = rns_core::identity::random_x25519_secret(rng);
         {
             let ephemeral_public = PublicKey::from(&ephemeral_key);
             let ephemeral_public_bytes = ephemeral_public.as_bytes();
@@ -236,8 +236,8 @@ impl PrivateIdentity {
     }
 
     pub fn new_from_rand<R: CryptoRngCore>(mut rng: R) -> Self {
-        let sign_key = SigningKey::generate(&mut rng);
-        let private_key = StaticSecret::random_from_rng(rng);
+        let sign_key = rns_core::identity::random_signing_key(&mut rng);
+        let private_key = rns_core::identity::random_x25519_secret(rng);
 
         Self::new(private_key, sign_key)
     }
@@ -459,7 +459,7 @@ impl DerivedKey {
         pub_key: &PublicKey,
         salt: Option<&[u8]>,
     ) -> Self {
-        let secret = EphemeralSecret::random_from_rng(rng);
+        let secret = rns_core::identity::random_x25519_secret(rng);
         let shared_key = secret.diffie_hellman(pub_key);
         Self::new(&shared_key, salt)
     }

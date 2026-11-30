@@ -391,7 +391,7 @@ impl Link {
 
     fn refresh_local_identity(&mut self) {
         self.priv_identity = PrivateIdentity::new(
-            StaticSecret::random_from_rng(OsRng),
+            rns_core::identity::random_x25519_secret(OsRng),
             self.priv_identity.sign_key().clone(),
         );
     }

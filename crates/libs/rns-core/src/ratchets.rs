@@ -4,7 +4,7 @@ use alloc::vec::Vec;
 use core::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use rand_core::CryptoRngCore;
-use x25519_dalek::{EphemeralSecret, PublicKey, StaticSecret};
+use x25519_dalek::{PublicKey, StaticSecret};
 
 use crate::crypt::fernet::{
     CachedFernet, Fernet, PlainText, Token, FERNET_MAX_PADDING_SIZE, FERNET_OVERHEAD_SIZE,
@@ -35,7 +35,7 @@ pub fn encrypt_for_public_key_into<'a, R: CryptoRngCore + Copy>(
     out: &'a mut [u8],
     rng: R,
 ) -> Result<&'a [u8], RnsError> {
-    let secret = EphemeralSecret::random_from_rng(rng);
+    let secret = crate::identity::random_x25519_secret(rng);
     let ephemeral_public = PublicKey::from(&secret);
     let shared = secret.diffie_hellman(public_key);
     let derived = DerivedKey::new(&shared, Some(salt));
