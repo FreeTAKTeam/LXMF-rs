@@ -10,7 +10,6 @@ use rand_core::OsRng;
 
 use sha2::Digest;
 
-use x25519_dalek::StaticSecret;
 
 use crate::{
     buffer::OutputBuffer,

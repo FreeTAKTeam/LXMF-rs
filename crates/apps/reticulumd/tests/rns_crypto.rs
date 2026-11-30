@@ -1,10 +1,10 @@
 use rand_core::OsRng;
 use reticulum_daemon::rns_crypto::{decrypt_with_private_key, encrypt_for_public_key};
-use x25519_dalek::{PublicKey, StaticSecret};
+use x25519_dalek::PublicKey;
 
 #[test]
 fn ratchet_encrypt_roundtrip() {
-    let private_key = StaticSecret::random_from_rng(OsRng);
+    let private_key = rns_core::identity::random_x25519_secret(OsRng);
     let public_key = PublicKey::from(&private_key);
     let salt = [7u8; 16];
     let plaintext = b"hello ratchet";
