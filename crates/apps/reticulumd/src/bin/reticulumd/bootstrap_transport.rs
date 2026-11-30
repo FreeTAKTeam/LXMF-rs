@@ -89,6 +89,7 @@ pub(super) async fn start_transport_and_interfaces(
         propagation_announce_config,
         local_hops_delta,
         inbound_queue_limits,
+        announce_cache_capacity,
         discovery_enabled,
     } = input;
 
@@ -163,6 +164,9 @@ pub(super) async fn start_transport_and_interfaces(
         config
             .set_inbound_queue_limits(inbound_queue_limits)
             .expect("runtime policy validates inbound queue limits");
+        if let Some(capacity) = announce_cache_capacity {
+            config.set_announce_cache_capacity(capacity);
+        }
         let mut transport_instance = Transport::new(config);
         match transport_instance.restore_packet_hashlist(reticulum_storage_path).await {
             Ok(restored) if restored > 0 => {

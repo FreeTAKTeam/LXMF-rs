@@ -2,6 +2,7 @@ use super::*;
 use crate::transport::reticulum_announce_cache::{
     CacheWriteOutcome, CachedAnnounce, CachedAnnounceRestore, ReticulumAnnounceCache,
 };
+mod announce_files;
 mod cleanup;
 #[path = "python_snapshot_codec.rs"]
 pub(super) mod python_snapshot_codec;
@@ -114,17 +115,19 @@ impl Transport {
         }
         let now = std::time::Instant::now();
         let now_unix_secs = now_unix_secs();
-        let snapshot::Snapshot { kept_entries, tunnel_entries, packets, .. } = {
+        let (snapshot::Snapshot { kept_entries, tunnel_entries, packets, .. }, source_root) = {
             let handler = self.handler.lock().await;
             let iface_manager = self.iface_manager.lock().await;
-            snapshot::capture(
+            let source_root = handler.announce_table.storage_root().map(Path::to_path_buf);
+            let snapshot = snapshot::capture(
                 &handler.path_table,
                 &handler.tunnel_table,
                 &handler.announce_table,
                 now,
                 now_unix_secs,
                 |iface| (iface_manager.mode(iface), iface_manager.full_hash(iface)),
-            )?
+            )?;
+            (snapshot, source_root)
         };
 
         let payload = PathTable::encode_python_entries(&kept_entries)
@@ -150,25 +153,21 @@ impl Transport {
             full_verification: verify_existing,
             ..PathTableSaveReport::default()
         };
+        let mut persisted = Vec::new();
         let result = async {
             announce_cache.ensure_dir().await?;
-            for (packet_hash, iface, packet) in packets {
-                let previous = cache_state.files.get(&packet_hash).copied();
-                let (fingerprint, outcome) = announce_cache
-                    .write_with_fingerprint(
-                        packet_hash,
-                        iface,
-                        packet.as_ref(),
-                        previous,
+            for reference in packets {
+                persisted.extend(
+                    announce_files::write_reference(
+                        &announce_cache,
+                        source_root.as_deref(),
+                        &mut cache_state,
+                        &mut report,
                         verify_existing,
+                        reference,
                     )
-                    .await?;
-                match outcome {
-                    CacheWriteOutcome::SkippedKnownBytes => report.skipped_known += 1,
-                    CacheWriteOutcome::VerifiedUnchanged => report.verified_unchanged += 1,
-                    CacheWriteOutcome::Written => report.written += 1,
-                }
-                cache_state.files.insert(packet_hash, fingerprint);
+                    .await?,
+                );
             }
 
             tokio::fs::write(storage_path.join("destination_table"), payload).await?;
@@ -191,13 +190,16 @@ impl Transport {
             report.cleanup_bytes_removed = cleanup.bytes_removed;
             report.cleanup_scan_complete = cleanup.scan_complete;
             report.cleanup_duration_ns = cleanup.duration_ns;
-            Ok(())
+            Ok::<(), io::Error>(())
         }
         .await;
         report.fingerprint_map_len = cache_state.files.len();
         report.duration_ns = save_started.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64;
         *self.path_table_persistence.state.lock().await = Some(cache_state);
-        result.map(|()| report)
+        result?;
+        // Every written packet is on disk now; keep only its hash in memory.
+        self.handler.lock().await.announce_table.release_persisted(&storage_path, persisted);
+        Ok(report)
     }
 
     pub async fn restore_reticulum_path_table<P: AsRef<Path>>(
@@ -211,11 +213,19 @@ impl Transport {
         &self,
         storage_path: P,
     ) -> io::Result<ReticulumPathTableRestoreReport> {
-        if self.handler.lock().await.config.connected_to_shared_instance {
-            return Ok(ReticulumPathTableRestoreReport::default());
-        }
-
         let storage_path = storage_path.as_ref().to_path_buf();
+        {
+            let mut handler = self.handler.lock().await;
+            if handler.config.connected_to_shared_instance {
+                return Ok(ReticulumPathTableRestoreReport::default());
+            }
+            if !handler.announce_table.bind_storage_root(&storage_path) {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "announce cache is already bound to another storage path",
+                ));
+            }
+        }
         let _save_permit = self
             .path_table_persistence
             .save_gate
@@ -261,13 +271,18 @@ impl Transport {
             }
             match announce_cache.restore_classified(entry.packet_hash).await? {
                 CachedAnnounceRestore::Restored(cached) => {
-                    let cached = *cached;
                     if cached.packet.destination != entry.destination
                         || cached.destination.desc.address_hash != entry.destination
                     {
                         report.skipped.active_mismatched_cached_announce += 1;
                     } else {
-                        path_candidates.push(PathRestoreCandidate { entry, cached });
+                        // The packet stays on disk; keep only what restore needs.
+                        let CachedAnnounce { destination, fingerprint, .. } = *cached;
+                        path_candidates.push(PathRestoreCandidate {
+                            entry,
+                            destination,
+                            fingerprint,
+                        });
                     }
                 }
                 CachedAnnounceRestore::Missing => {
@@ -302,18 +317,14 @@ impl Transport {
                 }
                 match announce_cache.restore_classified(path.packet_hash).await? {
                     CachedAnnounceRestore::Restored(cached) => {
-                        let cached = *cached;
                         if cached.packet.destination != path.destination
                             || cached.destination.desc.address_hash != path.destination
                         {
                             report.skipped.tunnel_mismatched_cached_announce += 1;
                             continue;
                         }
-                        let iface = path
-                            .interface_hash
-                            .map(|hash| AddressHash::new_from_hash(&hash))
-                            .unwrap_or(path.destination);
-                        tunnel_announces.insert(path.packet_hash, (cached, iface));
+                        let CachedAnnounce { destination, fingerprint, .. } = *cached;
+                        tunnel_announces.insert(path.packet_hash, (destination, fingerprint));
                     }
                     CachedAnnounceRestore::Missing => {
                         report.skipped.tunnel_missing_cached_announce += 1;
@@ -328,58 +339,45 @@ impl Transport {
         let mut handler = self.handler.lock().await;
 
         for candidate in path_candidates {
-            if !cached_announce_compatible(
-                &handler,
-                &candidate.cached.packet,
-                &candidate.cached.destination,
-                candidate.entry.destination,
-            ) {
+            let PathRestoreCandidate { entry, destination, fingerprint } = candidate;
+            if !cached_announce_compatible(&handler, &destination, entry.destination) {
                 report.skipped.active_identity_conflict += 1;
                 continue;
             }
-            if handler.is_identity_blackholed(&candidate.cached.destination.identity.address_hash) {
+            if handler.is_identity_blackholed(&destination.identity.address_hash) {
                 report.skipped.active_blackholed_identity += 1;
                 continue;
             }
-            if let Some(fingerprint) = candidate.cached.fingerprint {
-                cache_state.files.insert(candidate.entry.packet_hash, fingerprint);
+            if let Some(fingerprint) = fingerprint {
+                cache_state.files.insert(entry.packet_hash, fingerprint);
             }
-            let dest_hash = candidate.cached.destination.desc.address_hash;
-            report.push_identity(&candidate.cached.destination);
+            let dest_hash = destination.desc.address_hash;
+            report.push_identity(&destination);
             handler
                 .single_out_destinations
-                .entry(candidate.cached.packet.destination)
-                .or_insert_with(|| Arc::new(Mutex::new(candidate.cached.destination)));
-            handler.announce_table.add_cached(
-                &candidate.cached.packet,
-                dest_hash,
-                candidate.entry.iface,
-            );
-            handler.path_table.restore_python_entry(candidate.entry, now, now_unix_secs);
+                .entry(dest_hash)
+                .or_insert_with(|| Arc::new(Mutex::new(destination)));
+            handler.announce_table.add_cached_on_disk(dest_hash, entry.packet_hash);
+            handler.path_table.restore_python_entry(entry, now, now_unix_secs);
             report.restored_active_paths += 1;
         }
 
         let mut valid_tunnel_paths = HashSet::new();
-        for (packet_hash, (cached, iface)) in tunnel_announces {
-            if !cached_announce_compatible(
-                &handler,
-                &cached.packet,
-                &cached.destination,
-                cached.packet.destination,
-            ) {
+        for (packet_hash, (destination, fingerprint)) in tunnel_announces {
+            let dest_hash = destination.desc.address_hash;
+            if !cached_announce_compatible(&handler, &destination, dest_hash) {
                 report.skipped.tunnel_identity_conflict += 1;
                 continue;
             }
-            if let Some(fingerprint) = cached.fingerprint {
+            if let Some(fingerprint) = fingerprint {
                 cache_state.files.insert(packet_hash, fingerprint);
             }
-            let dest_hash = cached.destination.desc.address_hash;
-            report.push_identity(&cached.destination);
+            report.push_identity(&destination);
             handler
                 .single_out_destinations
-                .entry(cached.packet.destination)
-                .or_insert_with(|| Arc::new(Mutex::new(cached.destination)));
-            handler.announce_table.add_cached(&cached.packet, dest_hash, iface);
+                .entry(dest_hash)
+                .or_insert_with(|| Arc::new(Mutex::new(destination)));
+            handler.announce_table.add_cached_on_disk(dest_hash, packet_hash);
             valid_tunnel_paths.insert((packet_hash, dest_hash));
         }
 
@@ -419,21 +417,19 @@ impl ReticulumPathTableRestoreReport {
 
 struct PathRestoreCandidate {
     entry: super::path_table::PythonPathEntry,
-    cached: CachedAnnounce,
+    destination: SingleOutputDestination,
+    fingerprint: Option<[u8; 32]>,
 }
 
 fn cached_announce_compatible(
     handler: &TransportHandler,
-    packet: &Packet,
     destination: &SingleOutputDestination,
     expected_destination: AddressHash,
 ) -> bool {
-    if packet.destination != expected_destination
-        || destination.desc.address_hash != expected_destination
-    {
+    if destination.desc.address_hash != expected_destination {
         return false;
     }
-    if let Some(existing) = handler.single_out_destinations.get(&packet.destination) {
+    if let Some(existing) = handler.single_out_destinations.get(&expected_destination) {
         let Ok(existing) = existing.try_lock() else {
             return false;
         };
@@ -469,7 +465,7 @@ mod persistence_tests;
 
 #[cfg(test)]
 #[path = "snapshot_allocation_tests.rs"]
-mod snapshot_allocation_tests;
+pub(in crate::transport) mod snapshot_allocation_tests;
 
 #[cfg(test)]
 mod lifetime_tests;

@@ -1,3 +1,10 @@
+fn memory_handle(table: &AnnounceTable, destination: &AddressHash) -> Arc<Packet> {
+    match table.shared_cached_packet_for_destination(destination) {
+        Some(CachedAnnounceSource::Memory(packet)) => packet,
+        _ => panic!("expected an in-memory cached packet"),
+    }
+}
+
 #[test]
 fn persistence_packet_handles_share_payload_without_changing_path_response_context() {
     let mut table = AnnounceTable::new(2, 1);
@@ -11,8 +18,8 @@ fn persistence_packet_handles_share_payload_without_changing_path_response_conte
     };
     table.add_cached(&packet, destination, received_from);
 
-    let first = table.shared_cached_packet_for_destination(&destination).expect("cached packet");
-    let second = table.shared_cached_packet_for_destination(&destination).expect("cached packet");
+    let first = memory_handle(&table, &destination);
+    let second = memory_handle(&table, &destination);
     assert!(Arc::ptr_eq(&first, &second), "snapshot handles must share the owned packet");
     assert_eq!(Arc::strong_count(&first), 3, "table plus two snapshot handles");
 
@@ -45,15 +52,11 @@ fn diagnose_issue_663_cached_packet_snapshot_payload_copy() {
         table.add_cached(&packet, destination, received_from);
     }
 
+    assert_eq!(table.cache.generations(), 1, "one cache generation");
     let handles = table
         .cache
-        .newer
-        .as_ref()
-        .expect("one cache generation")
         .keys()
-        .map(|destination| {
-            table.shared_cached_packet_for_destination(destination).expect("cached packet")
-        })
+        .map(|destination| memory_handle(&table, destination))
         .collect::<Vec<_>>();
     assert_eq!(handles.len(), ROUTES);
     assert!(handles.iter().all(|packet| Arc::strong_count(packet) == 2));

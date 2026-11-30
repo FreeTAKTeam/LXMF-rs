@@ -83,6 +83,21 @@ impl ReticulumAnnounceCache {
         })))
     }
 
+    /// Unpack a cached announce without re-verifying its signature.
+    pub(super) async fn read_announce(
+        &self,
+        packet_hash: Hash,
+    ) -> io::Result<CachedAnnouncePacketRestore> {
+        Ok(match self.read_packet(packet_hash).await? {
+            CachedAnnouncePacketRestore::Restored(packet, _)
+                if packet.header.packet_type != PacketType::Announce =>
+            {
+                CachedAnnouncePacketRestore::Invalid
+            }
+            read => read,
+        })
+    }
+
     async fn read_packet(&self, packet_hash: Hash) -> io::Result<CachedAnnouncePacketRestore> {
         let payload = match tokio::fs::read(self.path(packet_hash)).await {
             Ok(payload) => payload,
@@ -143,7 +158,7 @@ pub(super) enum CachedAnnounceRestore {
     Invalid,
 }
 
-enum CachedAnnouncePacketRestore {
+pub(super) enum CachedAnnouncePacketRestore {
     Restored(Packet, Option<[u8; 32]>),
     Missing,
     Invalid,

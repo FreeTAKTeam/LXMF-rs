@@ -180,6 +180,7 @@ pub(super) async fn bootstrap(args: Args) -> BootstrapContext {
         propagation_announce_config: propagation_node_config.announce_config,
         local_hops_delta: reticulum_runtime_policy.local_hops_delta(),
         inbound_queue_limits: reticulum_runtime_policy.inbound_queue_limits(),
+        announce_cache_capacity: reticulum_runtime_policy.announce_cache_capacity(),
         discovery_enabled: reticulum_runtime_policy.discover_interfaces,
     })
     .await;

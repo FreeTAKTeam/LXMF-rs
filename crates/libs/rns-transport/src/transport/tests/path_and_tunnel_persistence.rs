@@ -430,6 +430,8 @@ async fn reticulum_path_table_persistence_restores_route_and_identity_from_cache
         let mut guard = restored_handler.lock().await;
         handle_path_request(&path_request, &mut guard, requesting_iface).await;
     }
+    // A restored announce lives on disk; the retransmit tick reads it back.
+    announce_retransmit_tick(&restored_handler, Instant::now()).await;
 
     let guard = restored_handler.lock().await;
     let response = guard
@@ -808,6 +810,8 @@ async fn reticulum_tunnel_table_persistence_restores_tunnel_paths_after_reappear
         let mut guard = restored_handler.lock().await;
         handle_path_request(&path_request, &mut guard, requesting_iface).await;
     }
+    // A restored announce lives on disk; the retransmit tick reads it back.
+    announce_retransmit_tick(&restored_handler, Instant::now()).await;
 
     let guard = restored_handler.lock().await;
     let response = guard

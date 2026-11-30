@@ -1,11 +1,11 @@
 //! Owned checkpoint metadata captured under one stable interface/cache view.
 use super::*;
 use crate::iface::InterfaceMode;
-use crate::transport::announce_table::AnnounceTable;
+use crate::transport::announce_table::{AnnounceTable, CachedAnnounceSource};
 use crate::transport::path_table::PythonPathEntry;
 use crate::transport::tunnels::{PythonTunnelEntry, TunnelTable};
 
-type PacketReference = (Hash, AddressHash, Arc<Packet>);
+pub(super) type PacketReference = (Hash, AddressHash, CachedAnnounceSource);
 
 pub(super) struct Snapshot {
     pub kept_entries: Vec<PythonPathEntry>,
