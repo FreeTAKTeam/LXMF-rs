@@ -262,9 +262,9 @@ pub(super) async fn announces(
         .get("announces")
         .and_then(Value::as_array)
         .ok_or_else(|| ApiError::unavailable("daemon announce list is malformed"))?;
-    let icons = chat::peer_icons(&state).await?;
     let aspects = chat::announce_aspects(&state).await?;
     let wanted = query.get("aspect").map(String::as_str).filter(|aspect| !aspect.is_empty());
+    let icons = chat::peer_icons(&state).await?;
     let local = state.local.read().await;
     let mapped: Vec<Value> = entries.iter().enumerate().filter_map(|(index, entry)| {
         let destination = entry.get("peer").and_then(Value::as_str).unwrap_or_default();

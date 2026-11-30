@@ -16,17 +16,6 @@ pub(crate) fn own_icon_field(config: &serde_json::Map<String, Value>) -> Option<
     ]))
 }
 
-/// The aspect each destination was announced under, keyed by destination hash.
-pub(crate) async fn announce_aspects(
-    state: &AppState,
-) -> Result<HashMap<String, String>, ApiError> {
-    let daemon = Arc::clone(&state.daemon);
-    tokio::task::spawn_blocking(move || daemon.announce_aspects())
-        .await
-        .map_err(|error| ApiError::unavailable(error.to_string()))?
-        .map_err(|error| ApiError::unavailable(error.to_string()))
-}
-
 /// Peer icons the daemon saved from inbound field 4, keyed by destination hash.
 pub(crate) async fn peer_icons(
     state: &AppState,
