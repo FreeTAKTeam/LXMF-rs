@@ -20,6 +20,8 @@ pub struct ReticulumRuntimePolicy {
     pub autoconnect_announces_to_internal: Option<bool>,
     pub blackhole_update_interval_secs: f64,
     pub inbound_queue_limits: rns_transport::transport::InboundQueueLimits,
+    /// Cached announces kept per destination; `None` keeps the transport default.
+    pub announce_cache_capacity: Option<usize>,
 }
 
 impl Default for ReticulumRuntimePolicy {
@@ -45,6 +47,7 @@ impl Default for ReticulumRuntimePolicy {
             autoconnect_announces_to_internal: None,
             blackhole_update_interval_secs: 60.0 * 60.0,
             inbound_queue_limits: rns_transport::transport::InboundQueueLimits::default(),
+            announce_cache_capacity: None,
         }
     }
 }
@@ -96,10 +99,18 @@ impl ReticulumRuntimePolicy {
     ) -> rns_transport::transport::InboundQueueLimits {
         self.inbound_queue_limits
     }
+
+    pub const fn announce_cache_capacity(&self) -> Option<usize> {
+        self.announce_cache_capacity
+    }
 }
 
 impl ReticulumConfigRaw {
     fn runtime_policy(&self) -> Result<ReticulumRuntimePolicy, String> {
+        // The transport treats 0 as unbounded, the opposite of what a limit means.
+        if self.announce_cache_capacity == Some(0) {
+            return Err("announce_cache_capacity must be at least 1".to_string());
+        }
         Ok(ReticulumRuntimePolicy {
             link_mtu_discovery: self.link_mtu_discovery.unwrap_or(true),
             static_transport_identity: self.static_transport_identity.unwrap_or(false),
@@ -171,6 +182,7 @@ impl ReticulumConfigRaw {
                     rns_transport::transport::DEFAULT_INGRESS_LIMITED_QUEUE_LENGTH,
                 ),
             },
+            announce_cache_capacity: self.announce_cache_capacity,
         })
     }
 }

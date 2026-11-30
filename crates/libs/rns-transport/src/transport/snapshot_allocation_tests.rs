@@ -9,7 +9,7 @@ use std::time::Instant;
 // Safe instrumentation only in the library test binary, without an allocation
 // limit. The daemon already uses cap; no production allocator is changed.
 #[global_allocator]
-pub(super) static ALLOCATOR: cap::Cap<std::alloc::System> =
+pub(crate) static ALLOCATOR: cap::Cap<std::alloc::System> =
     cap::Cap::new(std::alloc::System, usize::MAX);
 
 pub(super) fn path_entry(index: usize, blobs: usize) -> PythonPathEntry {

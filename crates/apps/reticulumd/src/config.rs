@@ -78,6 +78,23 @@ peering_cost = 21
     }
 
     #[test]
+    fn announce_cache_capacity_defaults_to_transport_limit_and_rejects_zero() {
+        let defaults =
+            ReticulumRuntimePolicy::from_toml("[reticulum]").expect("parse default policy");
+        assert_eq!(defaults.announce_cache_capacity(), None);
+
+        let configured =
+            ReticulumRuntimePolicy::from_toml("[reticulum]\nannounce_cache_capacity = 5000")
+                .expect("parse configured policy");
+        assert_eq!(configured.announce_cache_capacity(), Some(5000));
+
+        let input = "[reticulum]\nannounce_cache_capacity = 0";
+        let error = ReticulumRuntimePolicy::from_toml(input).expect_err("zero is rejected");
+        assert!(error.to_string().contains("announce_cache_capacity must be at least 1"));
+        assert!(DaemonConfig::from_toml(input).is_err());
+    }
+
+    #[test]
     fn rns_1_5_5_interface_management_defaults_on_and_can_be_disabled() {
         let defaults =
             ReticulumRuntimePolicy::from_toml("[reticulum]").expect("parse default policy");

@@ -308,12 +308,14 @@ impl Transport {
     /// here: path responses repeat that announce, and the path table drops
     /// repeats, so `recv_announces` would never report it again.
     pub async fn cached_announce(&self, destination: &AddressHash) -> Option<Packet> {
-        self.handler
-            .lock()
-            .await
-            .announce_table
-            .shared_cached_packet_for_destination(destination)
-            .map(|packet| (*packet).clone())
+        let (cached, root) = {
+            let handler = self.handler.lock().await;
+            let table = &handler.announce_table;
+            let root = table.storage_root().map(std::path::Path::to_path_buf);
+            let cached = table.shared_cached_packet_for_destination(destination)?;
+            (cached.at_live_row(&handler.path_table, destination), root)
+        };
+        cached.load(root.as_deref(), destination).await
     }
 
     pub async fn send_packet(&self, packet: Packet) {

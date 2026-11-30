@@ -2,9 +2,10 @@ use alloc::collections::BTreeMap;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 use rand_core::{OsRng, RngCore};
+use std::path::{Path, PathBuf};
 use tokio::time::{Duration, Instant};
 
-use crate::hash::AddressHash;
+use crate::hash::{AddressHash, Hash};
 use crate::iface::{TxMessage, TxMessageType};
 use crate::packet::{Header, HeaderType, Packet, PacketContext, PropagationType};
 
@@ -12,6 +13,10 @@ const PATHFINDER_RETRY_GRACE: Duration = Duration::from_secs(5);
 const PATHFINDER_RETRY_WINDOW: Duration = Duration::from_millis(500);
 const PATH_RESPONSE_GRACE: Duration = Duration::from_millis(400);
 pub(super) const PATH_RESPONSE_ROAMING_GRACE: Duration = Duration::from_millis(1500);
+
+mod cache;
+use cache::AnnounceCache;
+pub(crate) use cache::{load_disk_path_responses, CachedAnnounceSource};
 
 #[derive(Clone)]
 pub struct AnnounceEntry {
@@ -65,96 +70,22 @@ fn retry_window() -> Duration {
     Duration::from_millis(u64::from(rng.next_u32()) % (window_ms + 1))
 }
 
-pub struct AnnounceCache {
-    newer: Option<BTreeMap<AddressHash, AnnounceEntry>>,
-    older: Option<BTreeMap<AddressHash, AnnounceEntry>>,
-    capacity: usize,
-}
-
-impl AnnounceCache {
-    pub fn new(capacity: usize) -> Self {
-        Self { newer: Some(BTreeMap::new()), older: None, capacity }
-    }
-
-    pub fn insert(&mut self, destination: AddressHash, entry: AnnounceEntry) {
-        // Refreshing a destination the cache already holds does not grow it,
-        // so it must not cost an unrelated destination its entry.
-        if let Some(existing) = self.newer.as_mut().and_then(|newer| newer.get_mut(&destination)) {
-            *existing = entry;
-            return;
-        }
-
-        // Held in the older generation instead: take it back, so that one
-        // destination does not occupy two slots while `get` reads only one.
-        if self.older.as_mut().is_some_and(|older| older.remove(&destination).is_some())
-            && self.older.as_ref().is_some_and(|older| older.is_empty())
-        {
-            self.older = None;
-        }
-
-        if self.capacity > 0 && self.len() >= self.capacity {
-            self.evict_one();
-        }
-
-        if self.capacity > 0
-            && self.newer.as_ref().is_some_and(|newer| newer.len() >= self.capacity)
-        {
-            self.older = self.newer.take();
-            self.newer = Some(BTreeMap::new());
-        }
-
-        self.newer.get_or_insert_with(BTreeMap::new).insert(destination, entry);
-    }
-
-    fn get(&self, destination: &AddressHash) -> Option<AnnounceEntry> {
-        if let Some(entry) = self.newer.as_ref().and_then(|newer| newer.get(destination)) {
-            return Some(entry.clone());
-        }
-
-        if let Some(ref older) = self.older {
-            return older.get(destination).cloned();
-        }
-
-        None
-    }
-
-    fn packet(&self, destination: &AddressHash) -> Option<&Arc<Packet>> {
-        self.newer
-            .as_ref()
-            .and_then(|newer| newer.get(destination))
-            .or_else(|| self.older.as_ref().and_then(|older| older.get(destination)))
-            .map(|entry| &entry.packet)
-    }
-
-    pub fn len(&self) -> usize {
-        let newer_len = self.newer.as_ref().map(|m| m.len()).unwrap_or(0);
-        let older_len = self.older.as_ref().map(|m| m.len()).unwrap_or(0);
-        newer_len + older_len
-    }
-
-    fn evict_one(&mut self) {
-        if let Some(ref mut older) = self.older {
-            if let Some(first_key) = older.keys().next().cloned() {
-                older.remove(&first_key);
-                if older.is_empty() {
-                    self.older = None;
-                }
-                return;
-            }
-        }
-
-        if let Some(ref mut newer) = self.newer {
-            if let Some(first_key) = newer.keys().next().cloned() {
-                newer.remove(&first_key);
-            }
-        }
-    }
+/// A path response whose cached announce must first be read back from disk.
+#[derive(Clone, Copy)]
+pub(crate) struct DiskPathResponse {
+    pub(crate) packet_hash: Hash,
+    to_iface: AddressHash,
+    hops: u8,
+    timeout: Instant,
 }
 
 pub struct AnnounceTable {
     map: BTreeMap<AddressHash, AnnounceEntry>,
     responses: BTreeMap<AddressHash, AnnounceEntry>,
+    disk_responses: BTreeMap<AddressHash, DiskPathResponse>,
     cache: AnnounceCache,
+    /// Storage root whose `cache/announces` holds every `Disk` cache entry.
+    storage_root: Option<PathBuf>,
     retry_limit: u8,
 }
 
@@ -163,7 +94,9 @@ impl AnnounceTable {
         Self {
             map: BTreeMap::new(),
             responses: BTreeMap::new(),
+            disk_responses: BTreeMap::new(),
             cache: AnnounceCache::new(cache_capacity),
+            storage_root: None,
             retry_limit,
         }
     }
@@ -229,16 +162,7 @@ impl AnnounceTable {
             return;
         }
 
-        let entry = AnnounceEntry {
-            packet: Arc::new(announce.clone()),
-            timeout: Instant::now(),
-            received_from,
-            retries: 0,
-            hops: announce.header.hops,
-            response_to_iface: None,
-        };
-
-        self.cache.insert(destination, entry);
+        self.cache.insert(destination, CachedAnnounceSource::Memory(Arc::new(announce.clone())));
     }
 
     fn do_add_response(
@@ -279,45 +203,128 @@ impl AnnounceTable {
             return true;
         }
 
-        if let Some(entry) = self.cache.get(&destination) {
-            self.do_add_response(entry, destination, to_iface, hops, extra_grace);
-            return true;
+        match self.cache.get(&destination) {
+            Some(CachedAnnounceSource::Memory(packet)) => {
+                let entry = AnnounceEntry {
+                    packet: Arc::clone(packet),
+                    timeout: Instant::now(),
+                    received_from: to_iface,
+                    retries: 0,
+                    hops,
+                    response_to_iface: None,
+                };
+                self.do_add_response(entry, destination, to_iface, hops, extra_grace);
+                true
+            }
+            Some(CachedAnnounceSource::Disk(packet_hash)) => {
+                // The retransmit tick reads the file outside the handler lock.
+                let timeout = Instant::now() + PATH_RESPONSE_GRACE + extra_grace;
+                let packet_hash = *packet_hash;
+                let response = DiskPathResponse { packet_hash, to_iface, hops, timeout };
+                self.disk_responses.insert(destination, response);
+                true
+            }
+            None => false,
         }
-
-        false
     }
 
+    pub(crate) fn take_disk_responses(
+        &mut self,
+        limit: usize,
+    ) -> Vec<(AddressHash, DiskPathResponse)> {
+        core::iter::from_fn(|| self.disk_responses.pop_first()).take(limit).collect()
+    }
+
+    /// Schedule a path response whose announce was read back from disk.
+    pub(crate) fn add_loaded_response(
+        &mut self,
+        destination: AddressHash,
+        response: DiskPathResponse,
+        mut packet: Packet,
+    ) {
+        packet.context = PacketContext::PathResponse;
+        let entry = AnnounceEntry {
+            packet: Arc::new(packet),
+            timeout: response.timeout,
+            received_from: response.to_iface,
+            retries: self.retry_limit,
+            hops: response.hops,
+            response_to_iface: Some(response.to_iface),
+        };
+        // A response queued from memory while the file was read is newer.
+        self.responses.entry(destination).or_insert(entry);
+    }
+
+    pub(crate) fn storage_root(&self) -> Option<&Path> {
+        self.storage_root.as_deref()
+    }
+
+    /// Bind `Disk` entries to `root`; false when already bound elsewhere.
+    pub(crate) fn bind_storage_root(&mut self, root: &Path) -> bool {
+        self.storage_root.get_or_insert_with(|| root.to_path_buf()) == root
+    }
+
+    /// Restore a cached announce that already lives on disk under `packet_hash`.
+    /// An entry already present (the active row's, restored first) is kept.
+    pub(crate) fn add_cached_on_disk(&mut self, destination: AddressHash, packet_hash: Hash) {
+        if !self.map.contains_key(&destination) && self.cache.get(&destination).is_none() {
+            self.cache.insert(destination, CachedAnnounceSource::Disk(packet_hash));
+        }
+    }
+
+    /// Drop the in-memory copy of each announce a save wrote under `root`,
+    /// keeping its packet hash. An entry replaced since the save captured it
+    /// keeps its newer packet; queued entries keep theirs for retransmission.
+    pub(crate) fn release_persisted(
+        &mut self,
+        root: &Path,
+        written: impl IntoIterator<Item = (Arc<Packet>, Hash)>,
+    ) -> usize {
+        if !self.bind_storage_root(root) {
+            return 0;
+        }
+        let mut released = 0;
+        for (packet, packet_hash) in written {
+            if let Some(entry) = self.cache.get_mut(&packet.destination) {
+                if matches!(entry, CachedAnnounceSource::Memory(held) if Arc::ptr_eq(held, &packet))
+                {
+                    *entry = CachedAnnounceSource::Disk(packet_hash);
+                    released += 1;
+                }
+            }
+        }
+        released
+    }
+
+    /// In-memory packet only: `Disk` cache entries read as absent here.
     #[cfg(test)]
     pub fn packet_for_destination(&self, destination: &AddressHash) -> Option<Packet> {
-        self.map
-            .get(destination)
-            .map(|entry| (*entry.packet).clone())
-            .or_else(|| self.cache.get(destination).map(|entry| (*entry.packet).clone()))
+        self.cached_packet_for_destination(destination)
             .or_else(|| self.responses.get(destination).map(|entry| (*entry.packet).clone()))
     }
 
     #[cfg(test)]
     pub fn cached_packet_for_destination(&self, destination: &AddressHash) -> Option<Packet> {
-        self.map
-            .get(destination)
-            .map(|entry| (*entry.packet).clone())
-            .or_else(|| self.cache.get(destination).map(|entry| (*entry.packet).clone()))
+        match self.shared_cached_packet_for_destination(destination)? {
+            CachedAnnounceSource::Memory(packet) => Some((*packet).clone()),
+            CachedAnnounceSource::Disk(_) => None,
+        }
     }
 
     pub(crate) fn has_cached_packet_for_destination(&self, destination: &AddressHash) -> bool {
-        self.map.contains_key(destination) || self.cache.packet(destination).is_some()
+        self.map.contains_key(destination) || self.cache.get(destination).is_some()
     }
 
-    /// Shared cached packet handle for persistence batches that outlive the
-    /// table lock. Cloning the `Arc` avoids copying the packet payload.
+    /// Cached announce handle for readers that outlive the table lock.
+    /// Cloning the `Arc` avoids copying the packet payload.
     pub(crate) fn shared_cached_packet_for_destination(
         &self,
         destination: &AddressHash,
-    ) -> Option<Arc<Packet>> {
+    ) -> Option<CachedAnnounceSource> {
         self.map
             .get(destination)
-            .map(|entry| Arc::clone(&entry.packet))
-            .or_else(|| self.cache.packet(destination).map(Arc::clone))
+            .map(|entry| CachedAnnounceSource::Memory(Arc::clone(&entry.packet)))
+            .or_else(|| self.cache.get(destination).cloned())
     }
 
     pub fn observe_passed_rebroadcast(
@@ -462,3 +469,6 @@ mod tests {
     include!("announce_table_tests.rs");
     include!("announce_table_memory_tests.rs");
 }
+
+#[cfg(test)]
+mod on_disk_tests;

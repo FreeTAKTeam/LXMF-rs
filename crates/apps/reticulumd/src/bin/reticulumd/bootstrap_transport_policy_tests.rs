@@ -50,6 +50,15 @@ async fn start_fixture(
     config: &DaemonConfig,
     root: &std::path::Path,
 ) -> TransportStartupArtifacts {
+    start_fixture_with_cache(args, config, root, None).await
+}
+
+async fn start_fixture_with_cache(
+    args: &Args,
+    config: &DaemonConfig,
+    root: &std::path::Path,
+    announce_cache_capacity: Option<usize>,
+) -> TransportStartupArtifacts {
     let identity = PrivateIdentity::new_from_rand(rand_core::OsRng);
     let (receipt_tx, _receipt_rx) = tokio::sync::mpsc::channel(8);
     start_transport_and_interfaces(TransportStartupInput {
@@ -73,6 +82,7 @@ async fn start_fixture(
         propagation_announce_config: PropagationNodeAnnounceConfig::default(),
         local_hops_delta: false,
         inbound_queue_limits: InboundQueueLimits::default(),
+        announce_cache_capacity,
         discovery_enabled: false,
     })
     .await
@@ -136,6 +146,21 @@ async fn selected_listener_config_strictness_does_not_change_recipe_preflight_po
         if strict {
             assert_eq!(failures[1].label, "unavailable");
         }
+        retire_fixture(startup).await;
+    }
+}
+
+#[tokio::test]
+async fn announce_cache_capacity_reaches_the_transport() {
+    let config = DaemonConfig::from_toml("[reticulum]\nshare_instance=false\n").expect("config");
+    let mut args = Args::parse_from(["reticulumd"]);
+    // Creates the transport without opening a network interface.
+    args.zmq_durable_broker = true;
+    for (configured, expected) in [(None, 100_000), (Some(321), 321)] {
+        let root = tempfile::tempdir().expect("state");
+        let startup = start_fixture_with_cache(&args, &config, root.path(), configured).await;
+        let transport = startup.transport.as_ref().expect("native transport");
+        assert_eq!(transport.table_occupancy().await.announce_cache_capacity, expected);
         retire_fixture(startup).await;
     }
 }

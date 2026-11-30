@@ -435,6 +435,7 @@ pub(super) async fn announce_retransmit_tick(
     handler_arc: &Arc<Mutex<TransportHandler>>,
     now: Instant,
 ) {
+    super::announce_table::load_disk_path_responses(handler_arc).await;
     retransmit_announces_at(handler_arc.lock().await, now).await;
     release_held_announces(handler_arc.lock().await).await;
 
