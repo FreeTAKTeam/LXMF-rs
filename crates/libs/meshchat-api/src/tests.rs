@@ -8,6 +8,7 @@ use tower::ServiceExt;
 mod announce_aspects;
 mod interface_config_api;
 mod request_policy;
+mod user_icons;
 
 async fn call(app: Router, method: &str, path: &str, body: Option<Value>) -> (StatusCode, Value) {
     let mut request = Request::builder().method(method).uri(path).header("host", "127.0.0.1:8000");

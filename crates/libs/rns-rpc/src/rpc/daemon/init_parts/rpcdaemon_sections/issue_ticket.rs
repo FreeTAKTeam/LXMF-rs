@@ -505,6 +505,12 @@ impl RpcDaemon {
         self.store.meshchat_message_row_id(message_id).map_err(std::io::Error::other)
     }
 
+    pub fn lxmf_user_icons(
+        &self,
+    ) -> Result<std::collections::HashMap<String, crate::UserIcon>, std::io::Error> {
+        self.store.lxmf_user_icons().map_err(std::io::Error::other)
+    }
+
     pub fn delete_meshchat_message(&self, message_id: &str) -> Result<usize, std::io::Error> {
         self.store.delete_meshchat_message(message_id).map_err(std::io::Error::other)
     }

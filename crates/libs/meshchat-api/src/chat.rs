@@ -1,5 +1,8 @@
 mod announce_aspects;
 mod imported_history;
+mod user_icons;
+
+pub(super) use user_icons::{own_icon_field, peer_icons};
 
 pub(super) use announce_aspects::announce_aspects;
 
@@ -40,7 +43,10 @@ pub(super) async fn send_message(
         .ok_or_else(|| ApiError::bad("content is required"))?;
     let fields = message.get("fields").cloned().unwrap_or_else(|| json!({}));
     let fields = fields.as_object().ok_or_else(|| ApiError::bad("fields must be an object"))?;
-    let wire_fields = attachment_fields_for_wire(fields, content.len())?;
+    let mut wire_fields = attachment_fields_for_wire(fields, content.len())?;
+    if let Some(icon) = own_icon_field(&state.local.read().await.config) {
+        wire_fields["4"] = icon;
+    }
     let method = body
         .get("delivery_method")
         .filter(|value| !value.is_null())
@@ -259,6 +265,7 @@ pub(super) async fn conversations(State(state): State<Arc<AppState>>) -> ApiResu
         .get("conversations")
         .and_then(Value::as_array)
         .ok_or_else(|| ApiError::unavailable("daemon conversation list is malformed"))?;
+    let icons = peer_icons(&state).await?;
     let local = state.local.read().await;
     let conversations: Vec<Value> = entries.iter().map(|entry| {
         let destination = entry.get("peer_destination_hex").and_then(Value::as_str).unwrap_or_default();
@@ -270,7 +277,7 @@ pub(super) async fn conversations(State(state): State<Arc<AppState>>) -> ApiResu
             "display_name":entry.get("peer_display_name").and_then(Value::as_str).unwrap_or(destination),
             "custom_display_name":local.display_names.get(destination),
             "is_unread":entry.get("unread_count").and_then(Value::as_u64).unwrap_or_default()>0 && updated as i64>read,
-            "failed_messages_count":0,"lxmf_user_icon":null,
+            "failed_messages_count":0,"lxmf_user_icon":icons.get(destination),
             "updated_at":updated.to_string(),
         })
     }).collect();

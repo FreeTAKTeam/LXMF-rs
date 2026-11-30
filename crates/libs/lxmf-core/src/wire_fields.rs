@@ -26,4 +26,15 @@ mod attachment_tests {
         assert_eq!(image[1], Value::Binary(vec![255, 216, 255]));
         assert_eq!(rmpv_to_json(&encoded).expect("stored fields"), fields);
     }
+
+    #[test]
+    fn icon_appearance_colours_use_binary_payload_compatible_with_lxmf() {
+        let fields = serde_json::json!({"4":["account",[255,0,16],[0,0,0]]});
+        let encoded = json_to_rmpv(&fields).expect("wire fields");
+        let Value::Map(root) = &encoded else { panic!("field map") };
+        let (_, Value::Array(icon)) = root.first().expect("icon field") else { panic!("icon") };
+        assert_eq!(icon[1], Value::Binary(vec![255, 0, 16]));
+        assert_eq!(icon[2], Value::Binary(vec![0, 0, 0]));
+        assert_eq!(rmpv_to_json(&encoded).expect("stored fields"), fields);
+    }
 }

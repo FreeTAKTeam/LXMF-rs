@@ -110,9 +110,10 @@ pub fn json_to_rmpv(value: &JsonValue) -> Result<Value, LxmfError> {
                         }
                     }
                 }
-            } else if *key == Value::Integer(6.into()) {
-                if let Value::Array(image) = value {
-                    if let Some(data) = image.get_mut(1) {
+            } else if *key == Value::Integer(4.into()) || *key == Value::Integer(6.into()) {
+                // image: [type, bytes]; icon appearance: [name, fg rgb, bg rgb]
+                if let Value::Array(parts) = value {
+                    for data in parts.iter_mut().skip(1) {
                         convert_byte_array_to_binary(data);
                     }
                 }
