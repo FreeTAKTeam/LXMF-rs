@@ -2,7 +2,7 @@ use crate::{chat, ApiError, ApiResult, AppState};
 use axum::{
     extract::{
         ws::{Message, WebSocket, WebSocketUpgrade},
-        Path, State,
+        Path, Query, State,
     },
     http::StatusCode,
     response::IntoResponse,
@@ -11,6 +11,7 @@ use axum::{
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
 use std::{
+    collections::HashMap,
     sync::Arc,
     time::{SystemTime, UNIX_EPOCH},
 };
@@ -250,16 +251,27 @@ pub(super) async fn update_display_name(
     Ok(Json(json!({"message":"Custom display name updated"})))
 }
 
-pub(super) async fn announces(State(state): State<Arc<AppState>>) -> ApiResult {
+/// MeshChat's announce list: every aspect, or only `?aspect=` (e.g. `lxmf.delivery`), each
+/// entry with the `aspect` it was announced under (null when the daemon never saw it named).
+pub(super) async fn announces(
+    State(state): State<Arc<AppState>>,
+    Query(query): Query<HashMap<String, String>>,
+) -> ApiResult {
     let value = state.rpc("list_announces", Some(json!({"limit":5000}))).await?;
     let entries = value
         .get("announces")
         .and_then(Value::as_array)
         .ok_or_else(|| ApiError::unavailable("daemon announce list is malformed"))?;
     let icons = chat::peer_icons(&state).await?;
+    let aspects = chat::announce_aspects(&state).await?;
+    let wanted = query.get("aspect").map(String::as_str).filter(|aspect| !aspect.is_empty());
     let local = state.local.read().await;
-    let mapped: Vec<Value> = entries.iter().enumerate().map(|(index, entry)| {
+    let mapped: Vec<Value> = entries.iter().enumerate().filter_map(|(index, entry)| {
         let destination = entry.get("peer").and_then(Value::as_str).unwrap_or_default();
+        let aspect = aspects.get(&destination.to_ascii_lowercase());
+        if wanted.is_some_and(|wanted| aspect.map(String::as_str) != Some(wanted)) {
+            return None;
+        }
         let timestamp = entry.get("timestamp").and_then(Value::as_i64).unwrap_or_default().to_string();
         let app_data = entry.get("app_data_hex").and_then(Value::as_str)
             .and_then(|hex| hex::decode(hex).ok()).map(|bytes| {
@@ -267,10 +279,10 @@ pub(super) async fn announces(State(state): State<Arc<AppState>>) -> ApiResult {
                 base64::engine::general_purpose::STANDARD.encode(bytes)
             });
         let first_seen = entry.get("first_seen").and_then(Value::as_i64).unwrap_or_default().to_string();
-        json!({"id":index+1,"destination_hash":destination,"app_data":app_data,
+        Some(json!({"id":index+1,"destination_hash":destination,"aspect":aspect,"app_data":app_data,
             "rssi":entry.get("rssi"),"snr":entry.get("snr"),"quality":entry.get("q"),
             "display_name":entry.get("name"),"custom_display_name":local.display_names.get(destination),
-            "lxmf_user_icon":icons.get(destination),"created_at":first_seen,"updated_at":timestamp})
+            "lxmf_user_icon":icons.get(destination),"created_at":first_seen,"updated_at":timestamp}))
     }).collect();
     Ok(Json(json!({"announces":mapped})))
 }

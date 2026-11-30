@@ -1,7 +1,7 @@
 mod imported_history;
 mod user_icons;
 
-pub(super) use user_icons::{own_icon_field, peer_icons};
+pub(super) use user_icons::{announce_aspects, own_icon_field, peer_icons};
 
 use crate::{ApiError, ApiResult, AppState};
 use axum::{

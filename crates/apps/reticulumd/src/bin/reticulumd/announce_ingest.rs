@@ -39,7 +39,9 @@ pub(super) async fn ingest_announce_event(
     let timestamp = now_epoch_secs_i64();
     let app_data = event.app_data.as_slice();
     let app_data_hex = (!app_data.is_empty()).then(|| hex::encode(app_data));
-    let aspect = lxmf_aspect_from_name_hash(dest.desc.name.as_name_hash_slice());
+    let name_hash = dest.desc.name.as_name_hash_slice();
+    let aspect = lxmf_aspect_from_name_hash(name_hash);
+    let announced_aspect = aspect.clone().or_else(|| other_aspect_from_name_hash(name_hash));
     drop(dest);
     let hops = Some(u32::from(event.hops));
     let interface = Some(hex::encode(event.interface.as_slice()));
@@ -99,11 +101,27 @@ pub(super) async fn ingest_announce_event(
         ) {
             log::error!("[daemon] failed to persist announce identity peer={peer}: {err}");
         }
+        if let Some(aspect) = announced_aspect.as_deref() {
+            if let Err(err) = daemon.record_announce_aspect(peer.as_str(), aspect, timestamp) {
+                log::error!(
+                    "[daemon] failed to persist announce aspect peer={peer} aspect={aspect}: {err}"
+                );
+            }
+        }
     })
     .await
     {
         log::error!("[daemon] announce persistence worker failed peer={persistence_peer}: {error}");
     }
+}
+
+/// Aspects beyond LXMF's that clients tell apart (MeshChat's visualiser shows Nomad Network
+/// nodes); LXMF's own come from `lxmf_aspect_from_name_hash`, which also drives stamp costs.
+fn other_aspect_from_name_hash(name_hash: &[u8]) -> Option<String> {
+    [("nomadnetwork", "node"), ("lxst", "telephony")].into_iter().find_map(|(app, aspect)| {
+        let name = rns_transport::destination::DestinationName::new(app, aspect);
+        (name.as_name_hash_slice() == name_hash).then(|| format!("{app}.{aspect}"))
+    })
 }
 
 fn announce_stamp_cost(
@@ -123,6 +141,29 @@ mod tests {
         encode_delivery_announce_app_data, encode_propagation_node_app_data,
         PropagationNodeAnnounceConfig,
     };
+
+    #[test]
+    fn other_aspects_are_recognised_by_name_hash() {
+        let hash = |app: &str, aspect: &str| {
+            rns_transport::destination::DestinationName::new(app, aspect)
+                .as_name_hash_slice()
+                .to_vec()
+        };
+        assert_eq!(
+            other_aspect_from_name_hash(&hash("nomadnetwork", "node")).as_deref(),
+            Some("nomadnetwork.node")
+        );
+        assert_eq!(
+            other_aspect_from_name_hash(&hash("lxst", "telephony")).as_deref(),
+            Some("lxst.telephony")
+        );
+        assert_eq!(
+            other_aspect_from_name_hash(&hash("lxmf", "delivery")),
+            None,
+            "LXMF's own are named elsewhere"
+        );
+        assert_eq!(other_aspect_from_name_hash(&hash("example", "thing")), None);
+    }
 
     #[test]
     fn announce_stamp_cost_uses_delivery_shape_for_delivery_aspect() {

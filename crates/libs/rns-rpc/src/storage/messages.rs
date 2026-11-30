@@ -1,5 +1,6 @@
 include!("messages_parts/module_prelude.rs");
 
+pub mod announce_aspects;
 mod announce_projection;
 mod announce_retention;
 mod handled_propagation;
