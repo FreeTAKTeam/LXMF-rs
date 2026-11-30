@@ -114,7 +114,7 @@ impl RatchetState {
         }
         let last = self.latest_ratchet_time.unwrap_or(0.0);
         if self.ratchets.is_empty() || now > last + self.ratchet_interval_secs as f64 {
-            let secret = StaticSecret::random_from_rng(OsRng);
+            let secret = rns_core::identity::random_x25519_secret(OsRng);
             self.ratchets.insert(0, secret.to_bytes());
             self.latest_ratchet_time = Some(now);
             if self.ratchets.len() > self.retained_ratchets {
