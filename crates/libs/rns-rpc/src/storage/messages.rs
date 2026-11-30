@@ -6,6 +6,7 @@ mod handled_propagation;
 mod meshchat_import;
 mod message_budget;
 mod unhandled_propagation;
+pub mod user_icons;
 
 include!("messages_parts/messagesstore.rs");
 

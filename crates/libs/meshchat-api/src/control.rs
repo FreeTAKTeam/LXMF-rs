@@ -256,6 +256,7 @@ pub(super) async fn announces(State(state): State<Arc<AppState>>) -> ApiResult {
         .get("announces")
         .and_then(Value::as_array)
         .ok_or_else(|| ApiError::unavailable("daemon announce list is malformed"))?;
+    let icons = chat::peer_icons(&state).await?;
     let local = state.local.read().await;
     let mapped: Vec<Value> = entries.iter().enumerate().map(|(index, entry)| {
         let destination = entry.get("peer").and_then(Value::as_str).unwrap_or_default();
@@ -269,7 +270,7 @@ pub(super) async fn announces(State(state): State<Arc<AppState>>) -> ApiResult {
         json!({"id":index+1,"destination_hash":destination,"app_data":app_data,
             "rssi":entry.get("rssi"),"snr":entry.get("snr"),"quality":entry.get("q"),
             "display_name":entry.get("name"),"custom_display_name":local.display_names.get(destination),
-            "lxmf_user_icon":null,"created_at":first_seen,"updated_at":timestamp})
+            "lxmf_user_icon":icons.get(destination),"created_at":first_seen,"updated_at":timestamp})
     }).collect();
     Ok(Json(json!({"announces":mapped})))
 }

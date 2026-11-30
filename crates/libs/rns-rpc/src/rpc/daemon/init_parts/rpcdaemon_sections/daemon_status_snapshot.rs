@@ -34,6 +34,9 @@ impl RpcDaemon {
         } else {
             self.store.insert_message(&record).map_err(std::io::Error::other)?;
         }
+        if let Err(error) = self.store.remember_user_icon(&record) {
+            log::warn!("kept message id={} but failed to save its sender icon source={}: {error}", record.id, record.source);
+        }
         let storage_limit_bytes = self
             .propagation_state
             .lock()

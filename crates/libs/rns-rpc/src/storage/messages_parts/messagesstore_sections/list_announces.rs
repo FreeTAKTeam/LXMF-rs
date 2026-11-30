@@ -309,6 +309,7 @@ impl MessagesStore {
                 "receipt_status TEXT",
             )?;
             message_budget::initialize(&tx)?;
+            user_icons::initialize(&tx)?;
             tx.execute("UPDATE messages SET title = '' WHERE title IS NULL", [])?;
             Self::ensure_schema_column(&tx, "announces", "name", "name TEXT")?;
             Self::ensure_schema_column(&tx, "announces", "name_source", "name_source TEXT")?;

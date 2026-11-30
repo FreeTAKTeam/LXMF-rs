@@ -24,7 +24,7 @@ pub use rpc::{
     ServiceIdentityBridge, ServiceIdentityRecord, ServiceIdentitySpec, StampPolicy, TicketRecord,
     WeaveDisplayControlBridge,
 };
-pub use storage::messages::{AnnounceRecord, MessageRecord, MessagesStore};
+pub use storage::messages::{user_icons::UserIcon, AnnounceRecord, MessageRecord, MessagesStore};
 
 pub mod broker;
 
