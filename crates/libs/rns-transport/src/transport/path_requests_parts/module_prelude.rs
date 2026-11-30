@@ -238,10 +238,9 @@ impl PathRequests {
             // RNS 1.5 suppresses replays by exact destination+tag bytes. Requesting transport
             // and ingress interface must not weaken the duplicate key.
             let key = (request.destination, request.tag_bytes.clone());
-            let expires_at = now + self.request_timeout;
-            let is_new = self.cache.insert(key.clone(), expires_at).is_none();
-
-            if !is_new {
+            // Never overwrite an existing expiry: prune_cache only removes a key whose stored
+            // expiry matches its queue slot, so a refreshed expiry would leak the key (#709).
+            if self.cache.contains_key(&key) {
                 log::debug!(
                     "tp({}): ignoring duplicate path request for destination {}",
                     self.name,
@@ -250,6 +249,8 @@ impl PathRequests {
                 return None;
             }
 
+            let expires_at = now + self.request_timeout;
+            self.cache.insert(key.clone(), expires_at);
             self.cache_queue.push_back((key, expires_at));
         }
 

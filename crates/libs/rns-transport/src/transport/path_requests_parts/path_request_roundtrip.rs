@@ -64,6 +64,28 @@ mod tests {
     }
 
     #[test]
+    fn late_duplicate_path_request_does_not_leak_cache_entry() {
+        let mut testee = PathRequests::new("", None, 16, 16, 1);
+        let iface = AddressHash::new_from_rand(OsRng);
+        let tag = vec![0x66; ADDRESS_HASH_SIZE];
+        let packet = testee.generate(&AddressHash::new_from_rand(OsRng), Some(tag.clone()));
+        let now = Instant::now();
+
+        assert!(testee.decode_at(packet.data.as_slice(), iface, now).is_some());
+        // A replay inside the window must not move the entry's expiry away from its queue slot.
+        assert!(testee
+            .decode_at(packet.data.as_slice(), iface, now + Duration::from_millis(500))
+            .is_none());
+
+        let later = testee.generate(&AddressHash::new_from_rand(OsRng), Some(tag));
+        assert!(testee
+            .decode_at(later.data.as_slice(), iface, now + Duration::from_secs(3))
+            .is_some());
+        assert_eq!(testee.cache.len(), 1, "expired duplicate key must be pruned");
+        assert_eq!(testee.cache_queue.len(), 1);
+    }
+
+    #[test]
     fn duplicate_path_requests_use_exact_destination_and_tag_key() {
         let mut receiver = PathRequests::new("", None, 16, 16, 30);
         let requester = AddressHash::new_from_rand(OsRng);
