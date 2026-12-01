@@ -1485,6 +1485,7 @@ dependencies = [
  "pin-project-lite",
  "smallvec",
  "tokio",
+ "want",
 ]
 
 [[package]]
@@ -2877,6 +2878,7 @@ dependencies = [
 name = "reticulumd"
 version = "0.17.0"
 dependencies = [
+ "axum",
  "base64 0.22.1",
  "btleplug",
  "cap",
@@ -2886,6 +2888,9 @@ dependencies = [
  "futures",
  "hex",
  "hkdf",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
  "if-addrs",
  "log",
  "lxmf-propagation",
@@ -2893,6 +2898,7 @@ dependencies = [
  "lxmf-wire",
  "meshchat-api",
  "mimalloc",
+ "nix 0.30.1",
  "rand_core 0.6.4",
  "reticulum-rs-core",
  "reticulum-rs-rpc",
@@ -2907,9 +2913,11 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "tempfile",
+ "thiserror 1.0.69",
  "tokio",
  "tokio-rustls",
  "toml",
+ "tower",
  "tracing",
  "tracing-subscriber",
  "uuid",
@@ -3995,6 +4003,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "try-lock"
+version = "0.2.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e421abadd41a4225275504ea4d6566923418b7f05506fbc9c0fe86ba7396114b"
+
+[[package]]
 name = "tungstenite"
 version = "0.29.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4111,6 +4125,15 @@ checksum = "29790946404f91d9c5d06f9874efddea1dc06c5efe94541a7d6863108e3a5e4b"
 dependencies = [
  "same-file",
  "winapi-util",
+]
+
+[[package]]
+name = "want"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ec4cdd0dd910afe868b7ef477227d8d538b46b3075031afee8a9f2acb0a2ed0b"
+dependencies = [
+ "try-lock",
 ]
 
 [[package]]

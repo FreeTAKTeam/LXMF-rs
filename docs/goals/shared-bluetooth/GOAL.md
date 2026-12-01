@@ -24,14 +24,19 @@ Main agent owns implementation; reviewers are read-only. Work is sequential.
 
 | Task | Input / allowed files | Output / evidence | Dependency / status |
 |---|---|---|---|
-| 0a Baselines | repository metadata and reviewed first-party goTenna sources | exact refs, isolated worktrees, allowlisted local goTenna Git snapshot | active |
+| 0a Baselines | repository metadata | exact refs, isolated worktrees | active |
 | 0b Leaf and checks | LXMF leaf, CI, policy and publication files | edition 2024, Rust 1.85, package reticulum-rs-bluetooth; isolated package/consumer locks | active |
 | 0c SDK compatibility | opt-in lxmf-sdk adapter and tests | unchanged mobile DTOs/validators; Android/iOS fixture checks | 0b, pending |
 | 1 REM RNode BLE | Android companion and REM JNI facade/build | pilot; protocol detection/readiness/settings stay in REM; real messages/receipts and cancellation/restart | 0, pending |
 | 2 REM RNode Classic | companion stream and REM facade | EOF/idle/cancellation/mode-switch; stage 1 regression | 1, pending |
 | 3 Direct Reticulum BLE #650 | daemon-private runtime extraction, Linux bluer client/server, RCH pins, Android roles | two peers, all roles, IFAC, Resources, isolated REM/RCH BLE and active RNode | 2, pending |
 | 4 Binox plugin | ATN leaf adoption, transport; additive REM Binder map/draft API | trusted drafts/confirmation, observer grants, authorized device writes and display evidence | 3, pending |
-| 5 goTenna plugin | audited new Git baseline, own codecs, REM SDK plugin | durable receive/advancement evidence, explicit text/location, coexistence | 4, pending |
+| 5 goTenna | replaced 2026-12-01 | see [Fabric connectors](../fabric-connectors/GOAL.md) | no longer part of this goal |
+
+Stage 5 was a goTenna plugin for the REM SDK. goTenna is now a connector of the
+Fabric daemon, and its Git baseline moved with it. It does not wait for stages
+0 to 4. The goTenna entries in the Forbidden list and the goTenna rules below
+still apply to it.
 
 Forbidden files: unrelated local changes in every original checkout; existing
 btleplug implementations through stage 2; generated bindings and third-party

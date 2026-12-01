@@ -1,3 +1,7 @@
+#[path = "config_parts/connector_config.rs"]
+mod connector_config;
+pub use connector_config::ConnectorConfig;
+
 include!("config_parts/module_prelude.rs");
 
 include!("config_parts/reticulum_runtime_policy.rs");
@@ -11,6 +15,24 @@ include!("config_parts/non_empty_string.rs");
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn connectors_are_opt_in_in_a_config_file() {
+        let dir = tempfile::tempdir().expect("config directory");
+        let path = dir.path().join("daemon.toml");
+        std::fs::write(&path, "display_name = 'node'").expect("write config");
+        let config = DaemonConfig::from_path(&path).expect("parse config");
+        assert!(config.connectors.is_empty());
+
+        std::fs::write(
+            &path,
+            "connectors = [{ type = 'gotenna', name = 'radio-1', command = 'gotenna-connector' }]",
+        )
+        .expect("write config with connector");
+        let config = DaemonConfig::from_path(&path).expect("parse connector config");
+        assert_eq!(config.connectors.len(), 1);
+        assert!(!config.connectors[0].enabled);
+    }
 
     #[test]
     fn parses_direct_propagation_node_config_for_sideband_parity() {

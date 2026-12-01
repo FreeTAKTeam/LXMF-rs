@@ -8,6 +8,7 @@ fn config_router(path: PathBuf) -> Router {
         events,
         persist: None,
         config: Some(Arc::new(interface_control::ConfigStore::new(path))),
+        connectors: None,
     });
     build_router(state, None, crate::request_policy::RequestPolicy::loopback())
 }
@@ -217,6 +218,7 @@ async fn discovered_interfaces_and_discovery_policy_roundtrip() {
             events,
             persist: None,
             config: Some(Arc::new(interface_control::ConfigStore::new(path.clone()))),
+            connectors: None,
         }),
         None,
         crate::request_policy::RequestPolicy::loopback(),
