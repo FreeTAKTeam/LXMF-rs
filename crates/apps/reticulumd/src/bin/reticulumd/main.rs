@@ -147,6 +147,7 @@ async fn main() {
             meshchat_state,
             meshchat_config,
             context.daemon.clone(),
+            connector_host.access(),
         );
         tokio::select! {
             _=rpc_loop::run_rpc_loop(context.rpc_addr, context.daemon, context.rpc_tls, context.rpc_unix)=>{},
@@ -215,6 +216,7 @@ async fn run_daemon_loops(
         meshchat_state,
         meshchat_config,
         daemon.clone(),
+        connector_host.access(),
     );
     let signal_shutdown = shutdown_tx.clone();
     let signal_task = tokio::spawn(async move {
@@ -313,6 +315,7 @@ fn spawn_meshchat_api(
     state_path: PathBuf,
     config_path: Option<PathBuf>,
     daemon: std::sync::Arc<rns_rpc::RpcDaemon>,
+    connectors: impl meshchat_api::connectors::ConnectorAccess + 'static,
 ) {
     let Some(bind) = bind else {
         return;
@@ -325,7 +328,17 @@ fn spawn_meshchat_api(
     let backfill = daemon.clone();
     tokio::task::spawn_blocking(move || announce_ingest::backfill_announce_aspects(&backfill));
     tokio::spawn(async move {
-        if let Err(err) = meshchat_api::serve(bind, daemon, assets, state_path, config_path).await {
+        let connectors = Some(std::sync::Arc::new(connectors) as _);
+        if let Err(err) = meshchat_api::serve_with_connectors(
+            bind,
+            daemon,
+            assets,
+            state_path,
+            config_path,
+            connectors,
+        )
+        .await
+        {
             log::error!("MeshChat API stopped: {err}");
         }
     });

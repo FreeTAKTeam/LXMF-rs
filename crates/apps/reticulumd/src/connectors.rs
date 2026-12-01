@@ -1,6 +1,14 @@
 //! Daemon-owned processes for optional external network connectors.
 
-use std::collections::HashMap;
+use std::{
+    collections::{BTreeMap, HashMap},
+    path::PathBuf,
+};
+
+use meshchat_api::connectors::{
+    ConnectorAccess, ConnectorInfo, ConnectorReplyFuture, ConnectorRequest, ConnectorRequestError,
+    ConnectorStatus,
+};
 
 use serde::{Deserialize, Serialize};
 use tokio::sync::watch;
@@ -28,14 +36,20 @@ pub struct ConnectorDescription {
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum ConnectorState {
     Starting,
-    Available { description: ConnectorDescription },
-    Unavailable { reason: String },
+    Available {
+        description: ConnectorDescription,
+        #[serde(skip)]
+        socket: PathBuf,
+    },
+    Unavailable {
+        reason: String,
+    },
 }
 
 /// Owns the children and their shutdown signal. Dropping the owner also requests shutdown.
 pub struct ConnectorHost {
     stop: watch::Sender<bool>,
-    entries: HashMap<String, watch::Receiver<ConnectorState>>,
+    entries: BTreeMap<String, ConnectorEntry>,
     #[cfg(unix)]
     workers: Vec<tokio::task::JoinHandle<()>>,
 }
@@ -45,7 +59,7 @@ impl ConnectorHost {
         let (stop, _) = watch::channel(false);
         let mut host = Self {
             stop,
-            entries: HashMap::new(),
+            entries: BTreeMap::new(),
             #[cfg(unix)]
             workers: Vec::new(),
         };
@@ -74,7 +88,10 @@ impl ConnectorHost {
                 None
             };
             let (state, receiver) = watch::channel(ConnectorState::Starting);
-            host.entries.insert(config.name.clone(), receiver);
+            host.entries.insert(
+                config.name.clone(),
+                ConnectorEntry { kind: config.kind.clone(), status: receiver },
+            );
             if let Some(problem) = problem {
                 unavailable(&state, config, problem);
                 continue;
@@ -90,7 +107,11 @@ impl ConnectorHost {
     }
 
     pub fn state(&self, name: &str) -> Option<ConnectorState> {
-        self.entries.get(name).map(|status| status.borrow().clone())
+        self.entries.get(name).map(|entry| entry.status.borrow().clone())
+    }
+
+    pub fn access(&self) -> impl ConnectorAccess + 'static {
+        ConnectorClient { entries: self.entries.clone(), stop: self.stop.subscribe() }
     }
 
     pub async fn shutdown(mut self) {
@@ -109,6 +130,89 @@ impl ConnectorHost {
 impl Drop for ConnectorHost {
     fn drop(&mut self) {
         self.stop.send_replace(true);
+    }
+}
+
+#[derive(Clone)]
+struct ConnectorEntry {
+    kind: String,
+    status: watch::Receiver<ConnectorState>,
+}
+
+struct ConnectorClient {
+    entries: BTreeMap<String, ConnectorEntry>,
+    stop: watch::Receiver<bool>,
+}
+
+impl ConnectorAccess for ConnectorClient {
+    fn list(&self) -> Vec<ConnectorInfo> {
+        if *self.stop.borrow() {
+            return Vec::new();
+        }
+        self.entries
+            .iter()
+            .map(|(name, entry)| {
+                let (state, capabilities, contract_version, reason) = match &*entry.status.borrow()
+                {
+                    ConnectorState::Starting => (ConnectorStatus::Starting, Vec::new(), None, None),
+                    ConnectorState::Unavailable { reason } => {
+                        (ConnectorStatus::Unavailable, Vec::new(), None, Some(reason.clone()))
+                    }
+                    ConnectorState::Available { description, .. } => (
+                        ConnectorStatus::Available,
+                        description.capabilities.clone(),
+                        Some(description.contract_version),
+                        None,
+                    ),
+                };
+                ConnectorInfo {
+                    name: name.clone(),
+                    kind: entry.kind.clone(),
+                    state,
+                    capabilities,
+                    contract_version,
+                    reason,
+                }
+            })
+            .collect()
+    }
+
+    fn request<'a>(&'a self, name: &'a str, request: ConnectorRequest) -> ConnectorReplyFuture<'a> {
+        Box::pin(async move {
+            let Some(entry) = self.entries.get(name) else {
+                return Err(ConnectorRequestError::Unknown);
+            };
+            let mut stop = self.stop.clone();
+            if *stop.borrow() {
+                return Err(ConnectorRequestError::Unavailable("Daemon is stopping.".to_owned()));
+            }
+            let state = entry.status.borrow().clone();
+            match state {
+                ConnectorState::Starting => {
+                    Err(ConnectorRequestError::Unavailable("Connector is starting.".to_owned()))
+                }
+                ConnectorState::Unavailable { reason } => {
+                    Err(ConnectorRequestError::Unavailable(reason))
+                }
+                ConnectorState::Available { socket, .. } => {
+                    #[cfg(unix)]
+                    {
+                        tokio::select! {
+                            biased;
+                            _ = stop.changed() => Err(ConnectorRequestError::Unavailable("Daemon is stopping.".to_owned())),
+                            reply = unix::forward(&socket, request) => reply,
+                        }
+                    }
+                    #[cfg(not(unix))]
+                    {
+                        let _ = (&mut stop, socket, request);
+                        Err(ConnectorRequestError::Unavailable(
+                            "External connectors require Unix sockets.".to_owned(),
+                        ))
+                    }
+                }
+            }
+        })
     }
 }
 

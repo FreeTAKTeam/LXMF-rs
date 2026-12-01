@@ -1,3 +1,5 @@
+use std::net::SocketAddr;
+
 use super::*;
 use crate::request_policy::RequestPolicy;
 use axum::http::{HeaderValue, Version};
@@ -11,6 +13,7 @@ fn state() -> Arc<AppState> {
         events,
         persist: None,
         config: None,
+        connectors: None,
     })
 }
 

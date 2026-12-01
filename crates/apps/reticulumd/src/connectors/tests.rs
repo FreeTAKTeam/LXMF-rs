@@ -1,6 +1,6 @@
 use std::{
     fs,
-    io::{BufRead, BufReader, Write},
+    io::{BufRead, BufReader, Read, Write},
     os::unix::{fs::PermissionsExt, net::UnixListener},
     path::{Path, PathBuf},
     time::Duration,
@@ -55,14 +55,16 @@ async fn a_fixture_reports_its_capabilities_through_the_private_socket() {
     let config = fixture.config(1);
     let host = ConnectorHost::start(&[config]);
 
+    let state = wait_until(&host, |state| !matches!(state, ConnectorState::Starting)).await;
+    let ConnectorState::Available { description, .. } = state else {
+        panic!("fixture did not become available: {state:?}");
+    };
     assert_eq!(
-        wait_until(&host, |state| !matches!(state, ConnectorState::Starting)).await,
-        ConnectorState::Available {
-            description: ConnectorDescription {
-                contract_version: 1,
-                kind: KIND.to_owned(),
-                capabilities: vec!["discovery".to_owned()],
-            }
+        description,
+        ConnectorDescription {
+            contract_version: 1,
+            kind: KIND.to_owned(),
+            capabilities: vec!["discovery".to_owned()],
         }
     );
     let (_, socket) = fixture.report();
@@ -110,6 +112,80 @@ async fn daemon_shutdown_reaps_the_connector_and_removes_its_socket() {
     host.shutdown().await;
     assert_eq!(signal::kill(pid, None), Err(Errno::ESRCH));
     assert!(!socket.parent().expect("connector socket directory").exists());
+}
+
+#[tokio::test]
+async fn meshchat_api_forwards_json_through_the_fixture_and_reports_unavailable() {
+    use axum::{
+        body::{to_bytes, Body},
+        http::{Request, StatusCode},
+        Router,
+    };
+    use serde_json::{json, Value};
+    use std::sync::Arc;
+    use tower::ServiceExt;
+
+    async fn call(
+        router: &Router,
+        method: &str,
+        suffix: &str,
+        body: &'static str,
+    ) -> (StatusCode, Value) {
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(method)
+                    .uri(format!("/api/fabric/v1/connectors{suffix}"))
+                    .header("host", "127.0.0.1")
+                    .body(Body::from(body))
+                    .expect("HTTP request"),
+            )
+            .await
+            .expect("router");
+        let status = response.status();
+        let bytes = to_bytes(response.into_body(), 8192).await.expect("response body");
+        (status, serde_json::from_slice(&bytes).expect("JSON response"))
+    }
+
+    let fixture = Fixture::new();
+    let host = ConnectorHost::start(&[fixture.config(1)]);
+    assert_available(&host).await;
+    let router = meshchat_api::router_with_connectors(
+        Arc::new(rns_rpc::RpcDaemon::test_instance()),
+        None,
+        Some(Arc::new(host.access())),
+    );
+    assert_eq!(
+        call(&router, "GET", "", "").await,
+        (
+            StatusCode::OK,
+            json!([{
+                "name": NAME, "state": "available", "type": KIND,
+                "capabilities": ["discovery"], "contract_version": 1,
+            }])
+        )
+    );
+    assert_eq!(
+        call(&router, "GET", "/fixture/state", "").await,
+        (StatusCode::OK, json!({"source": "socket fixture"}))
+    );
+    assert_eq!(
+        call(&router, "POST", "/fixture/discovery?scope=fixture", r#"{"timeoutSeconds":4}"#).await,
+        (StatusCode::ACCEPTED, json!({"timeoutSeconds":4}))
+    );
+    let (status, _) = call(&router, "GET", "/unknown/state", "").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    signal::kill(fixture.report().0, signal::Signal::SIGKILL).expect("crash fixture");
+    wait_until(&host, |state| matches!(state, ConnectorState::Unavailable { .. })).await;
+    let (status, unavailable) = call(&router, "GET", "/fixture/state", "").await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    let message = unavailable["message"].as_str().expect("unavailable error");
+    assert!(message.contains("Connector fixture is unavailable"), "{message}");
+    let (_, list) = call(&router, "GET", "", "").await;
+    assert_eq!(list[0]["state"], "unavailable");
+    assert_eq!(list[0]["capabilities"], json!([]));
+    host.shutdown().await;
 }
 
 async fn assert_available(host: &ConnectorHost) {
@@ -198,7 +274,8 @@ fn fixture_executable() {
         let mut request = BufReader::new(&stream);
         let mut line = String::new();
         request.read_line(&mut line).expect("read request line");
-        assert_eq!(line, "GET /api/v1/describe HTTP/1.1\r\n");
+        let target = line.trim_end().to_owned();
+        let mut length = 0;
         loop {
             line.clear();
             let read = request.read_line(&mut line).expect("fixture headers");
@@ -206,13 +283,30 @@ fn fixture_executable() {
             if line == "\r\n" {
                 break;
             }
+            if let Some((name, value)) = line.split_once(':') {
+                if name.eq_ignore_ascii_case("content-length") {
+                    length = value.trim().parse().expect("fixture request length");
+                }
+            }
         }
-        let body = serde_json::json!({
-            "contract_version": version,
-            "type": KIND,
-            "capabilities": ["discovery"]
-        });
-        let body = body.to_string();
-        write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).expect("write description");
+        let mut body = vec![0; length];
+        request.read_exact(&mut body).expect("read fixture body");
+        let (status, body) = match target.as_str() {
+            "GET /api/v1/describe HTTP/1.1" => (
+                "200 OK",
+                serde_json::json!({
+                    "contract_version": version,
+                    "type": KIND,
+                    "capabilities": ["discovery"]
+                })
+                .to_string(),
+            ),
+            "GET /api/v1/state HTTP/1.1" => ("200 OK", r#"{"source":"socket fixture"}"#.to_owned()),
+            "POST /api/v1/discovery?scope=fixture HTTP/1.1" => {
+                ("202 Accepted", String::from_utf8(body).expect("fixture JSON"))
+            }
+            _ => panic!("unexpected fixture route {target}"),
+        };
+        write!(stream, "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).expect("write fixture response");
     }
 }

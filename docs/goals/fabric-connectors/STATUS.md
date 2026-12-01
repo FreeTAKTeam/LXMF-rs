@@ -65,3 +65,29 @@ The prior sandbox run had four fixture failures before describe, each with
 - `cargo test --locked --offline -p reticulumd --test code_quality_issue_369` passed, one test with zero failures.
 - `CARGO_NET_OFFLINE=true bash tools/scripts/check-boundaries.sh` returned `boundary checks: ok`.
 - `CARGO_NET_OFFLINE=true bash tools/scripts/check-module-size.sh` returned `module-size checks: ok`.
+
+## 3. MeshChat-compatible connector API
+
+- `GET /api/fabric/v1/connectors` lists enabled connectors by name with their
+  type, state, and capabilities. Available entries include
+  `contract_version`. Unavailable entries have an empty capability list and
+  a reason. Disabled entries are omitted.
+- `GET|POST /api/fabric/v1/connectors/{name}/{path}` forwards the JSON request
+  to `/api/v1/{path}` on the selected connector socket. It preserves the
+  upstream HTTP status and JSON. Unknown names return HTTP 404, unavailable
+  connectors return HTTP 503, and invalid replies return HTTP 502. The
+  existing loopback origin policy applies. Request and response sizes are
+  bounded.
+
+`cargo test --locked --offline -p reticulumd --lib connectors::tests` passed
+all 9 tests, including the API test through the fixture executable. The
+fixture exercised listing, a forwarded GET, a forwarded POST with JSON and a
+query, HTTP 404, and HTTP 503 after the child crashed.
+
+`cargo test --locked --offline -p meshchat-api` passed all 44 tests. The first
+attempt exposed a test that relied on the shared `SocketAddr` import moved
+with the server code (`error[E0425]: cannot find type SocketAddr in this scope`).
+The test now imports the type directly.
+
+The fixture establishes the Fabric API contract. The goTenna implementation
+and YARA client use that contract in later steps.
