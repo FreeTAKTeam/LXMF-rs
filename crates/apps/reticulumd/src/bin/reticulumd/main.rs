@@ -140,6 +140,7 @@ async fn main() {
         let daemon = context.daemon.clone();
         let path_table_persistence = context.path_table_persistence;
         let interface_owner = context.interface_owner;
+        let connector_host = context.connector_host;
         spawn_meshchat_api(
             meshchat_bind,
             meshchat_assets,
@@ -152,6 +153,7 @@ async fn main() {
             error=async {match receipt_owner.as_mut(){Some(owner)=>owner.wait_failure().await,None=>std::future::pending::<String>().await}}=>log::error!("receipt persistence owner failed; stopping daemon: {error}"),
         }
         systemd_notify::stopping();
+        connector_host.shutdown().await;
         if let Some(owner) = &receipt_owner {
             owner.stop_admission();
         }
@@ -204,6 +206,7 @@ async fn run_daemon_loops(
         mut receipt_owner,
         path_table_persistence,
         interface_owner,
+        connector_host,
     } = context;
     let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
     spawn_meshchat_api(
@@ -261,6 +264,7 @@ async fn run_daemon_loops(
     }
     systemd_notify::stopping();
     shutdown_tx.send_replace(true);
+    connector_host.shutdown().await;
     for owner in zmq_owners {
         if let Err(error) = owner.await {
             log::error!("[daemon] ZeroMQ owner failed during shutdown: {error}");

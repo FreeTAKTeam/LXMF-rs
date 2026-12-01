@@ -911,6 +911,7 @@ interfaces = [
 #[test]
 fn filters_enabled_tcp_clients() {
     let cfg = DaemonConfig {
+        connectors: Vec::new(),
         display_name: None,
         announce_capabilities: Vec::new(),
         propagation_node: None,
@@ -942,6 +943,7 @@ fn filters_enabled_tcp_clients() {
 #[test]
 fn filters_enabled_tcp_servers_with_default_host() {
     let cfg = DaemonConfig {
+        connectors: Vec::new(),
         display_name: None,
         announce_capabilities: Vec::new(),
         propagation_node: None,
