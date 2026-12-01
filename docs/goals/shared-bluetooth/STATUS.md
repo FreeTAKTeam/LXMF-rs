@@ -43,9 +43,11 @@ protection has not been performed.
 ## Remaining software work
 
 Stage 0 is not accepted: finish native Rust bridges/backends, Linux packaging and
-feature tests, complete consumer-compatible artifact distribution/enforcement,
-and establish the curated goTenna Git baseline. The original goTenna sources
-contain embedded device/location evidence; they have not been bulk imported.
+feature tests, and complete consumer-compatible artifact distribution/enforcement.
+The curated goTenna Git baseline moved to the
+[Fabric connectors goal](../fabric-connectors/GOAL.md) on 2026-12-01. The original
+goTenna sources contain embedded device/location evidence; they have not been
+bulk imported.
 
 Stage 1/2 REM JNI pilot integration is pending. The isolated REM worktree has no
 changes. Existing btleplug implementations and original dirty LXMF-rs/ATN working
@@ -57,9 +59,10 @@ reference remains torlando-tech/ble-reticulum at
 271b4ab8ba45a8c6a7864aef5919e77f07227fe7; no interoperability result is claimed.
 
 Stage 4 ATN dependency/transport migration and negotiated REM Binder draft-map
-API are pending. Stage 5 goTenna plugin and durable receive/advancement integration
-are pending. No Git source pins, AAR pins or existing public APIs in these
-consumers have changed.
+API are pending. Stage 5 was replaced on 2026-12-01 by the
+[Fabric connectors goal](../fabric-connectors/GOAL.md); goTenna and its durable
+receive/advancement integration are tracked there and have not started. No Git
+source pins, AAR pins or existing public APIs in these consumers have changed.
 
 ## Promotion gates
 
