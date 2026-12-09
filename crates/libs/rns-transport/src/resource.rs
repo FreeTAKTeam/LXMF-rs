@@ -477,7 +477,9 @@ impl ResourceProof {
     }
 }
 
+mod inbound_sink;
 mod link_admission;
+pub use inbound_sink::{InboundResourceOffer, InboundResourceSink, InboundResourceWriter};
 pub use link_admission::LinkResourceAdmission;
 
 include!("resource/sender.rs");

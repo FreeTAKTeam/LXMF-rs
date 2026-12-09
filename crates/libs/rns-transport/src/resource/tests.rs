@@ -32,6 +32,8 @@ mod tests {
     mod signal;
     #[path = "link_admission.rs"]
     mod link_admission;
+    #[path = "inbound_sink.rs"]
+    mod inbound_sink;
     include!("tests_request_cleanup.rs");
 
     fn resource_packet(context: PacketContext, payload: &[u8], destination: AddressHash) -> Packet {
