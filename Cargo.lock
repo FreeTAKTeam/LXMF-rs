@@ -2877,6 +2877,7 @@ dependencies = [
 name = "reticulumd"
 version = "0.17.0"
 dependencies = [
+ "axum",
  "base64 0.22.1",
  "btleplug",
  "cap",
@@ -2910,6 +2911,7 @@ dependencies = [
  "tokio",
  "tokio-rustls",
  "toml",
+ "tower",
  "tracing",
  "tracing-subscriber",
  "uuid",
