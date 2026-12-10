@@ -1,6 +1,9 @@
 use super::*;
 use crate::destination::link::{RequestFailure, RequestSource, RequestStatus};
 
+#[path = "resource_link_iface.rs"]
+mod resource_link_iface;
+
 fn link_pair(iface: AddressHash, peer_iface: AddressHash) -> (Link, Link) {
     let signer = PrivateIdentity::new_from_rand(OsRng);
     let destination = SingleInputDestination::new(signer, DestinationName::new("lxmf", "requests"));
@@ -88,9 +91,15 @@ struct NativePair {
 
 impl NativePair {
     async fn new(capacity: usize) -> Self {
+        Self::with_broadcast(capacity, true).await
+    }
+
+    async fn with_broadcast(capacity: usize, broadcast: bool) -> Self {
         let identity = PrivateIdentity::new_from_rand(OsRng);
-        let local = Arc::new(Transport::new(TransportConfig::new("requester", &identity, true)));
-        let peer = Arc::new(Transport::new(TransportConfig::new("responder", &identity, true)));
+        let local =
+            Arc::new(Transport::new(TransportConfig::new("requester", &identity, broadcast)));
+        let peer =
+            Arc::new(Transport::new(TransportConfig::new("responder", &identity, broadcast)));
         let to_peer =
             local.iface_manager.lock().await.new_channel_with_role(capacity, IfaceRole::Unicast);
         let to_local =
