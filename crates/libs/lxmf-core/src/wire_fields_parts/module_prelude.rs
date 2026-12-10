@@ -26,8 +26,9 @@ const FIELD_ATTACHMENTS_LEGACY_FILES_KEY: &str = "files";
 
 type ClientFieldDecoder = fn(&Value, RmpvToJsonOptions) -> Result<JsonValue, LxmfError>;
 
-const CLIENT_FIELD_DECODERS: [(&str, ClientFieldDecoder); 3] = [
-    ("2", decode_client_sideband_location),
+// Field 2 (Sideband telemetry) is left as raw bytes on purpose: decoding only its
+// position here dropped the time, battery and original frame (#789).
+const CLIENT_FIELD_DECODERS: [(&str, ClientFieldDecoder); 2] = [
     ("3", decode_client_telemetry_stream),
     ("112", decode_client_columba_meta),
 ];
@@ -393,17 +394,6 @@ fn decode_client_specific_field(
         })
 }
 
-fn decode_client_sideband_location(
-    value: &Value,
-    _options: RmpvToJsonOptions,
-) -> Result<JsonValue, LxmfError> {
-    match value {
-        Value::Binary(bytes) => decode_sideband_location_telemetry(bytes),
-        Value::String(text) => decode_sideband_location_telemetry(text.as_bytes()),
-        _ => Err(LxmfError::Decode("sideband location field is not binary or string".to_string())),
-    }
-}
-
 fn decode_client_telemetry_stream(
     value: &Value,
     options: RmpvToJsonOptions,
@@ -429,72 +419,6 @@ fn decode_client_columba_meta(
         Value::Binary(bytes) => decode_columba_meta_bytes(bytes, options),
         _ => Err(LxmfError::Decode("columba meta field is not string or binary".to_string())),
     }
-}
-
-fn sideband_location_i32(items: &[Value], idx: usize) -> Result<i32, LxmfError> {
-    let value = items.get(idx).ok_or_else(|| {
-        LxmfError::Decode("sideband telemetry location element missing".to_string())
-    })?;
-    decode_i32_be(value)
-        .ok_or_else(|| LxmfError::Decode("sideband telemetry location element is not i32".to_string()))
-}
-
-fn sideband_location_u32(items: &[Value], idx: usize) -> Result<u32, LxmfError> {
-    let value = items.get(idx).ok_or_else(|| {
-        LxmfError::Decode("sideband telemetry location element missing".to_string())
-    })?;
-    decode_u32_be(value)
-        .ok_or_else(|| LxmfError::Decode("sideband telemetry location element is not u32".to_string()))
-}
-
-fn sideband_location_u16(items: &[Value], idx: usize) -> Result<u16, LxmfError> {
-    let value = items.get(idx).ok_or_else(|| {
-        LxmfError::Decode("sideband telemetry location element missing".to_string())
-    })?;
-    decode_u16_be(value)
-        .ok_or_else(|| LxmfError::Decode("sideband telemetry location element is not u16".to_string()))
-}
-
-fn decode_sideband_location_telemetry(packed: &[u8]) -> Result<JsonValue, LxmfError> {
-    let decoded = decode_msgpack_value_from_bytes(packed)?;
-    let Value::Map(map) = decoded else {
-        return Err(LxmfError::Decode("sideband telemetry payload is not a map".to_string()));
-    };
-    let location = map
-        .iter()
-        .find(|(key, _)| key.as_i64() == Some(0x02) || key.as_u64() == Some(0x02))
-        .map(|(_, value)| value)
-        .ok_or_else(|| LxmfError::Decode("sideband telemetry missing location field".to_string()))?;
-    let Value::Array(items) = location else {
-        return Err(LxmfError::Decode("sideband telemetry location is not an array".to_string()));
-    };
-    if items.len() < 7 {
-        return Err(LxmfError::Decode(
-            "sideband telemetry location has too few elements".to_string(),
-        ));
-    }
-
-    let lat = sideband_location_i32(items, 0)? as f64 / 1e6;
-    let lon = sideband_location_i32(items, 1)? as f64 / 1e6;
-    let alt = sideband_location_i32(items, 2)? as f64 / 1e2;
-    let speed = sideband_location_u32(items, 3)? as f64 / 1e2;
-    let bearing = sideband_location_i32(items, 4)? as f64 / 1e2;
-    let accuracy = sideband_location_u16(items, 5)? as f64 / 1e2;
-    let updated = items.get(6).and_then(|value| {
-        value.as_i64().or_else(|| value.as_u64().and_then(|raw| i64::try_from(raw).ok()))
-    });
-
-    let mut out = JsonMap::new();
-    out.insert("lat".to_string(), JsonValue::from(lat));
-    out.insert("lon".to_string(), JsonValue::from(lon));
-    out.insert("alt".to_string(), JsonValue::from(alt));
-    out.insert("speed".to_string(), JsonValue::from(speed));
-    out.insert("bearing".to_string(), JsonValue::from(bearing));
-    out.insert("accuracy".to_string(), JsonValue::from(accuracy));
-    if let Some(updated) = updated {
-        out.insert("updated".to_string(), JsonValue::from(updated));
-    }
-    Ok(JsonValue::Object(out))
 }
 
 fn decode_telemetry_stream(
