@@ -246,6 +246,49 @@ fn packet_for_resource_manager(packet: &Packet, link: &mut Link) -> Result<Packe
     Ok(plain_packet)
 }
 
+/// One pass of the retry worker: re-requests stalled inbound parts and
+/// re-advertises unanswered outbound Resources.
+pub(super) async fn retry_resource_transfers(handler: &mut TransportHandler, now: Instant) {
+    let requests = handler.resource_manager.retry_requests(now);
+    let advertisements = handler.resource_manager.poll_outgoing(now);
+    publish_resource_events(handler).await;
+    for (link_id, request) in requests {
+        let link = handler
+            .in_links
+            .get(&link_id)
+            .cloned()
+            .or_else(|| handler.out_links.get(&link_id).cloned());
+        if let Some(link) = link {
+            let link_guard = link.lock().await;
+            let packet = build_resource_request_packet(&link_guard, &request);
+            drop(link_guard);
+            handler.send_packet(packet).await;
+        }
+    }
+    for (link_id, packet) in advertisements {
+        let iface = match handler.local_link_for_id(&link_id).await {
+            Some(link) => link.lock().await.ingress_iface(),
+            None => None,
+        };
+        send_on_link_interface(handler, iface, packet).await;
+    }
+}
+
+/// Sends a Link packet on its Link's interface. `send_packet` routes by the
+/// path table, which never holds a link id.
+async fn send_on_link_interface(
+    handler: &mut TransportHandler,
+    iface: Option<AddressHash>,
+    packet: Packet,
+) {
+    match iface {
+        Some(iface) => {
+            handler.send(TxMessage { tx_type: TxMessageType::Direct(iface), packet }).await;
+        }
+        None => handler.send_packet(packet).await,
+    }
+}
+
 pub(super) async fn publish_resource_events(handler: &mut TransportHandler) {
     while let Some(link_id) = handler.resource_manager.pending_event_link_id() {
         // Cancellation during lookup leaves the events in their existing owner.
