@@ -34,12 +34,20 @@ pub(super) async fn handle_resource_proof(
         // anchor in sync with the wire traffic.
         link.note_inbound(packet.context);
         link.note_signal(handler.packet_signal_for(&packet));
+        // The next segment's advertisement is addressed to the link id, which
+        // the path table never holds, so it goes out on the Link's interface.
+        let response_iface = link.ingress_iface().unwrap_or(iface);
         let mut responses = std::mem::take(&mut handler.resource_response_packets);
         handler.resource_manager.handle_packet_into(&packet, &mut link, &mut responses);
         publish_resource_events_for_link(&mut handler, *link.id(), Some(&mut link));
         drop(link);
         for response in responses.drain(..) {
-            handler.send_packet(response).await;
+            handler
+                .send(TxMessage {
+                    tx_type: TxMessageType::Direct(response_iface),
+                    packet: response,
+                })
+                .await;
         }
         handler.resource_response_packets = responses;
     } else {
