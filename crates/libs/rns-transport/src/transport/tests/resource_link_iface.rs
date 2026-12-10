@@ -53,3 +53,64 @@ async fn retried_advertisement_leaves_on_the_links_interface() {
     assert_eq!(retried.tx_type, TxMessageType::Direct(*pair.to_peer.address()));
     assert_eq!(retried.packet.context, PacketContext::ResourceAdvrtisement);
 }
+
+/// Offers `receiver` a small Resource over the pair's Link and returns the
+/// request it answered with, as if that request were lost on the way.
+async fn lost_first_request(
+    sender: &Transport,
+    advertised_on: &mut crate::iface::InterfaceChannel,
+    receiver: &Transport,
+    receiver_iface: AddressHash,
+    requested_on: &mut crate::iface::InterfaceChannel,
+    link_id: AddressHash,
+) {
+    sender.send_resource(&link_id, vec![7; 2_000], None).await.expect("advertisement");
+    let advertisement = advertised_on.tx_channel.try_recv().expect("advertisement").packet;
+    NativePair::deliver(receiver, advertisement, receiver_iface).await;
+    let lost = requested_on.tx_channel.try_recv().expect("first request");
+    assert_eq!(lost.packet.context, PacketContext::ResourceRequest);
+}
+
+#[tokio::test]
+async fn retried_request_leaves_on_an_outbound_links_interface() {
+    let mut pair = client_pair().await;
+    let link_id = *pair.link.lock().await.id();
+    let local_iface = *pair.to_peer.address();
+    lost_first_request(
+        &pair.peer,
+        &mut pair.to_local,
+        &pair.local,
+        local_iface,
+        &mut pair.to_peer,
+        link_id,
+    )
+    .await;
+
+    retry_after_silence(&pair.local).await;
+
+    let retried = pair.to_peer.tx_channel.try_recv().expect("the retry reaches the interface");
+    assert_eq!(retried.tx_type, TxMessageType::Direct(local_iface));
+    assert_eq!(retried.packet.context, PacketContext::ResourceRequest);
+}
+
+#[tokio::test]
+async fn retried_request_leaves_on_an_inbound_links_interface() {
+    let mut pair = client_pair().await;
+    let link_id = *pair.link.lock().await.id();
+    let peer_iface = *pair.to_local.address();
+    lost_first_request(
+        &pair.local,
+        &mut pair.to_peer,
+        &pair.peer,
+        peer_iface,
+        &mut pair.to_local,
+        link_id,
+    )
+    .await;
+
+    retry_after_silence(&pair.peer).await;
+
+    let retried = pair.to_local.tx_channel.try_recv().expect("the retry reaches the interface");
+    assert_eq!(retried.tx_type, TxMessageType::Direct(peer_iface));
+    assert_eq!(retried.packet.context, PacketContext::ResourceRequest);
+}

@@ -253,17 +253,15 @@ pub(super) async fn retry_resource_transfers(handler: &mut TransportHandler, now
     let advertisements = handler.resource_manager.poll_outgoing(now);
     publish_resource_events(handler).await;
     for (link_id, request) in requests {
-        let link = handler
-            .in_links
-            .get(&link_id)
-            .cloned()
-            .or_else(|| handler.out_links.get(&link_id).cloned());
-        if let Some(link) = link {
-            let link_guard = link.lock().await;
-            let packet = build_resource_request_packet(&link_guard, &request);
-            drop(link_guard);
-            handler.send_packet(packet).await;
-        }
+        // `out_links` is keyed by destination, so an outbound Link is found by scanning.
+        let Some(link) = handler.local_link_for_id(&link_id).await else {
+            continue;
+        };
+        let (packet, iface) = {
+            let link = link.lock().await;
+            (build_resource_request_packet(&link, &request), link.ingress_iface())
+        };
+        send_on_link_interface(handler, iface, packet).await;
     }
     for (link_id, packet) in advertisements {
         let iface = match handler.local_link_for_id(&link_id).await {
