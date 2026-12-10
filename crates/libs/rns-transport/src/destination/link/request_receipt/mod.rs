@@ -47,7 +47,8 @@ pub enum RequestFailure {
 }
 
 /// Exact response bytes. Packet responses and ordinary Resource responses carry
-/// the packed response envelope; metadata-bearing Resource responses may be raw.
+/// the packed response envelope; metadata-bearing Resource responses may be raw,
+/// and are empty when the Link's resource sink took them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RequestResponse {
     pub data: Vec<u8>,

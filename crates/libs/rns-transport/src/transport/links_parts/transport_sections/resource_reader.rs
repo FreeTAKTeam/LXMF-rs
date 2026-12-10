@@ -70,6 +70,18 @@ impl Transport {
         self.handler.lock().await.resource_manager.set_link_admission(*link_id, admission);
     }
 
+    /// Sets (or with `None` clears) the Link's inbound Resource sink. A
+    /// Resource it returns a writer for is written as each segment completes,
+    /// under the transport handler lock, and its `Complete` event carries no
+    /// data. The sink is dropped with the Link.
+    pub async fn set_link_resource_sink(
+        &self,
+        link_id: &AddressHash,
+        sink: Option<crate::resource::InboundResourceSink>,
+    ) {
+        self.handler.lock().await.resource_manager.set_link_sink(*link_id, sink);
+    }
+
     async fn send_resource_from_reader_inner<R: Read + Send + Sync + 'static>(
         &self,
         link_id: &AddressHash,
