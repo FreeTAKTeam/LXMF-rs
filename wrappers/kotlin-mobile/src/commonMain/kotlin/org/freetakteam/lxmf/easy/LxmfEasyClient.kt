@@ -1,6 +1,10 @@
 package org.freetakteam.lxmf.easy
 
 import kotlinx.coroutines.flow.Flow
+import org.freetakteam.lxmf.bindings.NativeClient
+import org.freetakteam.lxmf.bindings.NativeTcpPeer
+import org.freetakteam.lxmf.bindings.deliveryAddress
+import org.freetakteam.lxmf.bindings.generateIdentity
 
 data class Config(
     val profile: String,
@@ -13,6 +17,8 @@ data class Config(
             eventBufferLimit = 256,
             retryEnabled = true,
         )
+
+        fun desktopDefault(): Config = Config("desktop_default", 64, true)
     }
 }
 
@@ -26,12 +32,20 @@ data class SendRequest(
     val payload: Map<String, String>,
     val correlationId: String,
     val ttlMs: Long,
+    val deliveryMethod: String? = null,
+    val idempotencyKey: String? = null,
 )
 
 data class SendReceipt(
     val messageId: String,
     val correlationId: String,
 )
+
+data class DeliveryStatus(val state: String, val terminal: Boolean, val attempts: Long, val reason: String?)
+
+data class Identity(val hash: String, val publicKey: String, val displayName: String?)
+
+class TcpPeer(val endpoint: String, val networkName: String? = null, val passphrase: String? = null)
 
 enum class SubscriptionStart {
     Tail,
@@ -97,52 +111,112 @@ sealed class LxmfEvent {
         override val sequence: Long,
         val expectedNextSequence: Long,
         val observedSequence: Long,
+        val droppedCount: Long = 0,
     ) : LxmfEvent()
+
+    data class InboundMessage(
+        override val sequence: Long,
+        val messageId: String?,
+        val source: String?,
+        val destination: String?,
+        val wireHex: String?,
+        val signatureValid: Boolean?,
+        val detailsJson: String,
+        val content: String?,
+        val title: String?,
+    ) : LxmfEvent()
+
+    data class Other(
+        override val sequence: Long,
+        val type: String,
+        val detailsJson: String,
+    ) : LxmfEvent()
+
+    data class LinkActive(override val sequence: Long, val linkId: String, val destination: String) : LxmfEvent()
+    data class LinkData(override val sequence: Long, val linkId: String, val data: ByteArray) : LxmfEvent()
+    data class LinkClosed(override val sequence: Long, val linkId: String) : LxmfEvent()
 }
 
 sealed class LxmfEasyError(
     val code: String,
     val retryable: Boolean,
     val terminal: Boolean,
-) : RuntimeException(code) {
-    class InvalidArgument : LxmfEasyError(
+    val reason: String,
+) : RuntimeException("$code: $reason") {
+    class InvalidArgument(reason: String = "invalid argument") : LxmfEasyError(
         code = "SDK_APP_VALIDATION_INVALID_ARGUMENT",
         retryable = false,
         terminal = true,
+        reason = reason,
     )
 
-    class RuntimeNotStarted : LxmfEasyError(
+    class RuntimeNotStarted(reason: String = "runtime has not been started") : LxmfEasyError(
         code = "SDK_APP_RUNTIME_NOT_STARTED",
-        retryable = true,
-        terminal = false,
+        retryable = false,
+        terminal = true,
+        reason = reason,
     )
 
-    class QueuePressure : LxmfEasyError(
+    class QueuePressure(reason: String = "delivery queue pressure") : LxmfEasyError(
         code = "SDK_APP_DELIVERY_QUEUE_PRESSURE",
         retryable = true,
         terminal = false,
+        reason = reason,
     )
 
-    class ConnectivityDisconnected : LxmfEasyError(
+    class ConnectivityDisconnected(reason: String = "disconnected") : LxmfEasyError(
         code = "SDK_APP_CONNECTIVITY_DISCONNECTED",
         retryable = true,
         terminal = false,
+        reason = reason,
     )
+
+    class Sdk(code: String, retryable: Boolean, terminal: Boolean, reason: String) :
+        LxmfEasyError(code, retryable, terminal, reason)
 }
 
-interface LxmfEasyBackend {
+interface LxmfEasyBackend : AutoCloseable {
     suspend fun start(config: Config): RuntimeHandle
     fun events(start: SubscriptionStart): Flow<LxmfEvent>
     suspend fun send(request: SendRequest): SendReceipt
     suspend fun stop(mode: ShutdownMode)
+    suspend fun status(messageId: String): DeliveryStatus? = unsupported()
+    suspend fun identities(): List<Identity> = unsupported()
+    suspend fun announce(): Unit = unsupported()
+    suspend fun openLink(destination: String, appName: String, aspects: String, timeoutMs: Int): String = unsupported()
+    suspend fun identifyLink(linkId: String): Unit = unsupported()
+    suspend fun sendLink(linkId: String, data: ByteArray): Unit = unsupported()
+    suspend fun closeLink(linkId: String): Unit = unsupported()
+    override fun close() = Unit
 }
+
+private fun unsupported(): Nothing = throw LxmfEasyError.Sdk(
+    "SDK_APP_CAPABILITY_REQUIRED_FEATURE_MISSING", false, true, "unsupported backend operation",
+)
 
 class LxmfEasyClient(
     private val backend: LxmfEasyBackend,
 ) : AutoCloseable {
     companion object {
         fun rpc(endpoint: String): LxmfEasyClient =
-            LxmfEasyClient(RpcLxmfEasyBackend(endpoint))
+            LxmfEasyClient(NativeBackend { NativeClient.rpc(endpoint) })
+
+        fun zmqLocal(endpoint: String): LxmfEasyClient =
+            LxmfEasyClient(NativeBackend { NativeClient.zmq(endpoint) })
+
+        /** Client-owned copy of the key is cleared on close. The caller owns the original. */
+        fun embedded(privateKey: ByteArray, tcpPeers: List<TcpPeer> = emptyList()): LxmfEasyClient {
+            val key = privateKey.copyOf()
+            val peers = tcpPeers.map { NativeTcpPeer(it.endpoint, it.networkName, it.passphrase) }
+            return LxmfEasyClient(NativeBackend(onClose = { key.fill(0) }) {
+                NativeClient.embedded(key, peers)
+            })
+        }
+
+        fun createIdentity(): ByteArray = generateIdentity()
+
+        fun deliveryAddressFor(privateKey: ByteArray): String =
+            sdkCall { deliveryAddress(privateKey) }
     }
 
     suspend fun start(config: Config = Config.mobile_default()): RuntimeHandle =
@@ -160,33 +234,24 @@ class LxmfEasyClient(
     suspend fun stop(mode: ShutdownMode = ShutdownMode.Graceful) =
         backend.stop(mode)
 
-    override fun close() {
-        // Kotlin callers that need suspend cleanup should call stop() first.
-    }
-}
+    suspend fun status(messageId: String): DeliveryStatus? = backend.status(messageId)
 
-private class RpcLxmfEasyBackend(
-    private val endpoint: String,
-) : LxmfEasyBackend {
-    override suspend fun start(config: Config): RuntimeHandle {
-        require(config.profile == "mobile_default") { "only mobile_default is wired by this wrapper" }
-        return RuntimeHandle(runtimeId = "rpc:$endpoint")
-    }
+    suspend fun identities(): List<Identity> = backend.identities()
 
-    override fun events(start: SubscriptionStart): Flow<LxmfEvent> {
-        throw LxmfEasyError.RuntimeNotStarted()
-    }
+    suspend fun announce() = backend.announce()
 
-    override suspend fun send(request: SendRequest): SendReceipt {
-        if (request.destination.isBlank()) {
-            throw LxmfEasyError.InvalidArgument()
-        }
-        return SendReceipt(
-            messageId = request.correlationId,
-            correlationId = request.correlationId,
-        )
-    }
+    /** Resolve a named destination and open or reuse an outgoing Reticulum Link. Embedded only. */
+    suspend fun openLink(
+        destination: String, appName: String, aspects: String = "", timeoutMs: Int = 20_000,
+    ): String = backend.openLink(destination, appName, aspects, timeoutMs)
 
-    override suspend fun stop(mode: ShutdownMode) {
-    }
+    /** Explicitly identify this node to the remote Link peer. */
+    suspend fun identifyLink(linkId: String) = backend.identifyLink(linkId)
+
+    suspend fun sendLink(linkId: String, data: ByteArray) = backend.sendLink(linkId, data)
+
+    suspend fun closeLink(linkId: String) = backend.closeLink(linkId)
+
+    /** Release local resources. Explicit stop() requests SDK shutdown on the remote runtime too. */
+    override fun close() = backend.close()
 }

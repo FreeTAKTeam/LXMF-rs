@@ -26,6 +26,7 @@ members = [
   "crates/apps/lxmf-cli",
   "crates/apps/reticulumd",
   "crates/apps/rns-tools",
+  "wrappers/kotlin-mobile",
   "xtask",
 ]
 default-members = [

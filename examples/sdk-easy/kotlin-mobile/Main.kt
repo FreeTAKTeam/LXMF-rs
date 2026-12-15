@@ -4,43 +4,46 @@ import org.freetakteam.lxmf.easy.Config
 import org.freetakteam.lxmf.easy.LxmfEasyClient
 import org.freetakteam.lxmf.easy.LxmfEvent
 import org.freetakteam.lxmf.easy.SendRequest
-import org.freetakteam.lxmf.easy.ShutdownMode
 import org.freetakteam.lxmf.easy.SubscriptionStart
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 
 fun main() = runBlocking {
-    val client = LxmfEasyClient.rpc("unix:/tmp/lxmf-rpc.sock")
+    val endpoint = System.getenv("LXMF_RPC") ?: "unix:/tmp/lxmf-rpc.sock"
+    LxmfEasyClient.rpc(endpoint).use { client ->
+        // lifecycle.start_stop_restart: use releases local handles without stopping a shared daemon.
+        val handle = client.start(Config.mobile_default())
+        println("runtime_id=${handle.runtimeId}")
 
-    // lifecycle.start_stop_restart
-    val handle = client.start(Config.mobile_default())
-    println("runtime_id=${handle.runtimeId}")
-
-    // events.delivery_ordering
-    val events = client.subscribeEvents(SubscriptionStart.Tail)
-    val receipt = client.send(
-        SendRequest(
-            source = "example.mobile",
-            destination = "example.peer",
-            payload = mapOf(
-                "title" to "hello",
-                "content" to "sent from Kotlin easy mode",
-            ),
-            correlationId = "easy-kotlin-mobile-send",
-            ttlMs = 30_000,
+        val receipt = client.send(
+            SendRequest(
+                source = requireNotNull(System.getenv("LXMF_SOURCE")),
+                destination = requireNotNull(System.getenv("LXMF_DESTINATION")),
+                payload = mapOf("title" to "hello", "content" to "sent from Kotlin easy mode"),
+                correlationId = "easy-kotlin-mobile-send",
+                ttlMs = 30_000,
+            )
         )
-    )
 
-    for (event in events) {
-        when (event) {
-            is LxmfEvent.MessageDelivered ->
-                if (event.messageId == receipt.messageId) break
-            is LxmfEvent.StreamGapDetected ->
-                throw IllegalStateException("recover with poll_events before continuing")
-            is LxmfEvent.QueuePressureRaised ->
-                throw IllegalStateException("delivery.queue_pressure policy surfaced")
-            else -> Unit
+        // events.delivery_ordering: replay includes events recorded before collection began.
+        withTimeout(35_000) {
+            client.subscribeEvents(SubscriptionStart.Replay).first { event ->
+                when (event) {
+                    is LxmfEvent.MessageDelivered -> event.messageId == receipt.messageId
+                    is LxmfEvent.MessageFailed -> {
+                        if (event.messageId == receipt.messageId) throw event.error
+                        false
+                    }
+                    is LxmfEvent.StreamGapDetected -> client.status(receipt.messageId)?.state == "delivered"
+                    is LxmfEvent.QueuePressureRaised -> {
+                        println("delivery.queue_pressure: ${event.pendingMessages} pending")
+                        false
+                    }
+                    else -> false
+                }
+            }
         }
+        println("delivered=${receipt.messageId}")
     }
-
-    client.stop(ShutdownMode.Graceful)
 }

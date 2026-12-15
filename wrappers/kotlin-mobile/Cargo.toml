@@ -1,0 +1,31 @@
+[package]
+name = "lxmf-kotlin"
+version = "0.1.0"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+license-file.workspace = true
+repository.workspace = true
+
+[lib]
+crate-type = ["cdylib", "staticlib"]
+path = "src/commonMain/rust/lib.rs"
+
+[dependencies]
+base64.workspace = true
+hex.workspace = true
+lxmf-core.workspace = true
+lxmf-runtime = { workspace = true, features = ["async-events"] }
+lxmf-sdk.workspace = true
+rand_core = { workspace = true, features = ["getrandom"] }
+rns-transport.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-stream.workspace = true
+uniffi = { version = "=0.29.4", default-features = false }
+zeroize.workspace = true
+
+[lints]
+workspace = true
