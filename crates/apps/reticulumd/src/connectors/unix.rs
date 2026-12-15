@@ -69,6 +69,29 @@ enum ConnectorError {
     Kind { actual: String, expected: String },
 }
 
+impl ConnectorError {
+    /// A startup failure that a later launch can recover from. Contract and
+    /// configuration failures are permanent and end supervision.
+    fn is_transient(&self) -> bool {
+        match self {
+            Self::Exit(_)
+            | Self::Process(_)
+            | Self::Connect(_)
+            | Self::DescribeTimeout
+            | Self::Http(_)
+            | Self::Body(_) => true,
+            Self::Command(_)
+            | Self::SocketDirectory(_)
+            | Self::Spawn(_)
+            | Self::HttpStatus(_)
+            | Self::ContentType
+            | Self::Json(_)
+            | Self::Version(_)
+            | Self::Kind { .. } => false,
+        }
+    }
+}
+
 pub(super) async fn supervise(
     config: ConnectorConfig,
     state: watch::Sender<ConnectorState>,
@@ -118,7 +141,14 @@ pub(super) async fn supervise(
             Err(error) => {
                 unavailable(&state, &config, &error);
                 terminate(&mut child, &config.name).await;
-                return;
+                if !error.is_transient() {
+                    return;
+                }
+                drop(directory);
+                if !wait_before_restart(&mut stop).await {
+                    return;
+                }
+                continue;
             }
         }
 
@@ -137,10 +167,17 @@ pub(super) async fn supervise(
             }
         }
         drop(directory);
-        tokio::select! {
-            _ = stop.changed() => return,
-            _ = sleep(RESTART_DELAY) => (),
+        if !wait_before_restart(&mut stop).await {
+            return;
         }
+    }
+}
+
+/// Waits out the restart delay. Returns `false` when the host asked the supervisor to stop.
+async fn wait_before_restart(stop: &mut watch::Receiver<bool>) -> bool {
+    tokio::select! {
+        _ = stop.changed() => false,
+        _ = sleep(RESTART_DELAY) => true,
     }
 }
 
