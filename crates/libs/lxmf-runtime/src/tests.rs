@@ -316,9 +316,20 @@ async fn delivery_updates_drive_status_snapshot_and_events() {
         .expect("record in-flight delivery");
     assert_eq!(backend.snapshot().expect("snapshot").in_flight_messages, 1);
 
+    #[cfg(feature = "async-events")]
+    let tail = {
+        use lxmf_sdk::{SdkBackendAsyncEvents, SubscriptionStart};
+        backend.subscribe_events(SubscriptionStart::Tail).expect("subscribe at high watermark")
+    };
     backend
         .record_delivery(&message_id, DeliveryState::Delivered, None)
         .expect("record delivered state");
+    #[cfg(feature = "async-events")]
+    {
+        let batch = backend.poll_events(tail.cursor, 16).expect("read from subscription");
+        assert_eq!(batch.events.len(), 1);
+        assert_eq!(batch.events[0].payload["state"], "delivered");
+    }
     let status = backend.status(message_id).expect("status query").expect("delivery status");
     assert!(status.terminal);
     assert_eq!(status.state, DeliveryState::Delivered);
