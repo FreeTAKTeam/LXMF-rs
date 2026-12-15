@@ -80,7 +80,10 @@ changes limit causal attribution. Raw traces and frozen analysis replay are
 committed in the #709 evidence bundle. Production defaults remain unchanged;
 the separate tagged full-hour run resolves the local >=80% mapping-owner target
 (minimum 91.203% across 593 post-second-pass captures), while +2.328 MiB RSS-window
-growth keeps #709 open. The user canceled synthetic pager-cache candidate validation
+growth keeps #709 open. The 2026-12-15 increment adds per-table byte estimates
+to `providers.transport_tables`, releases drained announce-queue capacity and
+recycles duplicate-filter generation tables (Python 1M budget unchanged); see
+the roadmap's RCH resource section. The user canceled synthetic pager-cache candidate validation
 and requested real Linux testing. Source `132c692e` is packaged as a draft Linux
 x86-64 daemon-only release; candidate RSS/performance and production resource
 acceptance stay open. PR #711 merged on 2026-10-30 (`ac7fc4b1`); the merge
