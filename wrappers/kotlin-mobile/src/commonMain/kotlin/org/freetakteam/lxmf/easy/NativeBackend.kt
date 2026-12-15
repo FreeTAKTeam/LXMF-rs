@@ -69,7 +69,14 @@ internal class NativeBackend(
         try {
             while (synchronized(lock) { current === owner }) {
                 currentCoroutineContext().ensureActive()
-                val json = sdkCall { stream.nextEvent() } ?: continue
+                val json = try {
+                    sdkCall { stream.nextEvent() }
+                } catch (error: LxmfEasyError) {
+                    // stop() can invalidate an in-flight poll before the native read returns.
+                    currentCoroutineContext().ensureActive()
+                    if (synchronized(lock) { current !== owner }) break
+                    throw error
+                } ?: continue
                 if (synchronized(lock) { current === owner }) emit(decodeEvent(json))
             }
         } finally {

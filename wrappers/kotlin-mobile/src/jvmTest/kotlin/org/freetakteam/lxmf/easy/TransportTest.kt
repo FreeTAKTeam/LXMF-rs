@@ -4,22 +4,67 @@ import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import org.freetakteam.lxmf.bindings.BindingException
+import org.freetakteam.lxmf.bindings.NativeClient
+import org.freetakteam.lxmf.bindings.NativeEvents
+import org.freetakteam.lxmf.bindings.NoPointer
 
 class TransportTest {
+    @Test
+    fun readFailureOnlyEndsTheCollectorOfAStoppedSession() = runBlocking {
+        val reading = CompletableDeferred<Unit>()
+        val release = CountDownLatch(1)
+        val code = "SDK_APP_RUNTIME_INVALID_STATE"
+        val backend = NativeBackend {
+            object : NativeClient(NoPointer) {
+                override fun start(profile: String, batchLimit: UInt) = "same-runtime"
+                override fun stop(immediate: Boolean) = Unit
+                override fun subscribe(replay: Boolean) = object : NativeEvents(NoPointer) {
+                    override fun nextEvent(): String? {
+                        reading.complete(Unit)
+                        check(release.await(5, TimeUnit.SECONDS))
+                        throw BindingException.Sdk(code, "poll after stop", false, true)
+                    }
+                }
+            }
+        }
+        LxmfEasyClient(backend).use { client ->
+            withTimeout(5_000) {
+                client.start()
+                val old = async { client.events().firstOrNull() }
+                try {
+                    reading.await()
+                    client.stop()
+                    client.start()
+                } finally {
+                    release.countDown()
+                }
+                assertNull(old.await())
+                val error = assertFailsWith<LxmfEasyError.Sdk> { client.events().firstOrNull() }
+                assertEquals(code, error.code)
+            }
+        }
+    }
+
     @Test
     fun tailSkipsHistoryAndCollectorsReleaseTheirSessions() = runBlocking {
         LxmfEasyClient.embedded(LxmfEasyClient.createIdentity()).use { client ->
