@@ -369,10 +369,14 @@ impl RpcDaemon {
         if peer.is_empty() {
             return;
         }
-        self.throttled_propagation_peers
+        let now = now_i64();
+        let mut throttled = self
+            .throttled_propagation_peers
             .lock()
-            .expect("throttled propagation peers mutex poisoned")
-            .insert(peer, now_i64().saturating_add(PN_STAMP_THROTTLE_SECS));
+            .expect("throttled propagation peers mutex poisoned");
+        // Python `clean_throttled_peers`: expired entries go even if never re-checked.
+        throttled.retain(|_, deadline| *deadline > now);
+        throttled.insert(peer, now.saturating_add(PN_STAMP_THROTTLE_SECS));
     }
 
     pub fn throttle_propagation_peer_offer(&self, peer: &str) {

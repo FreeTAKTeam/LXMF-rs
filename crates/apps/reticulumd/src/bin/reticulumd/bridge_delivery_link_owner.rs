@@ -296,8 +296,11 @@ async fn run_inner(
                         else {
                             return;
                         };
-                        task.direct_backchannel_links
-                            .record_outbound_local_source(id, task.source_hash);
+                        task.direct_backchannel_links.record_outbound_local_source(
+                            &ctx.link,
+                            id,
+                            task.source_hash,
+                        );
                         match while_ready(task, task.identify_link_for_backchannel(&ctx.link)).await
                         {
                             Some(Ok(())) => {}

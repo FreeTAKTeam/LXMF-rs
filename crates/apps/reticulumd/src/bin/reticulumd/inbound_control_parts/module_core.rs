@@ -16,6 +16,8 @@ pub(super) fn spawn_control_worker(
                 Ok(event) => event,
                 Err(tokio::sync::broadcast::error::RecvError::Lagged(skipped)) => {
                     log::warn!("[daemon-control] link event channel lagged; skipped {skipped} events");
+                    // Skipped events may include `LinkEvent::Closed`.
+                    prune_released_peer_links(&control, transport.as_ref()).await;
                     continue;
                 }
                 Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
@@ -129,6 +131,33 @@ fn clear_validated_peer_link(control: &PropagationControlContext, link_id: &Addr
                 error
             );
         }
+    }
+}
+
+/// Python LXMF reads a peer's identity from its `RNS.Link`, so it is freed
+/// with the link. Here the per-link entries are cleared by `LinkEvent::Closed`;
+/// after the receiver lags, drop those whose link the transport no longer holds.
+async fn prune_released_peer_links(control: &PropagationControlContext, transport: &Transport) {
+    let mut tracked = Vec::new();
+    match control.identified_peer_links.lock() {
+        Ok(guard) => tracked.extend(guard.keys().copied()),
+        Err(error) => log::error!("[daemon-control] identified peer map lock poisoned: {error}"),
+    }
+    match control.validated_peer_links.lock() {
+        Ok(guard) => tracked.extend(guard.iter().copied()),
+        Err(error) => log::error!("[daemon-control] validated peer map lock poisoned: {error}"),
+    }
+    tracked.sort_unstable();
+    tracked.dedup();
+    let mut released = 0_usize;
+    for link_id in tracked {
+        if transport.find_in_link(&link_id).await.is_none() {
+            clear_validated_peer_link(control, &link_id);
+            released += 1;
+        }
+    }
+    if released > 0 {
+        log::info!("[daemon-control] released state of {released} closed peer link(s) after lag");
     }
 }
 
