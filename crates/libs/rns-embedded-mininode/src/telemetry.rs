@@ -364,9 +364,13 @@ fn encode_position_payload(position: &PositionFix) -> Result<Vec<u8>, MiniNodeEr
         Value::Binary(speed.to_be_bytes().to_vec()),
         Value::Binary(heading.to_be_bytes().to_vec()),
         Value::Binary(accuracy.to_be_bytes().to_vec()),
-        Value::Integer(position.ts_ms.into()),
+        Value::Integer((position.ts_ms / 1000).into()),
     ]);
 
-    let payload = Value::Map(vec![(Value::Integer(0x02.into()), position_array)]);
+    // Sideband packs times in seconds; sensor 1 is the frame's own time.
+    let payload = Value::Map(vec![
+        (Value::Integer(0x01.into()), Value::Integer((position.ts_ms / 1000).into())),
+        (Value::Integer(0x02.into()), position_array),
+    ]);
     rmp_serde::to_vec(&payload).map_err(|_| MiniNodeError::StorageError)
 }

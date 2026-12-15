@@ -20,7 +20,6 @@ crates/libs/rns-rpc/src/rpc/daemon/dispatch_legacy_messages_parts/localunpeercle
 # Baseline exceptions that remain above budget; split these as follow-up cleanup.
 crates/libs/lxmf-sdk/src/messaging.rs
 crates/libs/lxmf-core/src/announce.rs
-crates/libs/lxmf-core/src/wire_fields_parts/module_prelude.rs
 crates/libs/rns-rpc/src/rpc/daemon/dispatch_legacy_propagation_parts/rpcdaemon_sections/ingest_propagation_payload_hex_at_co.rs
 crates/libs/rns-rpc/src/rpc/daemon/dispatch_legacy_propagation_parts/rpcdaemon_sections/import_remote_propagation_payloads.rs
 crates/libs/rns-rpc/src/rpc/daemon/init_parts/rpcdaemon_sections/issue_ticket.rs
