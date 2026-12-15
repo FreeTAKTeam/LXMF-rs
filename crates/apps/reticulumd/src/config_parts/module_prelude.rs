@@ -16,6 +16,7 @@ pub struct DaemonConfig {
     pub panic_on_interface_error: bool,
     pub reticulum_enable_transport: bool,
     pub interfaces: Vec<InterfaceConfig>,
+    pub connectors: Vec<ConnectorConfig>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -30,6 +31,8 @@ struct DaemonConfigRaw {
     reticulum: Option<ReticulumConfigRaw>,
     #[serde(default, deserialize_with = "deserialize_interfaces")]
     interfaces: Vec<InterfaceConfig>,
+    #[serde(default)]
+    connectors: Vec<ConnectorConfig>,
 }
 
 impl<'de> Deserialize<'de> for DaemonConfig {
@@ -75,6 +78,7 @@ impl<'de> Deserialize<'de> for DaemonConfig {
                 .and_then(|reticulum| reticulum.enable_transport)
                 .unwrap_or(false),
             interfaces,
+            connectors: raw.connectors,
         })
     }
 }
