@@ -14,12 +14,10 @@ use tokio_util::sync::CancellationToken;
 use crate::buffer::OutputBuffer;
 use crate::error::RnsError;
 use crate::iface::{
-    decode_packet_ifac, encode_packet_ifac, is_ifac_violation, record_ifac_violation, IfacState,
-    IfaceSource, RxMessage,
+    decode_packet_ifac, encode_packet_ifac_into, is_ifac_violation, record_ifac_violation,
+    IfacState, IfaceSource, RxMessage,
 };
 use crate::packet::Packet;
-#[cfg(test)]
-use crate::serde::Serialize;
 
 use alloc::string::String;
 
@@ -410,10 +408,15 @@ impl TcpRxBuffers {
     }
 }
 
+/// TX scratch storage owned by one connection's write task and reused for
+/// every packet: `raw` holds the serialized packet, `ifac` the authenticated
+/// frame (only touched when IFAC is active) and `wire` the HDLC framing.
+/// Each grows to the largest frame seen and is then reused without further
+/// allocation.
 #[derive(Default)]
 struct TcpTxBuffers {
-    #[cfg(test)]
     raw: Vec<u8>,
+    ifac: Vec<u8>,
     wire: Vec<u8>,
 }
 
@@ -424,25 +427,8 @@ impl TcpTxBuffers {
         packet: &Packet,
         mtu: usize,
     ) -> Result<(usize, &'a [u8]), RnsError> {
-        let raw_capacity = packet.serialized_len()?;
-        if raw_capacity > mtu {
-            return Err(RnsError::OutOfMemory);
-        }
-
-        self.raw.resize(raw_capacity, 0);
-        let raw_len = {
-            let mut output = OutputBuffer::new(self.raw.as_mut_slice());
-            packet.serialize(&mut output)?;
-            output.offset()
-        };
-
-        self.wire.resize(tcp_wire_buffer_capacity(raw_len), 0);
-        let wire_len = {
-            let mut output = OutputBuffer::new(self.wire.as_mut_slice());
-            Hdlc::encode(&self.raw[..raw_len], &mut output)?;
-            output.offset()
-        };
-        Ok((raw_len, &self.wire[..wire_len]))
+        let disabled: IfacState = std::sync::Arc::new(std::sync::RwLock::new(None));
+        self.encode_ifac_packet(packet, mtu, &disabled)
     }
 
     fn encode_ifac_packet<'a>(
@@ -455,16 +441,17 @@ impl TcpTxBuffers {
         if raw_len > mtu {
             return Err(RnsError::OutOfMemory);
         }
-        let framed = encode_packet_ifac(ifac_state, packet).map_err(|error| match error {
-            crate::iface::IfacWireError::Codec(error) => error,
-            crate::iface::IfacWireError::MissingFlag
-            | crate::iface::IfacWireError::UnexpectedFlag
-            | crate::iface::IfacWireError::InvalidTag => RnsError::InvalidArgument,
-        })?;
+        let framed = encode_packet_ifac_into(ifac_state, packet, &mut self.raw, &mut self.ifac)
+            .map_err(|error| match error {
+                crate::iface::IfacWireError::Codec(error) => error,
+                crate::iface::IfacWireError::MissingFlag
+                | crate::iface::IfacWireError::UnexpectedFlag
+                | crate::iface::IfacWireError::InvalidTag => RnsError::InvalidArgument,
+            })?;
         self.wire.resize(tcp_wire_buffer_capacity(framed.len()), 0);
         let wire_len = {
             let mut output = OutputBuffer::new(self.wire.as_mut_slice());
-            Hdlc::encode(&framed, &mut output)?;
+            Hdlc::encode(framed, &mut output)?;
             output.offset()
         };
         Ok((raw_len, &self.wire[..wire_len]))
@@ -1897,3 +1884,7 @@ mod tests {
 #[cfg(test)]
 #[path = "tcp_client_memory_tests.rs"]
 mod memory_tests;
+
+#[cfg(test)]
+#[path = "tcp_client_tx_reuse_tests.rs"]
+mod tx_reuse_tests;

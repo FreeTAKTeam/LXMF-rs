@@ -142,14 +142,28 @@ impl PacketDataBuffer {
         &mut self.buffer
     }
 
-    pub fn accuire_buf(&mut self, len: usize) -> &mut [u8] {
+    /// Resize the payload to `len` bytes (capped at `PACKET_DATA_MAX`) and
+    /// return it for in-place writing, e.g. as a decrypt/encrypt output.
+    pub fn acquire_buf(&mut self, len: usize) -> &mut [u8] {
         self.buffer.resize(len.min(PACKET_DATA_MAX), 0);
         &mut self.buffer
     }
 
-    pub fn accuire_buf_max(&mut self) -> &mut [u8] {
+    /// Resize the payload to `PACKET_DATA_MAX` bytes and return it for
+    /// in-place writing.
+    pub fn acquire_buf_max(&mut self) -> &mut [u8] {
         self.buffer.resize(PACKET_DATA_MAX, 0);
         &mut self.buffer
+    }
+
+    #[deprecated(since = "0.17.1", note = "misspelled; use acquire_buf")]
+    pub fn accuire_buf(&mut self, len: usize) -> &mut [u8] {
+        self.acquire_buf(len)
+    }
+
+    #[deprecated(since = "0.17.1", note = "misspelled; use acquire_buf_max")]
+    pub fn accuire_buf_max(&mut self) -> &mut [u8] {
+        self.acquire_buf_max()
     }
 }
 
@@ -245,7 +259,14 @@ impl Packet {
 
     pub fn to_bytes(&self) -> Result<Vec<u8>, RnsError> {
         let mut out = Vec::with_capacity(self.serialized_len()?);
+        self.write_bytes_to(&mut out)?;
+        Ok(out)
+    }
 
+    /// Append the packet's wire bytes to `out`, reusing its capacity. Callers
+    /// on hot paths clear and pass the same buffer for every packet.
+    pub fn write_bytes_to(&self, out: &mut Vec<u8>) -> Result<(), RnsError> {
+        out.reserve(self.serialized_len()?);
         out.push(self.header.to_meta());
         out.push(self.header.hops);
 
@@ -257,8 +278,7 @@ impl Packet {
         out.extend_from_slice(self.destination.as_slice());
         out.push(self.context as u8);
         out.extend_from_slice(self.data.as_slice());
-
-        Ok(out)
+        Ok(())
     }
 
     /// Exact number of bytes produced by the Reticulum packet serializer.
@@ -354,136 +374,5 @@ impl fmt::Display for Packet {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{
-        AddressHash, ContextFlag, DestinationType, Header, HeaderType, IfacFlag, Packet,
-        PacketContext, PacketDataBuffer, PacketType, PropagationType,
-    };
-
-    #[test]
-    fn header_meta_roundtrip_preserves_context_and_transport_bits() {
-        let header = Header {
-            ifac_flag: IfacFlag::Open,
-            header_type: HeaderType::Type1,
-            context_flag: ContextFlag::Set,
-            propagation_type: PropagationType::Transport,
-            destination_type: DestinationType::Single,
-            packet_type: PacketType::Announce,
-            hops: 0,
-        };
-
-        let meta = header.to_meta();
-        assert_eq!(meta & 0b0010_0000, 0b0010_0000);
-        assert_eq!(meta & 0b0001_0000, 0b0001_0000);
-
-        let decoded = Header::from_meta(meta);
-        assert_eq!(decoded.context_flag, ContextFlag::Set);
-        assert_eq!(decoded.propagation_type, PropagationType::Transport);
-    }
-
-    // Collision tests for issue #527: packets differing only in the
-    // header fields excluded by the protocol-mandated 0b00001111 mask
-    // MUST hash identically (that is what suppresses rebroadcast loops
-    // of a relayed packet), while any change to the hashed fields must
-    // change the hash.
-    fn base_packet() -> Packet {
-        Packet {
-            header: Header {
-                ifac_flag: IfacFlag::Open,
-                header_type: HeaderType::Type1,
-                context_flag: ContextFlag::Unset,
-                propagation_type: PropagationType::Broadcast,
-                destination_type: DestinationType::Single,
-                packet_type: PacketType::Data,
-                hops: 0,
-            },
-            destination: AddressHash::new_from_slice(&[0x42; 16]),
-            context: PacketContext::None,
-            data: PacketDataBuffer::new_from_slice(b"collision-test-payload"),
-            ..Default::default()
-        }
-    }
-
-    #[test]
-    fn packet_hash_is_stable_across_excluded_header_fields() {
-        let base = base_packet();
-        let mut relayed = base_packet();
-        // Everything the mask excludes: hops, header type, propagation
-        // type, context flag, IFAC flag, and the transport address.
-        relayed.header.hops = 7;
-        relayed.header.header_type = HeaderType::Type2;
-        relayed.header.propagation_type = PropagationType::Transport;
-        relayed.header.context_flag = ContextFlag::Set;
-        relayed.header.ifac_flag = IfacFlag::Authenticated;
-        relayed.transport = Some(AddressHash::new_from_slice(&[0x99; 16]));
-
-        assert_eq!(
-            base.hash(),
-            relayed.hash(),
-            "a relayed copy of the same logical packet must keep the same hash"
-        );
-    }
-
-    #[test]
-    fn packet_hash_changes_with_hashed_fields() {
-        let base = base_packet();
-
-        let mut different_destination = base_packet();
-        different_destination.destination = AddressHash::new_from_slice(&[0x43; 16]);
-        assert_ne!(base.hash(), different_destination.hash());
-
-        let mut different_context = base_packet();
-        different_context.context = PacketContext::Resource;
-        assert_ne!(base.hash(), different_context.hash());
-
-        let mut different_data = base_packet();
-        different_data.data = PacketDataBuffer::new_from_slice(b"collision-test-payload!");
-        assert_ne!(base.hash(), different_data.hash());
-
-        let mut different_packet_type = base_packet();
-        different_packet_type.header.packet_type = PacketType::Proof;
-        assert_ne!(
-            base.hash(),
-            different_packet_type.hash(),
-            "packet_type is inside the mask and must affect the hash"
-        );
-    }
-
-    #[test]
-    fn serialized_len_matches_type1_and_type2_wire_output() {
-        let type1 = base_packet();
-        assert_eq!(
-            type1.serialized_len().expect("type-1 length"),
-            type1.to_bytes().expect("type-1 bytes").len()
-        );
-
-        let mut type2 = base_packet();
-        type2.header.header_type = HeaderType::Type2;
-        type2.transport = Some(AddressHash::new([0x24; 16]));
-        assert_eq!(
-            type2.serialized_len().expect("type-2 length"),
-            type2.to_bytes().expect("type-2 bytes").len()
-        );
-    }
-
-    #[test]
-    fn serialized_len_rejects_type2_packet_without_transport_address() {
-        let mut packet = base_packet();
-        packet.header.header_type = HeaderType::Type2;
-
-        assert!(packet.serialized_len().is_err());
-        assert!(packet.to_bytes().is_err());
-    }
-
-    #[test]
-    fn packet_decoder_rejects_reference_invalid_hop_count_and_empty_data() {
-        let empty_data =
-            [0x08, 0x00].into_iter().chain([0x11; 16]).chain([0x00]).collect::<Vec<_>>();
-        assert!(Packet::from_bytes(&empty_data).is_err());
-
-        let mut over_hop_limit = empty_data.to_vec();
-        over_hop_limit[1] = 128;
-        over_hop_limit.push(0x01);
-        assert!(Packet::from_bytes(&over_hop_limit).is_err());
-    }
-}
+#[path = "packet_tests.rs"]
+mod tests;

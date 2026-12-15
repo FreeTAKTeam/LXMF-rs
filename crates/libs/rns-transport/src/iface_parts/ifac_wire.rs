@@ -153,8 +153,41 @@ pub fn encode_packet_ifac(
     state: &IfacState,
     packet: &Packet,
 ) -> Result<Vec<u8>, IfacWireError> {
-    let raw = packet.to_bytes().map_err(IfacWireError::Codec)?;
-    encode_ifac(state, &raw)
+    let mut raw = Vec::new();
+    let mut framed = Vec::new();
+    encode_packet_ifac_into(state, packet, &mut raw, &mut framed)?;
+    // `framed` is only populated when IFAC is active.
+    Ok(if framed.is_empty() { raw } else { framed })
+}
+
+/// Reusable-buffer form of [`encode_packet_ifac`] for carrier TX loops.
+///
+/// `raw` receives the serialized packet and, only when IFAC is active,
+/// `framed` receives the authenticated frame; both are overwritten and keep
+/// their capacity across calls. The returned slice borrows whichever buffer
+/// holds the bytes to put on the wire.
+pub fn encode_packet_ifac_into<'a>(
+    state: &IfacState,
+    packet: &Packet,
+    raw: &'a mut Vec<u8>,
+    framed: &'a mut Vec<u8>,
+) -> Result<&'a [u8], IfacWireError> {
+    raw.clear();
+    packet.write_bytes_to(raw).map_err(IfacWireError::Codec)?;
+    let guard = state.read().map_err(|_| RnsError::ConnectionError)?;
+    match guard.as_ref() {
+        Some(context) => {
+            context.encode_into(raw, framed)?;
+            Ok(framed.as_slice())
+        }
+        None if raw.first().is_some_and(|byte| byte & 0x80 != 0) => {
+            Err(IfacWireError::UnexpectedFlag)
+        }
+        None => {
+            framed.clear();
+            Ok(raw.as_slice())
+        }
+    }
 }
 
 /// Authenticate a carrier payload and deserialize only the authenticated
