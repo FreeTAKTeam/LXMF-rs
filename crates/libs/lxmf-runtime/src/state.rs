@@ -14,6 +14,7 @@ pub(crate) struct BackendState {
     runtime_id: String,
     config_revision: u64,
     events: VecDeque<SdkEvent>,
+    high_watermark: u64,
     deliveries: HashMap<String, DeliverySnapshot>,
     send_reports: HashMap<String, InProcessSendReport>,
     send_report_order: VecDeque<String>,
@@ -26,6 +27,7 @@ impl BackendState {
             runtime_id,
             config_revision: 1,
             events: VecDeque::new(),
+            high_watermark: 0,
             deliveries: HashMap::new(),
             send_reports: HashMap::new(),
             send_report_order: VecDeque::new(),
@@ -73,21 +75,46 @@ impl BackendState {
         cursor: Option<&EventCursor>,
         max: usize,
     ) -> Result<EventBatch, SdkError> {
-        let cursor_seq = cursor.and_then(|value| value.0.parse::<u64>().ok()).unwrap_or(0);
-        let events = self
-            .events
-            .iter()
-            .filter(|event| event.seq_no > cursor_seq)
-            .take(max)
-            .cloned()
-            .collect::<Vec<_>>();
-        let high_watermark = self.last_seq_no();
-        let next_cursor = events.last().map(|event| event.seq_no).unwrap_or(high_watermark);
+        let cursor_seq = cursor
+            .map(|value| value.0.parse::<u64>())
+            .transpose()
+            .map_err(|_| {
+                SdkError::new(
+                    lxmf_sdk::error_code::VALIDATION_INVALID_ARGUMENT,
+                    lxmf_sdk::ErrorCategory::Validation,
+                    "invalid in-process event cursor",
+                )
+            })?
+            .unwrap_or(0);
+        let evicted_through = self.high_watermark.saturating_sub(self.events.len() as u64);
+        let dropped_count = evicted_through.saturating_sub(cursor_seq);
+        let mut events = Vec::new();
+        if dropped_count > 0 && max > 0 {
+            // Occupy the last missing sequence so even a one-item page can resume safely.
+            events.push(self.make_event(
+                evicted_through,
+                "StreamGap",
+                Severity::Warn,
+                json!({
+                    "expected_seq_no": cursor_seq + 1,
+                    "observed_seq_no": evicted_through.saturating_add(1),
+                    "dropped_count": dropped_count,
+                }),
+            )?);
+        }
+        events.extend(
+            self.events
+                .iter()
+                .filter(|event| event.seq_no > cursor_seq)
+                .take(max - events.len())
+                .cloned(),
+        );
+        let next_cursor = events.last().map_or(cursor_seq, |event| event.seq_no);
         serde_json::from_value(json!({
             "events": events,
             "next_cursor": next_cursor.to_string(),
-            "dropped_count": 0,
-            "snapshot_high_watermark_seq_no": high_watermark,
+            "dropped_count": dropped_count,
+            "snapshot_high_watermark_seq_no": self.high_watermark,
             "extensions": {},
         }))
         .map_err(|err| internal_error(format!("invalid event batch: {err}")))
@@ -99,7 +126,7 @@ impl BackendState {
             "runtime_id": self.runtime_id,
             "state": RuntimeState::Running,
             "active_contract_version": 2,
-            "event_stream_position": self.last_seq_no(),
+            "event_stream_position": self.high_watermark,
             "config_revision": self.config_revision,
             "queued_messages": 0,
             "in_flight_messages": in_flight,
@@ -185,8 +212,24 @@ impl BackendState {
         severity: Severity,
         payload: JsonValue,
     ) -> Result<(), SdkError> {
-        let seq_no = self.last_seq_no().saturating_add(1);
-        let event = serde_json::from_value(json!({
+        let seq_no = self.high_watermark.saturating_add(1);
+        let event = self.make_event(seq_no, event_type, severity, payload)?;
+        self.high_watermark = seq_no;
+        self.events.push_back(event);
+        while self.events.len() > self.limits.event_retention {
+            self.events.pop_front();
+        }
+        Ok(())
+    }
+
+    fn make_event(
+        &self,
+        seq_no: u64,
+        event_type: &str,
+        severity: Severity,
+        payload: JsonValue,
+    ) -> Result<SdkEvent, SdkError> {
+        serde_json::from_value(json!({
             "event_id": format!("{}-{seq_no}", self.runtime_id),
             "runtime_id": self.runtime_id,
             "stream_id": "lxmf-runtime",
@@ -204,16 +247,7 @@ impl BackendState {
             "payload": payload,
             "extensions": {},
         }))
-        .map_err(|err| internal_error(format!("invalid runtime event: {err}")))?;
-        self.events.push_back(event);
-        while self.events.len() > self.limits.event_retention {
-            self.events.pop_front();
-        }
-        Ok(())
-    }
-
-    fn last_seq_no(&self) -> u64 {
-        self.events.back().map_or(0, |event| event.seq_no)
+        .map_err(|err| internal_error(format!("invalid runtime event: {err}")))
     }
 }
 

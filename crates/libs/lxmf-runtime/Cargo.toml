@@ -12,6 +12,9 @@ documentation = "https://docs.rs/lxmf-runtime"
 keywords = ["lxmf", "reticulum", "runtime", "sdk"]
 categories = ["network-programming"]
 
+[features]
+async-events = ["lxmf-sdk/sdk-async"]
+
 [dependencies]
 base64.workspace = true
 hex.workspace = true

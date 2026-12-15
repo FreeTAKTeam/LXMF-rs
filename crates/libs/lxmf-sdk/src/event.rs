@@ -85,6 +85,13 @@ pub struct EventSubscription {
     pub cursor: Option<EventCursor>,
 }
 
+impl EventSubscription {
+    /// Construct a backend subscription with its initial replay cursor, if any.
+    pub fn new(start: SubscriptionStart, cursor: Option<EventCursor>) -> Self {
+        Self { start, cursor }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::Severity;
