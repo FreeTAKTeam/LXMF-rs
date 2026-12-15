@@ -229,8 +229,9 @@ and [error handling](error-handling.md).
 For copy-pasteable app starts, use the checked examples:
 
 - Rust managed app: `examples/sdk-easy/rust-managed`
-- Kotlin mobile wrapper shape: `examples/sdk-easy/kotlin-mobile`
-- First-party Kotlin wrapper source: `wrappers/kotlin-mobile`
+- Kotlin daemon example: `examples/sdk-easy/kotlin-mobile`
+- [Kotlin Multiplatform SDK](../../wrappers/kotlin-mobile/README.md) for JVM,
+  Android and iOS: embedded nodes, ZeroMQ and RPC.
 
 Both examples are anchored to the SDK app v1 conformance manifest at
 `docs/fixtures/sdk-app-v1/manifest.json`. Low-level integrations should migrate

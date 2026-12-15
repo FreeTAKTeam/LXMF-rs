@@ -45,8 +45,9 @@ v1 fixture scenarios in `docs/fixtures/sdk-app-v1/manifest.json`:
 ## Golden Paths
 
 - Rust managed app: `examples/sdk-easy/rust-managed`
-- Kotlin mobile wrapper shape: `examples/sdk-easy/kotlin-mobile`
-- First-party Kotlin wrapper source: `wrappers/kotlin-mobile`
+- Kotlin daemon example: `examples/sdk-easy/kotlin-mobile`
+- [Kotlin Multiplatform SDK](../../wrappers/kotlin-mobile/README.md): existing
+  `LxmfEasyBackend` integrations can use the same easy-mode client in `commonMain`.
 
 Use these as the starting point for new app teams. Advanced integrations can
 still use `docs/sdk/advanced-embedding.md`, but wrapper defaults should preserve
