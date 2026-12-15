@@ -188,6 +188,29 @@ async fn meshchat_api_forwards_json_through_the_fixture_and_reports_unavailable(
     host.shutdown().await;
 }
 
+#[tokio::test]
+async fn a_connector_that_exits_during_startup_is_restarted() {
+    let fixture = Fixture::new();
+    let mut config = fixture.config(1);
+    let marker = fixture.root.path().join("first-start");
+    config.command =
+        format!("env CONNECTOR_FIXTURE_FAIL_FIRST='{}' {}", marker.display(), config.command);
+    let host = ConnectorHost::start(&[config]);
+    assert_unavailable(
+        wait_until(&host, |state| !matches!(state, ConnectorState::Starting)).await,
+        "connector exited",
+    );
+    assert!(marker.exists(), "the first launch should have exited before describing itself");
+    let state = wait_until_within(&host, Duration::from_secs(15), |state| {
+        matches!(state, ConnectorState::Available { .. })
+    })
+    .await;
+    assert!(matches!(state, ConnectorState::Available { .. }), "{state:?}");
+    let pid = fixture.report().0;
+    host.shutdown().await;
+    assert_eq!(signal::kill(pid, None), Err(Errno::ESRCH));
+}
+
 async fn assert_available(host: &ConnectorHost) {
     let state = wait_until(host, |state| !matches!(state, ConnectorState::Starting)).await;
     assert!(matches!(state, ConnectorState::Available { .. }), "{state:?}");
@@ -204,7 +227,15 @@ async fn wait_until(
     host: &ConnectorHost,
     ready: impl Fn(&ConnectorState) -> bool,
 ) -> ConnectorState {
-    timeout(Duration::from_secs(8), async {
+    wait_until_within(host, Duration::from_secs(8), ready).await
+}
+
+async fn wait_until_within(
+    host: &ConnectorHost,
+    deadline: Duration,
+    ready: impl Fn(&ConnectorState) -> bool,
+) -> ConnectorState {
+    timeout(deadline, async {
         loop {
             let state = host.state(NAME).expect("enabled connector");
             if ready(&state) {
@@ -266,6 +297,12 @@ fn fixture_executable() {
         .expect("fixture version")
         .parse::<u32>()
         .expect("integer fixture version");
+    if let Some(marker) = std::env::var_os("CONNECTOR_FIXTURE_FAIL_FIRST") {
+        if !Path::new(&marker).exists() {
+            fs::write(&marker, b"").expect("write first-start marker");
+            std::process::exit(1);
+        }
+    }
     let listener = UnixListener::bind(&socket).expect("fixture Unix listener");
     fs::write(report, format!("{}\n{}", std::process::id(), socket.display()))
         .expect("write fixture report");
