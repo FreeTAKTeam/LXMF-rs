@@ -25,4 +25,4 @@ Conformance anchors:
 - `errors.typed_mapping`
 
 The executable wrapper test anchors live at
-`wrappers/kotlin-mobile/src/test/kotlin/org/freetakteam/lxmf/easy/LxmfEasyConformanceTest.kt`.
+`wrappers/kotlin-mobile/src/jvmTest/kotlin/org/freetakteam/lxmf/easy/LxmfEasyConformanceTest.kt`.
