@@ -82,9 +82,24 @@ impl InterfaceManager {
             .map(|iface| {
                 let dropped = iface.announce_queue.len();
                 iface.announce_queue.clear();
+                release_sparse_announce_capacity(&mut iface.announce_queue);
                 dropped
             })
             .sum()
+    }
+
+    /// Summed announce-queue buffers across interfaces (issue #709 metrics).
+    pub fn announce_queue_memory(&self) -> AnnounceQueueMemory {
+        let mut memory = AnnounceQueueMemory::default();
+        for iface in &self.ifaces {
+            let queue = &iface.announce_queue;
+            memory.entries += queue.len();
+            memory.capacity += queue.capacity();
+            let payload: usize = queue.iter().map(|entry| entry.message.packet.data.len()).sum();
+            memory.estimated_bytes +=
+                queue.capacity() * std::mem::size_of::<QueuedAnnounce>() + payload;
+        }
+        memory
     }
 
     pub fn policy(&self, address: &AddressHash) -> Option<InterfacePolicy> {

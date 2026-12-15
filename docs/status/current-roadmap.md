@@ -377,9 +377,36 @@ destination on `9c62b1805` (probe added, code unchanged), 455 bytes after the
 change before a save and 107 bytes after it.
 `reticulumd` now accepts `[reticulum] announce_cache_capacity = <n>` (default
 100,000; 0 is rejected because the transport treats 0 as unbounded) to bound
-the cached-announce count. Live daemon memory, a pinned-Python path request
-against a restarted transport node, and production acceptance are not yet
-measured.
+the cached-announce count. The 2026-12-15 follow-up adds
+`restart_restores_every_route_unchanged_from_disk_only_announces` (every path
+row, relayed hops and interface hash restored exactly, announces still
+disk-only) and the ignored pinned-Python process test
+`pinned_python_path_request_receives_announce_cached_only_on_disk` (Reticulum
+`99de23c`): a restarted transport-enabled `reticulumd` answers a fresh Python
+node's path request from the on-disk announce; removing the file makes the
+request go unanswered. The Verify `interfaces` suite runs it against the pinned
+checkout. The repeated 30-minute live client measurement and production
+acceptance are still not measured.
+
+The 2026-12-15 #709 heap increment bounds the remaining live-heap holders named
+by the production heap profile without changing Python-visible semantics.
+Per-interface announce queues release drained capacity (shrink to
+`max(2*len, 32)` once under a quarter full; previously a queue kept its peak
+buffer of up to 4,096 slots). The duplicate filter keeps the Python 1,000,000
+hash budget but recycles the cleared generation table on rotation and reserves
+on hashlist restore, removing the ~17 MB rehash spike (estimated peak ~86.5 MB
+to ~69.2 MB). `providers.transport_tables` now publishes estimated bytes for
+both duplicate-filter generations, the announce cache, the path table,
+`single_out_destinations` and the summed announce queues, so the 4-hourly
+collector can attribute growth by owner. Three uptime leaks are closed:
+outbound backchannel local sources are released with their link, peer link
+state missed by a lagged control worker is pruned against live links, and
+expired propagation peer throttles are released as Python
+`LXMRouter.clean_throttled_peers` does. These are small (tens of KB/h at most)
+and do not by themselves explain the ~3.7 MiB/h production growth; the new byte
+estimates are the evidence needed to close that attribution. Durable SDK
+domain state (`sdk_telemetry_points`, `sdk_remote_commands`) grows per call
+with no cap and remains an open candidate.
 
 The 2026-11-07 persistence allocation follow-up removes full-table MessagePack
 value trees and duplicate path metadata vectors during checkpoint saves while

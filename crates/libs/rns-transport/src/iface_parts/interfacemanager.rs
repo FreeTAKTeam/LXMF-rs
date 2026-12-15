@@ -390,6 +390,7 @@ impl InterfaceManager {
         iface
             .announce_queue
             .retain(|entry| now.duration_since(entry.queued_at) <= QUEUED_ANNOUNCE_LIFE);
+        release_sparse_announce_capacity(&mut iface.announce_queue);
 
         let emitted = announce_emitted(&message.packet);
         if let Some(existing) = iface
@@ -422,13 +423,16 @@ impl InterfaceManager {
         iface
             .announce_queue
             .retain(|entry| now.duration_since(entry.queued_at) <= QUEUED_ANNOUNCE_LIFE);
+        release_sparse_announce_capacity(&mut iface.announce_queue);
         let index = iface
             .announce_queue
             .iter()
             .enumerate()
             .min_by_key(|(_, entry)| (entry.message.packet.header.hops, entry.queued_at))
             .map(|(index, _)| index)?;
-        iface.announce_queue.remove(index).map(|entry| entry.message)
+        let next = iface.announce_queue.remove(index).map(|entry| entry.message);
+        release_sparse_announce_capacity(&mut iface.announce_queue);
+        next
     }
 
     fn outgoing_pr_frequency(iface: &mut LocalInterface, now: Instant) -> f64 {

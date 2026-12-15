@@ -9,6 +9,11 @@ const DEFAULT_IFACE_MTU: usize =
 const MAX_QUEUED_ANNOUNCES_PER_IFACE: usize = 4_096;
 const QUEUED_ANNOUNCE_LIFE: Duration = Duration::from_secs(60 * 60 * 24);
 const OUTGOING_PR_FREQ_SAMPLES: usize = 48;
+/// Issue #709: an announce queue keeps at most this many slots once drained.
+const ANNOUNCE_QUEUE_RETAINED_CAPACITY: usize = 32;
+/// Shrink only when fewer than 1/FACTOR of the slots are used, and then to
+/// twice the length, so a queue hovering at one size never reallocates per op.
+const ANNOUNCE_QUEUE_SHRINK_FACTOR: usize = 4;
 const OUTGOING_PR_MIN_LIMIT_SAMPLES: usize = 6;
 const OUTGOING_PR_FREQ_DECAY: Duration = Duration::from_secs(10);
 const DEFAULT_EGRESS_PR_FREQ_HZ: f64 = 5.0;
@@ -98,6 +103,19 @@ fn allows_announce_broadcast(
                 || policy.next_hop_iface_mode != Some(InterfaceMode::Boundary)
         }
         InterfaceMode::Full | InterfaceMode::PointToPoint | InterfaceMode::Gateway => true,
+    }
+}
+
+/// `retain`, `remove` and `clear` never shrink a `VecDeque`, so without this a
+/// single burst up to `MAX_QUEUED_ANNOUNCES_PER_IFACE` pins its buffer for the
+/// interface's lifetime (issue #709). Shrinking is geometric (to `2 * len`
+/// once `len < cap / 4`), so its cost amortizes over the pops that caused it.
+fn release_sparse_announce_capacity(queue: &mut VecDeque<QueuedAnnounce>) {
+    let capacity = queue.capacity();
+    if capacity > ANNOUNCE_QUEUE_RETAINED_CAPACITY
+        && queue.len().saturating_mul(ANNOUNCE_QUEUE_SHRINK_FACTOR) < capacity
+    {
+        queue.shrink_to(queue.len().saturating_mul(2).max(ANNOUNCE_QUEUE_RETAINED_CAPACITY));
     }
 }
 
