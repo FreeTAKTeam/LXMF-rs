@@ -19,6 +19,7 @@ impl ResourceManager {
             retry_limit,
             link_stats: HashMap::new(),
             link_admission: HashMap::new(),
+            link_sinks: HashMap::new(),
         }
     }
 

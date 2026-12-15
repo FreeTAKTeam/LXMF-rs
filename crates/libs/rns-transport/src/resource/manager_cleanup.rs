@@ -196,6 +196,7 @@ impl ResourceManager {
 
     pub fn remove_link_state(&mut self, link_id: AddressHash) {
         self.link_admission.remove(&link_id);
+        self.link_sinks.remove(&link_id);
         self.remove_transfer_state(CleanupScope::Link(link_id));
     }
 
@@ -266,7 +267,7 @@ impl ResourceManager {
                     kind: ResourceEventKind::InboundFailed(ResourceFailure {
                         reason: scope.reason().to_string(),
                         progress: ResourceProgress {
-                            received_bytes: assembly.data.len() as u64,
+                            received_bytes: assembly.received,
                             total_bytes: assembly.total_data_size,
                             received_parts: assembly.next_segment.saturating_sub(1) as usize,
                             total_parts: assembly.total_segments as usize,
