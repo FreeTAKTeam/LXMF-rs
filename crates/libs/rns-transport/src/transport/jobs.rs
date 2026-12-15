@@ -359,26 +359,8 @@ pub(super) async fn manage_transport(
                     },
                     _ = time::sleep(retry_interval) => {
                         let mut handler = handler.lock().await;
-                        let now = Instant::now();
-                        let requests = handler.resource_manager.retry_requests(now);
-                        let advertisements = handler.resource_manager.poll_outgoing(now);
-                        super::resource_wire::publish_resource_events(&mut handler).await;
-                        for (link_id, request) in requests {
-                            let link = handler
-                                .in_links
-                                .get(&link_id)
-                                .cloned()
-                                .or_else(|| handler.out_links.get(&link_id).cloned());
-                            if let Some(link) = link {
-                                let link_guard = link.lock().await;
-                                let packet = build_resource_request_packet(&link_guard, &request);
-                                drop(link_guard);
-                                handler.send_packet(packet).await;
-                            }
-                        }
-                        for (_link_id, packet) in advertisements {
-                            handler.send_packet(packet).await;
-                        }
+                        super::resource_wire::retry_resource_transfers(&mut handler, Instant::now())
+                            .await;
                     }
                 }
             }

@@ -34,12 +34,20 @@ pub(super) async fn handle_resource_proof(
         // anchor in sync with the wire traffic.
         link.note_inbound(packet.context);
         link.note_signal(handler.packet_signal_for(&packet));
+        // The next segment's advertisement is addressed to the link id, which
+        // the path table never holds, so it goes out on the Link's interface.
+        let response_iface = link.ingress_iface().unwrap_or(iface);
         let mut responses = std::mem::take(&mut handler.resource_response_packets);
         handler.resource_manager.handle_packet_into(&packet, &mut link, &mut responses);
         publish_resource_events_for_link(&mut handler, *link.id(), Some(&mut link));
         drop(link);
         for response in responses.drain(..) {
-            handler.send_packet(response).await;
+            handler
+                .send(TxMessage {
+                    tx_type: TxMessageType::Direct(response_iface),
+                    packet: response,
+                })
+                .await;
         }
         handler.resource_response_packets = responses;
     } else {
@@ -236,6 +244,47 @@ fn packet_for_resource_manager(packet: &Packet, link: &mut Link) -> Result<Packe
     let mut plain_packet = packet.clone();
     plain_packet.data = buffer;
     Ok(plain_packet)
+}
+
+/// One pass of the retry worker: re-requests stalled inbound parts and
+/// re-advertises unanswered outbound Resources.
+pub(super) async fn retry_resource_transfers(handler: &mut TransportHandler, now: Instant) {
+    let requests = handler.resource_manager.retry_requests(now);
+    let advertisements = handler.resource_manager.poll_outgoing(now);
+    publish_resource_events(handler).await;
+    for (link_id, request) in requests {
+        // `out_links` is keyed by destination, so an outbound Link is found by scanning.
+        let Some(link) = handler.local_link_for_id(&link_id).await else {
+            continue;
+        };
+        let (packet, iface) = {
+            let link = link.lock().await;
+            (build_resource_request_packet(&link, &request), link.ingress_iface())
+        };
+        send_on_link_interface(handler, iface, packet).await;
+    }
+    for (link_id, packet) in advertisements {
+        let iface = match handler.local_link_for_id(&link_id).await {
+            Some(link) => link.lock().await.ingress_iface(),
+            None => None,
+        };
+        send_on_link_interface(handler, iface, packet).await;
+    }
+}
+
+/// Sends a Link packet on its Link's interface. `send_packet` routes by the
+/// path table, which never holds a link id.
+async fn send_on_link_interface(
+    handler: &mut TransportHandler,
+    iface: Option<AddressHash>,
+    packet: Packet,
+) {
+    match iface {
+        Some(iface) => {
+            handler.send(TxMessage { tx_type: TxMessageType::Direct(iface), packet }).await;
+        }
+        None => handler.send_packet(packet).await,
+    }
 }
 
 pub(super) async fn publish_resource_events(handler: &mut TransportHandler) {
