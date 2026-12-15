@@ -26,6 +26,23 @@ use crate::{
     EXT_DIRECT_PACKET_MAX_WIRE_BYTES, EXT_LINK_CONNECT_TIMEOUT_MS,
 };
 
+#[test]
+fn lagging_cursor_reports_eviction_before_resuming_at_first_retained_event() {
+    let limits = crate::InProcessBackendLimits { event_retention: 1, ..Default::default() };
+    let mut state = crate::state::BackendState::new("test".into(), limits);
+    for _ in 0..3 {
+        state.record_event("sample", Severity::Info, json!({})).expect("record event");
+    }
+    let gap = state.poll(Some(&lxmf_sdk::EventCursor("0".into())), 1).expect("poll gap");
+    assert_eq!(gap.dropped_count, 2);
+    assert_eq!(gap.events.len(), 1);
+    assert_eq!(gap.events[0].event_type, "StreamGap");
+    assert_eq!(gap.events[0].payload["observed_seq_no"], 3);
+    let next = state.poll(Some(&gap.next_cursor), 1).expect("resume from gap");
+    assert_eq!(next.dropped_count, 0);
+    assert_eq!(next.events[0].seq_no, 3);
+}
+
 fn request() -> SendRequest {
     SendRequest::new(
         "00112233445566778899aabbccddeeff",
