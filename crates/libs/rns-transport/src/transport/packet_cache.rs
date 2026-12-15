@@ -4,7 +4,14 @@ use std::{
     time::{Duration, Instant},
 };
 
+use super::table_occupancy::memory_estimate::hash_table_bytes;
+use super::table_occupancy::DuplicateFilterMemory;
 use crate::{hash::AddressHash, hash::Hash, packet::Packet, packet::PacketType};
+
+/// RNS `Transport.hashlist_maxsize`, split across two generations. Python
+/// applies it whether or not transport is enabled, so it is not reduced for
+/// client nodes here either.
+const HASHLIST_MAXSIZE: usize = 1_000_000;
 
 pub struct PacketTrack {
     pub time: Instant,
@@ -96,13 +103,35 @@ impl PacketCache {
         self.map.len() + self.by_proof_destination.len() + self.reverse_routes.len()
     }
 
+    /// Same membership semantics as RNS (`prev = current; current = set()`),
+    /// but the displaced `previous` table is cleared and reused as the new
+    /// generation (issue #709). A generation only rotates after outgrowing
+    /// half the budget, so it always regrows to that size; reserving it up
+    /// front avoids ~17 doubling rehashes that each held the old and new
+    /// tables at once, and the free/reallocate churn of a 2^20-slot table on
+    /// every rotation. Shrinking `previous` would not help: it rotates in with
+    /// over 500k hashes, which still needs all 2^20 buckets.
     pub(super) fn maintain_duplicate_generations(&mut self) -> bool {
-        const HASHLIST_MAXSIZE: usize = 1_000_000;
         if self.current.len() <= HASHLIST_MAXSIZE / 2 {
             return false;
         }
-        self.previous = std::mem::take(&mut self.current);
+        std::mem::swap(&mut self.previous, &mut self.current);
+        self.current.clear();
+        self.current.reserve(self.previous.len());
         true
+    }
+
+    /// Duplicate-filter table sizes and estimated bytes for metrics.
+    pub fn duplicate_filter_memory(&self) -> DuplicateFilterMemory {
+        let bytes = |set: &HashSet<Hash>| hash_table_bytes::<Hash>(set.capacity());
+        DuplicateFilterMemory {
+            current_entries: self.current.len(),
+            current_capacity: self.current.capacity(),
+            current_estimated_bytes: bytes(&self.current),
+            previous_entries: self.previous.len(),
+            previous_capacity: self.previous.capacity(),
+            previous_estimated_bytes: bytes(&self.previous),
+        }
     }
 
     pub(super) fn track_packet(&mut self, packet: &Packet) {
@@ -134,6 +163,9 @@ impl PacketCache {
     }
 
     pub fn restore_hashes(&mut self, hashes: impl IntoIterator<Item = Hash>) -> usize {
+        let hashes = hashes.into_iter();
+        // One allocation for a restored hashlist instead of repeated doubling.
+        self.current.reserve(hashes.size_hint().0);
         let mut restored = 0;
         for hash in hashes {
             if self.current.insert(hash) {

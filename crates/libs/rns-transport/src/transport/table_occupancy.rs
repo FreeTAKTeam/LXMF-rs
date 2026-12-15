@@ -1,5 +1,19 @@
 use super::*;
 
+pub(super) mod memory_estimate;
+
+/// Duplicate-filter generation sizes. `*_estimated_bytes` are estimates from
+/// table capacity (see `memory_estimate`), not allocator measurements.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DuplicateFilterMemory {
+    pub current_entries: usize,
+    pub current_capacity: usize,
+    pub current_estimated_bytes: usize,
+    pub previous_entries: usize,
+    pub previous_capacity: usize,
+    pub previous_estimated_bytes: usize,
+}
+
 /// Current in-memory population of the transport's route and duplicate tables.
 /// Issue 663 needs these next to RSS so anonymous-memory growth can be
 /// attributed; values are counts, never addresses or packet contents.
