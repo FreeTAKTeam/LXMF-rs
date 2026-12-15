@@ -278,7 +278,13 @@ mod tests {
         let default_destination = [7_u8; 16];
         let service_destination = [8_u8; 16];
         let sources = DirectBackchannelLinks::new();
-        sources.record_outbound_local_source(link_id, service_destination);
+        let link = std::sync::Arc::new(tokio::sync::Mutex::new(
+            rns_transport::destination::link::Link::new(
+                remote_destination,
+                tokio::sync::broadcast::channel(1).0,
+            ),
+        ));
+        sources.record_outbound_local_source(&link, link_id, service_destination);
 
         assert_eq!(
             destination_for_outbound_link(
