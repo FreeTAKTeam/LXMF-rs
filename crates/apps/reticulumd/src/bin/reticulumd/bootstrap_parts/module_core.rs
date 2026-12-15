@@ -62,6 +62,7 @@ pub(super) struct BootstrapContext {
     pub(super) receipt_owner: Option<super::receipt_worker::ReceiptOwner>,
     pub(super) path_table_persistence: Option<PathTablePersistenceContext>,
     pub(super) interface_owner: Option<crate::interface_hot_apply::InterfaceMutationOwner>,
+    pub(super) connector_host: reticulum_daemon::connectors::ConnectorHost,
 }
 
 const RECEIPT_EVENT_QUEUE_CAPACITY: usize = 1024;
@@ -554,6 +555,9 @@ pub(super) async fn bootstrap(args: Args) -> BootstrapContext {
         receipt_owner,
         path_table_persistence,
         interface_owner,
+        connector_host: reticulum_daemon::connectors::ConnectorHost::start(
+            daemon_config.as_ref().map_or(&[], |config| config.connectors.as_slice()),
+        ),
     }
 }
 

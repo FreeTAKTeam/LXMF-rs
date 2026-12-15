@@ -140,18 +140,21 @@ async fn main() {
         let daemon = context.daemon.clone();
         let path_table_persistence = context.path_table_persistence;
         let interface_owner = context.interface_owner;
+        let connector_host = context.connector_host;
         spawn_meshchat_api(
             meshchat_bind,
             meshchat_assets,
             meshchat_state,
             meshchat_config,
             context.daemon.clone(),
+            connector_host.access(),
         );
         tokio::select! {
             _=rpc_loop::run_rpc_loop(context.rpc_addr, context.daemon, context.rpc_tls, context.rpc_unix)=>{},
             error=async {match receipt_owner.as_mut(){Some(owner)=>owner.wait_failure().await,None=>std::future::pending::<String>().await}}=>log::error!("receipt persistence owner failed; stopping daemon: {error}"),
         }
         systemd_notify::stopping();
+        connector_host.shutdown().await;
         if let Some(owner) = &receipt_owner {
             owner.stop_admission();
         }
@@ -204,6 +207,7 @@ async fn run_daemon_loops(
         mut receipt_owner,
         path_table_persistence,
         interface_owner,
+        connector_host,
     } = context;
     let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
     spawn_meshchat_api(
@@ -212,6 +216,7 @@ async fn run_daemon_loops(
         meshchat_state,
         meshchat_config,
         daemon.clone(),
+        connector_host.access(),
     );
     let signal_shutdown = shutdown_tx.clone();
     let signal_task = tokio::spawn(async move {
@@ -261,6 +266,7 @@ async fn run_daemon_loops(
     }
     systemd_notify::stopping();
     shutdown_tx.send_replace(true);
+    connector_host.shutdown().await;
     for owner in zmq_owners {
         if let Err(error) = owner.await {
             log::error!("[daemon] ZeroMQ owner failed during shutdown: {error}");
@@ -309,6 +315,7 @@ fn spawn_meshchat_api(
     state_path: PathBuf,
     config_path: Option<PathBuf>,
     daemon: std::sync::Arc<rns_rpc::RpcDaemon>,
+    connectors: impl meshchat_api::connectors::ConnectorAccess + 'static,
 ) {
     let Some(bind) = bind else {
         return;
@@ -321,7 +328,17 @@ fn spawn_meshchat_api(
     let backfill = daemon.clone();
     tokio::task::spawn_blocking(move || announce_ingest::backfill_announce_aspects(&backfill));
     tokio::spawn(async move {
-        if let Err(err) = meshchat_api::serve(bind, daemon, assets, state_path, config_path).await {
+        let connectors = Some(std::sync::Arc::new(connectors) as _);
+        if let Err(err) = meshchat_api::serve_with_connectors(
+            bind,
+            daemon,
+            assets,
+            state_path,
+            config_path,
+            connectors,
+        )
+        .await
+        {
             log::error!("MeshChat API stopped: {err}");
         }
     });
