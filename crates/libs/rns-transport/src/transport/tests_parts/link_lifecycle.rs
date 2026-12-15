@@ -50,7 +50,7 @@ async fn observed_lifecycle_resource(
 
 fn lifecycle_plaintext(peer: &Link, packet: &Packet) -> Vec<u8> {
     let mut buffer = PacketDataBuffer::new();
-    peer.decrypt(packet.data.as_slice(), buffer.accuire_buf_max())
+    peer.decrypt(packet.data.as_slice(), buffer.acquire_buf_max())
         .expect("original peer decrypts lifecycle frame")
         .to_vec()
 }

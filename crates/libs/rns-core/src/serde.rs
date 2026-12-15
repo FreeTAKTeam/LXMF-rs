@@ -95,7 +95,7 @@ impl Packet {
         if remaining > PACKET_MDU {
             return Err(RnsError::OutOfMemory);
         }
-        buffer.read(packet.data.accuire_buf(remaining))?;
+        buffer.read(packet.data.acquire_buf(remaining))?;
 
         Ok(packet)
     }

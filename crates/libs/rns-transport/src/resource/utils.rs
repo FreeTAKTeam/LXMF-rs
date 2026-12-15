@@ -59,7 +59,7 @@ fn fill_link_packet_data(
         && !(packet_type == PacketType::Proof && context == PacketContext::ResourceProof);
     if should_encrypt {
         let cipher_text_len = {
-            let cipher_text = link.encrypt(payload, packet_data.accuire_buf_max())?;
+            let cipher_text = link.encrypt(payload, packet_data.acquire_buf_max())?;
             cipher_text.len()
         };
         packet_data.resize(cipher_text_len);

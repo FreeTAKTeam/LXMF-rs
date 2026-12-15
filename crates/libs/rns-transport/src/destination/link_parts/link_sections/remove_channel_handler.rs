@@ -370,7 +370,7 @@ impl Link {
 
         let token_len = {
             let token = self
-                .encrypt(buf.as_slice(), packet_data.accuire_buf_max())
+                .encrypt(buf.as_slice(), packet_data.acquire_buf_max())
                 .expect("encrypted data");
             token.len()
         };

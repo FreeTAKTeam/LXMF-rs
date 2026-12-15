@@ -86,7 +86,7 @@ impl Link {
         }
         packet_data.reset();
         let cipher_text_len = {
-            let cipher_text = self.encrypt(data, packet_data.accuire_buf_max())?;
+            let cipher_text = self.encrypt(data, packet_data.acquire_buf_max())?;
             cipher_text.len()
         };
         packet_data.resize(cipher_text_len);
