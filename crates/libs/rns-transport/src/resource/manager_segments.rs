@@ -133,13 +133,19 @@ impl PendingSegments {
     }
 }
 
+/// `ResourceFailure::reason` when an inbound writer returns an error.
+const WRITER_FAILED: &str = "writer_failed";
+
 #[derive(Debug)]
 struct InboundSegmentAssembly {
     link_id: AddressHash,
     next_segment: u32,
     total_segments: u32,
     total_data_size: u64,
+    /// Data bytes accepted so far, in `data` or handed to `writer`.
+    received: u64,
     data: Vec<u8>,
+    writer: Option<inbound_sink::SegmentWriter>,
     metadata: Option<Vec<u8>>,
     request_id: Option<Vec<u8>>,
     is_request: bool,
@@ -164,7 +170,7 @@ impl ResourceManager {
             kind: ResourceEventKind::InboundFailed(ResourceFailure {
                 reason: reason.to_string(),
                 progress: ResourceProgress {
-                    received_bytes: assembly.data.len() as u64,
+                    received_bytes: assembly.received,
                     total_bytes: assembly.total_data_size,
                     received_parts: assembly.next_segment.saturating_sub(1) as usize,
                     total_parts: assembly.total_segments as usize,
@@ -201,11 +207,43 @@ impl ResourceManager {
     ) {
         let segment = payload.segmentation;
         if segment.total_segments == 1 {
+            let offer = InboundResourceOffer {
+                link_id,
+                original_hash: segment.original_hash,
+                request_id: payload.request_id.as_deref(),
+                is_response: payload.is_response,
+                metadata: payload.metadata.as_deref(),
+                data_size: segment.total_data_size,
+                total_segments: segment.total_segments,
+            };
+            let mut data = payload.data;
+            if let Some(mut writer) =
+                inbound_sink::writer_for(&mut self.link_sinks, &offer, payload.is_request)
+            {
+                if let Err(error) = writer.write_segment(&data).and_then(|()| writer.flush()) {
+                    log::warn!("inbound resource writer failed hash={segment_hash} error={error}");
+                    self.events.push(ResourceEvent {
+                        hash: segment_hash,
+                        link_id,
+                        kind: ResourceEventKind::InboundFailed(ResourceFailure {
+                            reason: WRITER_FAILED.to_string(),
+                            progress: ResourceProgress {
+                                received_bytes: 0,
+                                total_bytes: segment.total_data_size,
+                                received_parts: 0,
+                                total_parts: 1,
+                            },
+                        }),
+                    });
+                    return;
+                }
+                data = Vec::new();
+            }
             self.events.push(ResourceEvent {
                 hash: segment_hash,
                 link_id,
                 kind: ResourceEventKind::Complete(ResourceComplete {
-                    data: payload.data,
+                    data,
                     metadata: payload.metadata,
                     request_id: payload.request_id,
                     is_request: payload.is_request,
@@ -216,13 +254,25 @@ impl ResourceManager {
             return;
         }
 
+        let sinks = &mut self.link_sinks;
         let assembly = self.incoming_segments.entry(segment.original_hash).or_insert_with(|| {
+            let offer = InboundResourceOffer {
+                link_id,
+                original_hash: segment.original_hash,
+                request_id: payload.request_id.as_deref(),
+                is_response: payload.is_response,
+                metadata: payload.metadata.as_deref(),
+                data_size: segment.total_data_size,
+                total_segments: segment.total_segments,
+            };
             InboundSegmentAssembly {
                 link_id,
                 next_segment: 1,
                 total_segments: segment.total_segments,
                 total_data_size: segment.total_data_size,
+                received: 0,
                 data: Vec::new(),
+                writer: inbound_sink::writer_for(sinks, &offer, payload.is_request),
                 metadata: payload.metadata.clone(),
                 request_id: payload.request_id.clone(),
                 is_request: payload.is_request,
@@ -249,14 +299,28 @@ impl ResourceManager {
             .metadata
             .as_ref()
             .map(|metadata| metadata.len().saturating_add(3))
-            .unwrap_or(0);
-        if assembly.data.len().saturating_add(payload.data.len()).saturating_add(metadata_size)
-            > assembly.total_data_size as usize
+            .unwrap_or(0) as u64;
+        let segment_size = payload.data.len() as u64;
+        if assembly.received.saturating_add(segment_size).saturating_add(metadata_size)
+            > assembly.total_data_size
         {
             self.fail_inbound_segments(segment.original_hash, "oversized_segment");
             return;
         }
-        assembly.data.extend_from_slice(&payload.data);
+        match assembly.writer.as_mut() {
+            Some(writer) => {
+                if let Err(error) = writer.write_segment(&payload.data) {
+                    log::warn!(
+                        "inbound resource writer failed hash={} error={error}",
+                        segment.original_hash
+                    );
+                    self.fail_inbound_segments(segment.original_hash, WRITER_FAILED);
+                    return;
+                }
+            }
+            None => assembly.data.extend_from_slice(&payload.data),
+        }
+        assembly.received = assembly.received.saturating_add(segment_size);
         assembly.next_segment = assembly.next_segment.saturating_add(1);
         self.events.push(ResourceEvent {
             hash: segment.original_hash,
@@ -265,14 +329,22 @@ impl ResourceManager {
         });
 
         if segment.segment_index == segment.total_segments {
-            let Some(assembly) = self.incoming_segments.get(&segment.original_hash) else {
+            let Some(assembly) = self.incoming_segments.get_mut(&segment.original_hash) else {
                 return;
             };
-            let assembled_size = assembly.data.len().saturating_add(
-                assembly.metadata.as_ref().map(|metadata| metadata.len() + 3).unwrap_or(0),
-            ) as u64;
+            let assembled_size = assembly.received.saturating_add(
+                assembly.metadata.as_ref().map(|metadata| metadata.len() + 3).unwrap_or(0) as u64,
+            );
             if assembled_size != assembly.total_data_size {
                 self.fail_inbound_segments(segment.original_hash, "assembled_size_mismatch");
+                return;
+            }
+            if let Some(Err(error)) = assembly.writer.as_mut().map(|writer| writer.flush()) {
+                log::warn!(
+                    "inbound resource writer failed hash={} error={error}",
+                    segment.original_hash
+                );
+                self.fail_inbound_segments(segment.original_hash, WRITER_FAILED);
                 return;
             }
             if let Some(assembly) = self.incoming_segments.remove(&segment.original_hash) {

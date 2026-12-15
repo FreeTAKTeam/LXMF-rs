@@ -11,6 +11,7 @@ pub struct ResourceManager {
     retry_limit: u8,
     link_stats: HashMap<AddressHash, LinkStats>,
     link_admission: HashMap<AddressHash, LinkResourceAdmission>,
+    link_sinks: HashMap<AddressHash, inbound_sink::LinkSink>,
 }
 
 impl ResourceManager {
