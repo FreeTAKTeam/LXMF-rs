@@ -362,6 +362,11 @@ impl AnnounceTable {
         (self.map.len(), self.cache.len())
     }
 
+    /// Estimated bytes held by the bounded cache; see `AnnounceCache`.
+    pub fn cache_estimated_bytes(&self) -> usize {
+        self.cache.estimated_bytes()
+    }
+
     pub fn cache_capacity(&self) -> usize {
         self.cache.capacity
     }

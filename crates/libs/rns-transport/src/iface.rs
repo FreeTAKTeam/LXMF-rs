@@ -73,3 +73,7 @@ mod shared_client_ifac;
 #[cfg(test)]
 #[path = "iface/tests/live_child_policy.rs"]
 mod live_child_policy;
+
+#[cfg(test)]
+#[path = "iface/tests/announce_queue_capacity.rs"]
+mod announce_queue_capacity;
