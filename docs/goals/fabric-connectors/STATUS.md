@@ -37,7 +37,9 @@ It parses commands with the existing pipe parser, passes
 `FABRIC_CONNECTOR_SOCKET`, and places the socket inside a directory with mode
 `0700`. It verifies the describe reply before making capabilities available,
 marks a crash unavailable before a delayed restart, and reaps children on
-daemon shutdown.
+daemon shutdown. A connector that exits, times out, or drops the connection
+before its describe reply gets the same delayed restart. Contract and
+configuration failures still end supervision.
 
 The host calls `GET /api/v1/describe` with `Host: connector` over the private
 socket. The HTTP 200 JSON reply has these fields:
