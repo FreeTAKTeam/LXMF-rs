@@ -49,8 +49,11 @@ internal fun decodeEvent(json: String): LxmfEvent {
         "MessageFailed" -> LxmfEvent.MessageFailed(sequence, id ?: return other(),
             LxmfEasyError.Sdk(data.text("reason_code") ?: "SDK_APP_DELIVERY_FAILED",
                 false, true, data.text("reason") ?: "delivery failed"))
-        "QueuePressureRaised" -> LxmfEvent.QueuePressureRaised(
-            sequence, data.number("pending_messages")?.toInt() ?: return other())
+        "QueuePressureRaised" -> {
+            val pending = data.number("pending_messages") ?: data.number("outbound_count") ?: return other()
+            if (pending !in 0L..Int.MAX_VALUE.toLong()) return other()
+            LxmfEvent.QueuePressureRaised(sequence, pending.toInt())
+        }
         "RetryScheduled" -> LxmfEvent.RetryScheduled(
             sequence, id ?: return other(), data.number("delay_ms") ?: return other())
         "InboundMessageReceived" -> {

@@ -42,6 +42,21 @@ class NativeClientTest {
     }
 
     @Test
+    fun queuePressureUsesTheActualQueueDepth() {
+        fun pressure(type: String, details: String) = decodeEvent(
+            """{"metadata":{"seq_no":7,"runtime_id":"node"},"kind":"QueuePressureRaised","raw_event_type":"$type","details":$details}"""
+        )
+        val capacity = """{"policy":"reject_new","outbound_count":12,"max_messages":10}"""
+        assertEquals(LxmfEvent.QueuePressureRaised(7, 12), pressure("store_forward_capacity_reached", capacity))
+        assertEquals(LxmfEvent.QueuePressureRaised(7, 3), pressure("queue_pressure", """{"pending_messages":3}"""))
+
+        val pruned = """{"pruned_count":2,"max_messages":10}"""
+        assertEquals(LxmfEvent.Other(7, "store_forward_pruned", pruned), pressure("store_forward_pruned", pruned))
+        val overflow = """{"outbound_count":2147483648}"""
+        assertTrue(pressure("store_forward_capacity_reached", overflow) is LxmfEvent.Other)
+    }
+
+    @Test
     fun unknownEventAndGapSurviveDecoding() {
         val metadata = """{"seq_no":9,"runtime_id":"node","added":true}"""
         val unknown = decodeEvent("""{"metadata":$metadata,"kind":{"Unknown":"future"},"raw_event_type":"future","details":{"added":42}}""")
