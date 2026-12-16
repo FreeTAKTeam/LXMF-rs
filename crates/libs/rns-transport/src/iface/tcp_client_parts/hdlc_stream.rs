@@ -377,6 +377,16 @@ pub(crate) async fn run_hdlc_stream_with_runtime_and_ifac<R, W>(
         })
     };
 
-    tx_task.await.unwrap();
-    rx_task.await.unwrap();
+    join_stream_workers([tx_task, rx_task]).await;
+}
+
+async fn join_stream_workers(workers: [tokio::task::JoinHandle<()>; 2]) {
+    // Runtime shutdown can cancel either half before the parent is dropped.
+    for task in workers {
+        if let Err(err) = task.await {
+            if let Ok(panic) = err.try_into_panic() {
+                std::panic::resume_unwind(panic);
+            }
+        }
+    }
 }
