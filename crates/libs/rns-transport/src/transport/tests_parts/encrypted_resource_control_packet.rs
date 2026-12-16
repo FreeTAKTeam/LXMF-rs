@@ -5,7 +5,7 @@ fn encrypted_resource_control_packet(
 ) -> Packet {
     let mut data = PacketDataBuffer::new();
     let cipher_len = {
-        let cipher = link.encrypt(payload, data.accuire_buf_max()).expect("encrypt control packet");
+        let cipher = link.encrypt(payload, data.acquire_buf_max()).expect("encrypt control packet");
         cipher.len()
     };
     data.resize(cipher_len);

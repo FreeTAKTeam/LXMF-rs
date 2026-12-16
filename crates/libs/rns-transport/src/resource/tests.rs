@@ -86,7 +86,7 @@ mod tests {
         let mut buffer = PacketDataBuffer::new();
         let plain_len = {
             let plain = link
-                .decrypt(packet.data.as_slice(), buffer.accuire_buf_max())
+                .decrypt(packet.data.as_slice(), buffer.acquire_buf_max())
                 .expect("decrypt adv");
             plain.len()
         };

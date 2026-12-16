@@ -13,7 +13,7 @@ fn decrypt_link_packet(link: &Link, packet: &Packet) -> Packet {
     let mut buffer = PacketDataBuffer::new();
     let plain_len = {
         let text = link
-            .decrypt(packet.data.as_slice(), buffer.accuire_buf_max())
+            .decrypt(packet.data.as_slice(), buffer.acquire_buf_max())
             .expect("peer link should decrypt");
         text.len()
     };
