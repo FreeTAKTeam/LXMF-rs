@@ -1,5 +1,10 @@
 # Current Roadmap Status
 
+Fabric v0.18.0 is being prepared from merged fixes; its release remains gated
+on passing required checks. Current Python parity is planned for v0.19.0. See
+the [v0.18.0 candidate notes](../release-notes-v0.18.0.md) for qualification
+limits and unresolved interoperability evidence.
+
 The 2026-11-22 Fabric v0.17.0 release aligns the daemon, SDK and public
 packages on `0.17.0` and is the first release under the Fabric project name
 (formerly LXMF-rs; repository and crate names are unchanged). It adds the
