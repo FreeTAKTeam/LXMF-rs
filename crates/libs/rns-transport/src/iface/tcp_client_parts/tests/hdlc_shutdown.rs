@@ -7,6 +7,24 @@ use std::task::{Context, Poll};
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::timeout;
 
+#[tokio::test]
+async fn hdlc_shutdown_accepts_cancelled_workers() {
+    let workers = [tokio::spawn(std::future::pending()), tokio::spawn(std::future::pending())];
+    for task in &workers {
+        task.abort();
+    }
+    join_stream_workers(workers).await;
+}
+
+#[tokio::test]
+#[should_panic(expected = "receive worker failed")]
+async fn hdlc_shutdown_propagates_worker_panic_after_cancellation() {
+    let tx = tokio::spawn(std::future::pending());
+    tx.abort();
+    let rx = tokio::spawn(async { panic!("receive worker failed") });
+    join_stream_workers([tx, rx]).await;
+}
+
 struct ObservedWriter<W> {
     inner: W,
     barrier: Option<oneshot::Sender<()>>,
