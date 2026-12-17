@@ -31,6 +31,27 @@ fn persistence_packet_handles_share_payload_without_changing_path_response_conte
     );
 }
 
+#[test]
+fn cache_byte_estimate_counts_memory_packets_but_not_disk_entries() {
+    let mut table = AnnounceTable::new(8, 1);
+    assert_eq!(table.cache_estimated_bytes(), 0);
+    let received_from = AddressHash::new([0x42; 16]);
+    let memory = AddressHash::new([0x31; 16]);
+    let packet = Packet {
+        destination: memory,
+        data: PacketDataBuffer::new_from_slice(&[0x5a; 200]),
+        ..Packet::default()
+    };
+    table.add_cached(&packet, memory, received_from);
+    let one_memory = table.cache_estimated_bytes();
+    assert!(one_memory >= std::mem::size_of::<Packet>() + 200, "{one_memory}");
+
+    table.add_cached_on_disk(AddressHash::new([0x32; 16]), Hash::new([7; 32]));
+    let with_disk = table.cache_estimated_bytes();
+    assert!(with_disk > one_memory, "the disk entry still occupies a B-tree slot");
+    assert!(with_disk - one_memory < std::mem::size_of::<Packet>(), "but holds no packet");
+}
+
 #[cfg(target_os = "linux")]
 #[test]
 #[ignore = "explicit issue 663 cached packet snapshot payload-copy estimate"]

@@ -2952,3 +2952,27 @@ All suffixes use `/tmp/lxmf-item4-auto-family-`. The explicit five-file
   others, whole-item integration/release checks, one PR, exact-head hosted CI and
   merge remain open. This is Linux software evidence, with no Windows, hardware,
   RF, public-network or whole-issue completion inferred.
+
+## Item 5 maintenance: #523 and #522 (2026-12-15)
+
+- #523: `acquire_buf` / `acquire_buf_max` added to transport `PacketDataBuffer`
+  and both `StaticBuffer` copies; misspelled names kept as deprecated forwarding
+  aliases. All workspace callers migrated. Deprecation/removal path in
+  `docs/migrations/packet-buffer-acquire-523.md`. Old/new parity and length
+  bounds covered by `packet::tests`.
+- #522: production TCP TX now serializes into the connection's reused `raw`
+  buffer (`Packet::write_bytes_to`) and, with IFAC active, frames into a reused
+  `ifac` buffer (`IfacContext::encode_into`, mask expanded in place), before the
+  existing reused HDLC `wire` buffer. Allocating `encode_packet_ifac` /
+  `IfacContext::encode` remain as wrappers; the RNS 1.5.2 IFAC vector still
+  passes. `tx_reuse_tests` cover byte equality against the allocating path for
+  long/short/escaped frames, buffer pointer/capacity stability and no stale
+  bytes; the test-only `encode_packet` helper now goes through the production
+  path.
+- Allocation measurement (counting global allocator in an out-of-tree scratch
+  crate, release build, 10k mixed packets, TX encode + HDLC): IFAC off 2.00 →
+  0.00 allocs/packet; IFAC on 4.00 → 0.00 allocs/packet.
+- Validation: transport lib tests pass except 6 IPv6 socket tests that also
+  fail on the unmodified tree in a container without IPv6; core tests,
+  workspace all-target/all-feature Clippy, fmt, module size, boundaries,
+  include ratchet and architecture checks pass.

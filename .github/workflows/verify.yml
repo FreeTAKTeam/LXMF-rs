@@ -201,6 +201,16 @@ jobs:
           cargo test -p lxmf-cli --test deep_relay_recovery \
             -- --ignored --nocapture --test-threads=1
 
+      - name: Verify pinned Python path request for a disk-only cached announce
+        if: ${{ matrix.suite == 'interfaces' }}
+        env:
+          RETICULUM_PY_REPO: ${{ github.workspace }}/Reticulum-parity
+          LXMF_PYTHON_BIN: python
+        run: |
+          test "$(git -C "$RETICULUM_PY_REPO" rev-parse HEAD)" = "$PYTHON_RETICULUM_PARITY_REF"
+          cargo test -p reticulumd --test python_cached_announce_path_request \
+            -- --ignored --nocapture --test-threads=1
+
       - name: Verify pinned Python executable rngit permission resolver
         if: ${{ matrix.suite == 'tools' }}
         env:

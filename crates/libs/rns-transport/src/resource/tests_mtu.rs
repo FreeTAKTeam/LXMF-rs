@@ -190,7 +190,7 @@ fn resource_sender_advances_collision_guard_anchor_at_hashmap_boundary() {
     let mut plaintext = PacketDataBuffer::new();
     let plaintext_len = {
         let decoded = link
-            .decrypt(update_packet.data.as_slice(), plaintext.accuire_buf_max())
+            .decrypt(update_packet.data.as_slice(), plaintext.acquire_buf_max())
             .expect("decrypt hashmap update");
         decoded.len()
     };

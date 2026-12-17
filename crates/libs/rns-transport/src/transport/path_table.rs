@@ -145,6 +145,17 @@ impl PathTable {
         self.map.values().map(|entry| entry.random_blobs.len()).sum()
     }
 
+    /// Estimated bytes (issue #709): the hash table plus random-blob buffers.
+    pub(super) fn estimated_bytes(&self) -> usize {
+        use super::table_occupancy::memory_estimate::hash_table_bytes;
+        let blobs: usize = self
+            .map
+            .values()
+            .map(|entry| entry.random_blobs.capacity() * std::mem::size_of::<RandomBlob>())
+            .sum();
+        hash_table_bytes::<(AddressHash, PathEntry)>(self.map.capacity()) + blobs
+    }
+
     pub fn get(&self, destination: &AddressHash) -> Option<&PathEntry> {
         self.map.get(destination)
     }

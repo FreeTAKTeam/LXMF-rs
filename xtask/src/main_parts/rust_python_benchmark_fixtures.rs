@@ -111,7 +111,7 @@ fn rust_decrypt_resource_packet(link: &Link, packet: &Packet) -> Result<Packet> 
     let mut buffer = PacketDataBuffer::new();
     let plain_len = {
         let plaintext = link
-            .decrypt(packet.data.as_slice(), buffer.accuire_buf_max())
+            .decrypt(packet.data.as_slice(), buffer.acquire_buf_max())
             .map_err(|err| anyhow!("decrypt should succeed: {err:?}"))?;
         plaintext.len()
     };

@@ -27,3 +27,24 @@ fn router_storage_policy_and_stats_are_typed_and_runtime_visible() {
     assert_eq!(stats["message_bytes"].as_u64(), Some(0));
     assert_eq!(stats["storage_policy"], policy);
 }
+
+// Issue #709: an expired throttle was dropped only when the same peer was
+// checked again, so peers that never returned stayed in memory for good.
+// Python LXMF's `clean_throttled_peers` removes every expired entry.
+#[test]
+fn expired_propagation_throttles_are_released_without_a_repeat_check() {
+    let daemon = RpcDaemon::test_instance();
+    let expired = now_i64().saturating_sub(1);
+    daemon
+        .throttled_propagation_peers
+        .lock()
+        .expect("throttled propagation peers")
+        .extend((0..64_u8).map(|seed| (hex::encode([seed; 16]), expired)));
+
+    daemon.throttle_propagation_peer_for_invalid_stamp(&hex::encode([0xEE; 16]));
+
+    let throttled = daemon.throttled_propagation_peers.lock().expect("throttled propagation peers");
+    assert_eq!(throttled.len(), 1);
+    drop(throttled);
+    assert!(daemon.propagation_peer_is_throttled(&hex::encode([0xEE; 16])));
+}

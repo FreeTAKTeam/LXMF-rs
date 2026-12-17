@@ -112,19 +112,36 @@ impl IfacContext {
 
     /// Applies the optimized RNS 1.5 IFAC framing algorithm.
     pub fn encode(&self, raw: &[u8]) -> Result<Vec<u8>, RnsError> {
+        let mut framed = Vec::with_capacity(raw.len() + self.ifac_size);
+        self.encode_into(raw, &mut framed)?;
+        Ok(framed)
+    }
+
+    /// Like [`Self::encode`], but writes the framed bytes into `out`
+    /// (replacing its contents) so a carrier TX loop can reuse one buffer.
+    /// The HKDF mask is expanded straight into `out` and the header, tag and
+    /// payload are folded in, so no per-packet heap allocation is made.
+    pub fn encode_into(&self, raw: &[u8], out: &mut Vec<u8>) -> Result<(), RnsError> {
         self.validate_raw(raw)?;
-        let tag = self.tag_for(raw);
-        let mask = self.mask(raw.len() + self.ifac_size, &tag)?;
-        let mut framed = Vec::with_capacity(mask.len());
-        framed.extend_from_slice(&[raw[0] | 0x80, raw[1]]);
-        framed.extend_from_slice(&tag);
-        framed.extend_from_slice(&raw[2..]);
-        Self::mask_except_tag(&mut framed, &mask, self.ifac_size);
+        let signature = self.ifac_identity.sign(raw).to_bytes();
+        let tag = &signature[64 - self.ifac_size..];
+        let tag_end = IFAC_HEADER_LEN + self.ifac_size;
+        out.clear();
+        out.resize(raw.len() + self.ifac_size, 0);
+        let hkdf = Hkdf::<Sha256>::new(Some(self.ifac_key.as_slice()), tag);
+        hkdf.expand(&[], out).map_err(|_| RnsError::CryptoError)?;
+        // Mask everything except the tag, which is carried in the clear.
+        out[0] ^= raw[0] | 0x80;
+        out[1] ^= raw[1];
+        out[IFAC_HEADER_LEN..tag_end].copy_from_slice(tag);
+        for (byte, plain) in out[tag_end..].iter_mut().zip(&raw[IFAC_HEADER_LEN..]) {
+            *byte ^= plain;
+        }
         // The optimized Python implementation sets the IFAC bit after the
         // big-integer XOR. Preserve that invariant even if the mask's first
         // byte has its high bit set.
-        framed[0] |= 0x80;
-        Ok(framed)
+        out[0] |= 0x80;
+        Ok(())
     }
 
     /// Reference byte-loop implementation retained for cross-checking.

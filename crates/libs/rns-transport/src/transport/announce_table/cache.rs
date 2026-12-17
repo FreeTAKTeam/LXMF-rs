@@ -196,6 +196,28 @@ impl AnnounceCache {
         newer_len + older_len
     }
 
+    /// Estimated bytes (issue #709): B-tree entries plus, for entries not yet
+    /// written to disk, the shared packet and its payload length.
+    pub(super) fn estimated_bytes(&self) -> usize {
+        use crate::transport::table_occupancy::memory_estimate::btree_bytes;
+        let packets: usize = self
+            .newer
+            .iter()
+            .chain(self.older.iter())
+            .flat_map(BTreeMap::values)
+            .map(|entry| match entry {
+                // Arc header (strong + weak counts) plus the packet itself.
+                CachedAnnounceSource::Memory(packet) => {
+                    2 * std::mem::size_of::<usize>()
+                        + std::mem::size_of::<Packet>()
+                        + packet.data.len()
+                }
+                CachedAnnounceSource::Disk(_) => 0,
+            })
+            .sum();
+        btree_bytes::<AddressHash, CachedAnnounceSource>(self.len()) + packets
+    }
+
     fn evict_one(&mut self) {
         if let Some(ref mut older) = self.older {
             if let Some(first_key) = older.keys().next().cloned() {

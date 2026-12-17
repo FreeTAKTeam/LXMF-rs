@@ -321,6 +321,17 @@ struct LocalInterface {
     traffic: InterfaceTraffic,
 }
 
+/// Announce-queue occupancy across every registered interface.
+///
+/// `estimated_bytes` is an estimate: ring-buffer slots times the slot size,
+/// plus queued packet payload lengths (not their allocated capacities).
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct AnnounceQueueMemory {
+    pub entries: usize,
+    pub capacity: usize,
+    pub estimated_bytes: usize,
+}
+
 #[derive(Debug, Clone)]
 struct QueuedAnnounce {
     message: TxMessage,

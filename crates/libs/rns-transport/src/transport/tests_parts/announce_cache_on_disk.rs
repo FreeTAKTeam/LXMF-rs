@@ -273,3 +273,75 @@ async fn path_request_flood_loads_in_bounded_ticks_and_answers_every_request() {
     super::announce_table::load_disk_path_responses(&handler).await;
     assert_eq!(answered(&*handler.lock().await), REQUESTS, "queued requests are answered later");
 }
+
+/// Issue #780 acceptance: after a restart the path table is restored from
+/// disk with the same routes (destination, next hop, hops, interface and
+/// timing), while every announce stays on disk and still answers.
+#[tokio::test]
+async fn restart_restores_every_route_unchanged_from_disk_only_announces() {
+    let storage = tempfile::tempdir().expect("storage");
+    let transport = transport_node();
+    let first_iface = *transport.iface_manager().lock().await.new_channel(16).address();
+    let second_iface = *transport.iface_manager().lock().await.new_channel(16).address();
+    let mut announces = Vec::new();
+    for iface in [first_iface, second_iface] {
+        announces.push(learn_cached_announce_any(&transport, iface).await);
+    }
+    // One route learned through a transport node: its next hop is not the
+    // destination itself, so a restore that rebuilt rows from the announce
+    // alone would differ.
+    let relay = AddressHash::new([0x6e; 16]);
+    let mut destination = SingleInputDestination::new(
+        PrivateIdentity::new_from_rand(OsRng),
+        DestinationName::new("lxmf", "on-disk"),
+    );
+    let mut relayed = destination.announce(OsRng, None).expect("announce");
+    relayed.context = PacketContext::PathResponse;
+    relayed.header.header_type = crate::packet::HeaderType::Type2;
+    relayed.transport = Some(relay);
+    relayed.header.hops = 4;
+    handle_announce(
+        &relayed,
+        transport.get_handler().lock().await,
+        second_iface,
+        IfaceSource::None,
+    )
+    .await;
+    announces.push(relayed);
+    let sorted = |mut rows: Vec<crate::transport::TransportPathTableEntry>| {
+        rows.sort_by_key(|row| row.destination);
+        rows
+    };
+    let before = sorted(transport.path_table(None).await.expect("path table"));
+    assert_eq!(before.len(), announces.len());
+    assert_eq!(
+        transport.save_reticulum_path_table(storage.path()).await.expect("save"),
+        announces.len()
+    );
+
+    let restarted = transport_node();
+    for iface in [first_iface, second_iface] {
+        assert_eq!(*restarted.iface_manager().lock().await.new_channel(16).address(), iface);
+    }
+    let restored = restarted.restore_reticulum_path_table(storage.path()).await.expect("restore");
+    assert_eq!(restored, announces.len());
+    let after = sorted(restarted.path_table(None).await.expect("restored path table"));
+    assert_eq!(after.len(), before.len());
+    for (old, new) in before.iter().zip(&after) {
+        assert_eq!(
+            (new.destination, new.next_hop, new.hops, new.interface, new.interface_hash),
+            (old.destination, old.next_hop, old.hops, old.interface, old.interface_hash),
+            "restored route differs"
+        );
+        // Snapshot timestamps are float seconds; allow for the save/restore gap.
+        assert!((new.timestamp_secs - old.timestamp_secs).abs() < 2.0, "timestamp drifted");
+        assert!((new.expires_secs - old.expires_secs).abs() < 2.0, "expiry drifted");
+    }
+    assert!(after.iter().any(|row| row.next_hop == relay && row.hops == 4));
+    for announce in &announces {
+        assert_eq!(in_memory(&restarted, &announce.destination), Some(false));
+        let response =
+            answered_path_request(&restarted, announce.destination).await.expect("response");
+        assert_eq!(response.data.as_slice(), announce.data.as_slice());
+    }
+}
