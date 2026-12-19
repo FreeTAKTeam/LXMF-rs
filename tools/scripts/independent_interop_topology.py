@@ -7,6 +7,7 @@ import base64
 from contextlib import contextmanager
 import os
 from pathlib import Path
+import secrets
 from typing import Any, Iterator
 
 from independent_interop_rns_rs import (
@@ -720,8 +721,13 @@ def exchange_rust_endpoint_announces(
 ) -> dict[str, Any]:
     endpoint_a.events(clear=True)
     endpoint_c.events(clear=True)
-    app_a = b"rust-a-through-rns-rs"
-    app_c = b"rust-c-through-rns-rs"
+    # Each exchange gets its own app_data. The intermediary retransmits an
+    # announce it rebroadcast a few seconds earlier, and a fixed payload let
+    # that retransmission of an endpoint's pre-restart announce stand in for
+    # the announce under test.
+    nonce = secrets.token_hex(4).encode("ascii")
+    app_a = b"rust-a-through-rns-rs:" + nonce
+    app_c = b"rust-c-through-rns-rs:" + nonce
     # Exercise each propagation direction independently. Emitting both local
     # announces in the same scheduler tick makes an intermediary rebroadcast
     # race indistinguishable from a directional interop failure.

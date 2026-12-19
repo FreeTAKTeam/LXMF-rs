@@ -4,15 +4,18 @@
 from __future__ import annotations
 
 import os
+import secrets
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterator
 
+from independent_interop_rns_rs import rust_event
 from independent_interop_support import (
     Evidence,
     ManagedProcess,
     RnsRsNode,
     RustProbe,
+    b64,
     free_port,
     sha256,
     wait_until,
@@ -219,7 +222,21 @@ class RestartTopology:
             pass
         if self.process_c is not None:
             self.process_c.stop()
+        middle = RnsRsNode(self.control_b)
+        wait_until(
+            "rns-rs intermediary to drop the stopped endpoint",
+            lambda: None if rns_transport_ready(middle) else True,
+            timeout=15,
+        )
         self.process_c = self.start_endpoint("c", "after-endpoint-restart")
+        # rns-rs redials a lost TCP peer every 5 s. Announcing before it has
+        # redialled loses the announce (or the rebroadcast toward C), so wait
+        # for the intermediary to see both endpoints again.
+        wait_until(
+            "rns-rs intermediary to reconnect to the restarted endpoint",
+            lambda: rns_transport_ready(middle),
+            timeout=30,
+        )
         self.endpoint_c = RustProbe(self.control_c)
         status = self.endpoint_c.call("status")
         self.destination_c = status["destination_hash"]
@@ -228,8 +245,12 @@ class RestartTopology:
                 f"endpoint destination changed across restart: {before} -> {self.destination_c}"
             )
         self.endpoint_a.call("expire_path", {"destination_hash": self.destination_c})
-        self.exchange_announces()
-        return {"destination_before": before, "destination_after": self.destination_c}
+        rediscovery = self.rediscover_endpoints()
+        return {
+            "destination_before": before,
+            "destination_after": self.destination_c,
+            **rediscovery,
+        }
 
     def restart_intermediary(self) -> dict[str, Any]:
         if self.process_b is not None:
@@ -240,8 +261,37 @@ class RestartTopology:
             (self.endpoint_c, self.destination_a),
         ):
             endpoint.call("expire_path", {"destination_hash": destination})
-        paths = self.exchange_announces()
-        return {"rediscovered": paths}
+        return {"rediscovered": self.rediscover_endpoints()}
+
+    def rediscover_endpoints(self) -> dict[str, Any]:
+        nonce = secrets.token_hex(4).encode("ascii")
+        right = rediscover_through_rns_rs(
+            self.endpoint_c,
+            self.endpoint_a,
+            self.destination_c,
+            b"rust-c-rediscovery:" + nonce,
+            "right endpoint announce through rns-rs",
+        )
+        left = rediscover_through_rns_rs(
+            self.endpoint_a,
+            self.endpoint_c,
+            self.destination_a,
+            b"rust-a-rediscovery:" + nonce,
+            "left endpoint announce through rns-rs",
+        )
+        for label, endpoint, destination in (
+            ("left", self.endpoint_a, self.destination_c),
+            ("right", self.endpoint_c, self.destination_a),
+        ):
+            path = endpoint.call("has_path", {"destination_hash": destination})
+            if path.get("hops") != 2:
+                raise AssertionError(f"{label} endpoint has no 2-hop path after restart: {path!r}")
+        return {
+            "left_hops": right["hops"],
+            "right_hops": left["hops"],
+            "left_learned_via": right["learned_via"],
+            "right_learned_via": left["learned_via"],
+        }
 
     def stop(self) -> None:
         for control in (self.control_a, self.control_c):
@@ -252,6 +302,55 @@ class RestartTopology:
         for process in (self.process_b, self.process_c, self.process_a):
             if process is not None:
                 process.stop()
+
+
+def rediscover_through_rns_rs(
+    sender: RustProbe,
+    receiver: RustProbe,
+    sender_destination: str,
+    app_data: bytes,
+    label: str,
+    *,
+    announce_window: float = 5.0,
+    timeout: float = 30.0,
+) -> dict[str, Any]:
+    """Prove that `receiver` learns a fresh 2-hop path to `sender` via rns-rs.
+
+    After a restart the rns-rs intermediary redials, and the interface the
+    receiving node spawns for that connection is new. Its first announces can
+    arrive within a millisecond of each other, which trips announce ingress
+    control: an announce for a destination the receiver does not know is held
+    for several minutes. A restarted node recovers its paths with a path
+    request, and path responses are not held, so fall back to one. The
+    payload is unique per call, so an announce rns-rs retransmits from before
+    the restart cannot satisfy the check.
+    """
+
+    receiver.events(clear=True)
+    encoded = b64(app_data)
+
+    def fresh_announce(event: dict[str, Any]) -> bool:
+        return (
+            event.get("type") == "announce"
+            and event.get("destination_hash") == sender_destination
+            and event.get("app_data") == encoded
+            and event.get("hops") == 2
+        )
+
+    sender.call("announce", {"app_data": encoded})
+    try:
+        event = rust_event(receiver, fresh_announce, label, timeout=announce_window)
+        return {"hops": event["hops"], "learned_via": "announce"}
+    except TimeoutError:
+        pass
+    receiver.call("request_path", {"destination_hash": sender_destination})
+    event = rust_event(
+        receiver,
+        fresh_announce,
+        f"{label} (after path request)",
+        timeout=timeout - announce_window,
+    )
+    return {"hops": event["hops"], "learned_via": "path_request"}
 
 
 @contextmanager
