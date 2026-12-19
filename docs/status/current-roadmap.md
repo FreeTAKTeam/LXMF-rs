@@ -3864,10 +3864,12 @@ yet stamp its own announces. No parity row changes.
 
 ## RNS 1.6.1 stamps on own announces (#768 WP1, 2026-12-19)
 
-`reticulum-rs-transport` can stamp this node's own announces, off by default:
-`TransportConfig::set_announce_stamp_emission` makes `send_announce` load or
-mine one stamp per destination (25.0 and Link cost 12.5 by default, as
-upstream) on a blocking thread, keep it in a `<hash>.dstamp` file that Python
-RNS 1.6.1 also reads and writes, and append the 18-byte trailer. Stamped
+`reticulumd` now stamps its own announces by default, as Python RNS 1.6.1
+does (`TransportConfig::set_announce_stamp_emission`; the bare library config
+leaves it off). Each destination mines one stamp (25.0 with Link cost 12.5 by
+default) on one thread per core, keeps it in `<storage>/stamps/<hash>.dstamp`,
+a file Python RNS 1.6.1 also reads and writes, and appends the 18-byte
+trailer. A destination's first-ever announce goes out unstamped at once and a
+stamped one follows when mining ends; restarts reuse the stored stamp. Stamped
 announces validate in Python 1.6.1 and in both Rust validators. No parity row
 changes.

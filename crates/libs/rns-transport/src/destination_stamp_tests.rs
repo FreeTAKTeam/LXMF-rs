@@ -17,6 +17,30 @@ fn cheap(value: f64, link_cost: f64) -> AnnounceStampEmission {
     }
 }
 
+fn live() -> CancellationToken {
+    CancellationToken::new()
+}
+
+#[tokio::test]
+async fn mining_stops_when_cancelled() {
+    let cancel = CancellationToken::new();
+    cancel.cancel();
+    let result = ensure_destination_stamp(&destination(), cheap(90.0, 1.0), None, &cancel).await;
+    assert_eq!(result, Err(StampMiningError::Cancelled));
+}
+
+#[tokio::test]
+async fn a_second_call_while_mining_reports_pending_instead_of_mining_again() {
+    let destination = destination();
+    let hash = destination.lock().await.desc.address_hash;
+    let gate = mining_gate(&hash);
+    let held = gate.lock().await;
+    let result = ensure_destination_stamp(&destination, cheap(6.0, 1.0), None, &live()).await;
+    assert_eq!(result, Err(StampMiningError::Pending));
+    drop(held);
+    assert!(ensure_destination_stamp(&destination, cheap(6.0, 1.0), None, &live()).await.is_ok());
+}
+
 #[test]
 fn defaults_match_upstream_and_link_cost_is_capped() {
     let defaults = AnnounceStampEmission::default();
@@ -28,8 +52,9 @@ fn defaults_match_upstream_and_link_cost_is_capped() {
 #[tokio::test]
 async fn stamped_announces_validate_and_strip_with_the_announced_link_cost() {
     let destination = destination();
-    let value =
-        ensure_destination_stamp(&destination, cheap(7.0, 9.25), None).await.expect("mined");
+    let value = ensure_destination_stamp(&destination, cheap(7.0, 9.25), None, &live())
+        .await
+        .expect("mined");
     assert!(value.fp() >= 7 * COST_FP);
 
     let packet = destination.lock().await.announce(OsRng, Some(b"\x91\xa4data")).expect("announce");
@@ -48,7 +73,8 @@ async fn stamped_announces_validate_and_strip_with_the_announced_link_cost() {
 async fn stamps_are_stored_reused_and_remined_only_when_too_low() {
     let store = tempfile::tempdir().expect("tempdir");
     let first = destination();
-    let value = ensure_destination_stamp(&first, cheap(6.0, 12.5), Some(store.path())).await;
+    let value =
+        ensure_destination_stamp(&first, cheap(6.0, 12.5), Some(store.path()), &live()).await;
     let value = value.expect("mined");
     let (hash, material, stamp) = {
         let destination = first.lock().await;
@@ -65,7 +91,8 @@ async fn stamps_are_stored_reused_and_remined_only_when_too_low() {
     assert_eq!(load_destination_stamp(store.path(), &hash, &material, higher), None);
 
     // A link cost change keeps the stamp; a higher target replaces it.
-    let again = ensure_destination_stamp(&first, cheap(6.0, 3.0), Some(store.path())).await;
+    let again =
+        ensure_destination_stamp(&first, cheap(6.0, 3.0), Some(store.path()), &live()).await;
     assert_eq!(again.expect("kept"), value);
     let kept = *first.lock().await.announce_stamp().expect("stamp");
     assert_eq!((kept.stamp, kept.link_cost), (stamp, StampCost::from_cost(3.0).expect("cost")));

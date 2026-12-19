@@ -40,13 +40,17 @@ unexpanded workblock before trying the expanded one.
    Python vectors via `tools/scripts/generate_rns_1_6_1_announce_stamp_vectors.py`.
    *Status: branch `corvo/rns-announce-stamps`.* Not yet: per-interface
    `destination_cost`, the invalid-announce cache and filtered-announce counters.
-2b. **Announce stamps, emission** — mine one stamp per own destination on a
-   blocking thread, keep it in a Python-compatible `<hash>.dstamp` file, reuse
-   it while it meets the target, and append the trailer with the configured
-   Link cost. Off by default (`TransportConfig::set_announce_stamp_emission`).
-   *Status: branch `corvo/rns-announce-stamp-emit`, on top of piece 2.* Not
-   yet: path responses sent before the first stamp exists go out unstamped,
-   where upstream holds them; `reticulumd` options come with piece 5.
+2b. **Announce stamps, emission** — mine one stamp per own destination on
+   one thread per core, keep it in a Python-compatible `<hash>.dstamp` file,
+   reuse it while it meets the target, and append the trailer with the
+   configured Link cost. On by default in `reticulumd` (stamps under
+   `<storage>/stamps`), off in the bare `TransportConfig`. *Status: branch
+   `corvo/rns-announce-stamp-emit`, on top of piece 2.* Deliberate difference:
+   a destination's first-ever announce goes out unstamped at once and a
+   stamped one follows when mining ends (upstream holds the announce), so
+   non-enforcing peers hear a new node without waiting. Not yet: path
+   responses sent before the first stamp exists are unstamped; `reticulumd`
+   options come with piece 5.
 3. **Path request stamps** — stamped 64-byte form and the legacy forms;
    per-interface requirement; mine with a bounded cache and timeout; relay
    marker `0xFF` handling; enforcement flag.
