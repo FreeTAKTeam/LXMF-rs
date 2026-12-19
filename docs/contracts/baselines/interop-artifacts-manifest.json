@@ -8,8 +8,8 @@
     },
     {
       "path": "docs/contracts/baselines/lxmf-sdk-public-api.txt",
-      "bytes": 401888,
-      "sha256": "39546542adb7eb7a9e69c3c93591c741db0bd030ec2622dcae3e0aea4a613823"
+      "bytes": 402284,
+      "sha256": "0d64dad82a349049879ed9729a6081b665db0242a043e84768a62be290cdadd3"
     },
     {
       "path": "docs/contracts/baselines/schema-client-generation-baseline.json",
