@@ -85,7 +85,7 @@ mod reticulum_announce_cache;
 mod reticulum_path_store;
 mod runtime_management;
 mod table_occupancy;
-pub use table_occupancy::TableOccupancy;
+pub use table_occupancy::{DuplicateFilterMemory, TableOccupancy};
 mod tunnels;
 
 pub use announce_limits::AnnounceRateTableEntry;

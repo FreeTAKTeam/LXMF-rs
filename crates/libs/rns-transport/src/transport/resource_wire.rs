@@ -227,7 +227,7 @@ fn packet_for_resource_manager(packet: &Packet, link: &mut Link) -> Result<Packe
     }
 
     let mut buffer = PacketDataBuffer::new();
-    let plain_len = match link.decrypt(packet.data.as_slice(), buffer.accuire_buf_max()) {
+    let plain_len = match link.decrypt(packet.data.as_slice(), buffer.acquire_buf_max()) {
         Ok(plain) => plain.len(),
         Err(err) => {
             log::debug!(

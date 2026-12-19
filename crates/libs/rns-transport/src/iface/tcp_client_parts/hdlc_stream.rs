@@ -377,12 +377,15 @@ pub(crate) async fn run_hdlc_stream_with_runtime_and_ifac<R, W>(
         })
     };
 
-    // An embedded runtime can cancel either half before this parent is dropped.
-    // Preserve genuine worker panics, but allow normal cancellation on shutdown.
-    for task in [tx_task, rx_task] {
+    join_stream_workers([tx_task, rx_task]).await;
+}
+
+async fn join_stream_workers(workers: [tokio::task::JoinHandle<()>; 2]) {
+    // Runtime shutdown can cancel either half before the parent is dropped.
+    for task in workers {
         if let Err(err) = task.await {
-            if err.is_panic() {
-                std::panic::resume_unwind(err.into_panic());
+            if let Ok(panic) = err.try_into_panic() {
+                std::panic::resume_unwind(panic);
             }
         }
     }

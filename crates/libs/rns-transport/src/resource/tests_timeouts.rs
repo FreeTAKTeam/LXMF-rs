@@ -248,7 +248,7 @@ fn resource_manager_cancel_outgoing_emits_initiator_cancel_packet_and_event() {
     let mut decrypted = PacketDataBuffer::new();
     let plain_len = {
         let plain = link
-            .decrypt(cancel_packet.data.as_slice(), decrypted.accuire_buf_max())
+            .decrypt(cancel_packet.data.as_slice(), decrypted.acquire_buf_max())
             .expect("decrypt cancel packet");
         plain.len()
     };

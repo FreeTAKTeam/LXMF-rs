@@ -98,14 +98,32 @@ impl<const N: usize> StaticBuffer<N> {
         &mut self.buffer[..self.len]
     }
 
-    pub fn accuire_buf(&mut self, len: usize) -> &mut [u8] {
+    /// Set the logical length to `len` and return that prefix for in-place
+    /// writing.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `len` exceeds the buffer capacity `N`.
+    pub fn acquire_buf(&mut self, len: usize) -> &mut [u8] {
         self.len = len;
         &mut self.buffer[..self.len]
     }
 
-    pub fn accuire_buf_max(&mut self) -> &mut [u8] {
+    /// Set the logical length to the full capacity `N` and return the whole
+    /// buffer for in-place writing.
+    pub fn acquire_buf_max(&mut self) -> &mut [u8] {
         self.len = self.buffer.len();
         &mut self.buffer[..self.len]
+    }
+
+    #[deprecated(since = "0.17.1", note = "misspelled; use acquire_buf")]
+    pub fn accuire_buf(&mut self, len: usize) -> &mut [u8] {
+        self.acquire_buf(len)
+    }
+
+    #[deprecated(since = "0.17.1", note = "misspelled; use acquire_buf_max")]
+    pub fn accuire_buf_max(&mut self) -> &mut [u8] {
+        self.acquire_buf_max()
     }
 }
 

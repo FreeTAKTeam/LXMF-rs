@@ -273,3 +273,41 @@ fn reverse_route_authority_requires_forwarding_and_expires_with_source_context()
     assert_eq!(cache.tracked_count(), 0);
     assert!(cache.reverse_routes.is_empty(), "pending reverse routes share source TTL");
 }
+
+/// Issue #709: every rotation used to free the full 2^20-slot generation and
+/// regrow a new one through ~17 doublings, each briefly holding old and new
+/// tables beside `previous`. A rotated generation must reach the same size
+/// again before it can rotate, so recycling the displaced table is free.
+#[test]
+fn rotation_recycles_generation_tables_instead_of_regrowing() {
+    let mut cache = PacketCache::new();
+    for value in 0..500_001 {
+        cache.remember_hash(counter_hash(value));
+    }
+    let full = cache.current.capacity();
+    assert!(cache.maintain_duplicate_generations());
+    assert!(cache.current.is_empty());
+    assert!(
+        cache.current.capacity() >= 500_001,
+        "the new generation is sized for its rotation threshold up front"
+    );
+    assert_eq!(cache.previous.capacity(), full);
+
+    let presized = cache.current.capacity();
+    for value in 500_001..1_000_002 {
+        cache.remember_hash(counter_hash(value));
+    }
+    assert_eq!(cache.current.capacity(), presized, "no rehash while filling a generation");
+    let displaced = cache.previous.capacity();
+    assert!(cache.maintain_duplicate_generations());
+    assert_eq!(cache.current.capacity(), displaced, "displaced table is reused");
+    assert!(!cache.contains_hash(&counter_hash(0)), "membership semantics unchanged");
+    assert!(cache.contains_hash(&counter_hash(500_001)));
+
+    let memory = cache.duplicate_filter_memory();
+    assert_eq!(memory.current_entries, 0);
+    assert_eq!(memory.previous_entries, 500_001);
+    assert_eq!(memory.current_capacity, cache.current.capacity());
+    // A 2^20-bucket table of 32-byte hashes, the size the heap profile saw.
+    assert_eq!(memory.previous_estimated_bytes, (1 << 20) * 33 + 16);
+}

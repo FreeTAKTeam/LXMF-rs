@@ -190,6 +190,9 @@ impl MetricsProvider for TransportTablesProvider {
     fn snapshot(&self) -> JsonValue {
         let peer_crypto = self.peers.try_lock().ok().map(|peers| peers.len());
         match self.transport.table_occupancy_now() {
+            // `*_estimated_bytes` are capacity x element-size estimates
+            // (issue #709), not allocator measurements. Announce-queue fields
+            // are null while the interface manager is busy.
             Some(tables) => json!({
                 "available": true,
                 "announce_retransmit_entries": tables.announce_retransmit_entries,
@@ -207,6 +210,18 @@ impl MetricsProvider for TransportTablesProvider {
                 "link_entries": tables.link_entries,
                 "packet_cache_hashes": tables.packet_cache_hashes,
                 "packet_cache_tracked": tables.packet_cache_tracked,
+                "packet_cache_current_hashes": tables.duplicate_filter.current_entries,
+                "packet_cache_current_capacity": tables.duplicate_filter.current_capacity,
+                "packet_cache_current_estimated_bytes": tables.duplicate_filter.current_estimated_bytes,
+                "packet_cache_previous_hashes": tables.duplicate_filter.previous_entries,
+                "packet_cache_previous_capacity": tables.duplicate_filter.previous_capacity,
+                "packet_cache_previous_estimated_bytes": tables.duplicate_filter.previous_estimated_bytes,
+                "announce_cache_estimated_bytes": tables.announce_cache_estimated_bytes,
+                "path_table_estimated_bytes": tables.path_table_estimated_bytes,
+                "single_out_destinations_estimated_bytes": tables.single_out_destinations_estimated_bytes,
+                "announce_queue_entries": tables.announce_queues.map(|queues| queues.entries),
+                "announce_queue_capacity": tables.announce_queues.map(|queues| queues.capacity),
+                "announce_queue_estimated_bytes": tables.announce_queues.map(|queues| queues.estimated_bytes),
             }),
             None => json!({"available": false, "reason": "transport tables busy"}),
         }
@@ -273,6 +288,24 @@ mod tests {
         assert_eq!(snapshot["peer_crypto"], 1);
         assert_eq!(snapshot["peer_crypto_removed_total"], 1);
         assert_eq!(snapshot["single_out_destinations"], 1);
+        for field in [
+            "packet_cache_current_hashes",
+            "packet_cache_current_capacity",
+            "packet_cache_current_estimated_bytes",
+            "packet_cache_previous_hashes",
+            "packet_cache_previous_capacity",
+            "packet_cache_previous_estimated_bytes",
+            "announce_cache_estimated_bytes",
+            "path_table_estimated_bytes",
+            "announce_queue_entries",
+            "announce_queue_capacity",
+            "announce_queue_estimated_bytes",
+        ] {
+            assert!(snapshot[field].is_u64(), "{field} is published: {snapshot}");
+        }
+        assert!(snapshot["single_out_destinations_estimated_bytes"]
+            .as_u64()
+            .is_some_and(|bytes| bytes > 0));
         let _guard = peers.lock().expect("peers");
         assert!(metrics.snapshot()["peer_crypto"].is_null(), "busy cache is unavailable");
     }

@@ -422,7 +422,7 @@ async fn cancel_resource_sends_initiator_cancel_and_removes_outbound_state() {
     let plain_len = {
         let outbound = outbound.lock().await;
         let plain = outbound
-            .decrypt(cancel.packet.data.as_slice(), decrypted.accuire_buf_max())
+            .decrypt(cancel.packet.data.as_slice(), decrypted.acquire_buf_max())
             .expect("decrypt cancel packet");
         plain.len()
     };

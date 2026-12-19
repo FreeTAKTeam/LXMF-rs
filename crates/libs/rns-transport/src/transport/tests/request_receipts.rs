@@ -186,7 +186,7 @@ async fn unaccepted_response_advertisements_cannot_adopt_an_ordinary_transfer() 
         let mut advertisement = {
             let link = pair.link.lock().await;
             let plain = link
-                .decrypt(ordinary.data.as_slice(), buffer.accuire_buf_max())
+                .decrypt(ordinary.data.as_slice(), buffer.acquire_buf_max())
                 .expect("decrypt advertisement");
             ResourceAdvertisement::unpack(plain).expect("advertisement")
         };
@@ -271,7 +271,7 @@ async fn duplicate_response_cannot_be_rebound_to_another_request() {
     let mut relabelled = {
         let link = pair.link.lock().await;
         let plain =
-            link.decrypt(advertisement.data.as_slice(), buffer.accuire_buf_max()).expect("decrypt");
+            link.decrypt(advertisement.data.as_slice(), buffer.acquire_buf_max()).expect("decrypt");
         ResourceAdvertisement::unpack(plain).expect("advertisement")
     };
     NativePair::deliver(&pair.local, advertisement, *pair.to_peer.address()).await;
