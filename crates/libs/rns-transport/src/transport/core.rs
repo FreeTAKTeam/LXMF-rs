@@ -1,5 +1,6 @@
 use super::jobs::manage_transport;
 use super::*;
+use crate::destination_stamp::ensure_destination_stamp;
 
 const TRANSPORT_EVENT_CHANNEL_CAPACITY: usize = 1024;
 
@@ -386,6 +387,13 @@ impl Transport {
         destination: &Arc<Mutex<SingleInputDestination>>,
         app_data: Option<&[u8]>,
     ) {
+        let emission = self.handler.lock().await.stamp_emission();
+        if let Some((emission, store)) = emission {
+            let mined = ensure_destination_stamp(destination, emission, store.as_deref()).await;
+            if let Err(err) = mined {
+                log::warn!("[tp] announce stamp unavailable, announcing unstamped: {err:?}");
+            }
+        }
         let mut destination = destination.lock().await;
         log::trace!(
             "[tp] announce_tx dst={} app_data_len={}",

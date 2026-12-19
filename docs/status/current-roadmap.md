@@ -3861,3 +3861,13 @@ Enforcement is optional and off by default. Nine announces built and judged by
 the pinned Python reference, at several required costs, are reproduced
 exactly; a Rust-stamped announce was checked back with Python. Fabric does not
 yet stamp its own announces. No parity row changes.
+
+## RNS 1.6.1 stamps on own announces (#768 WP1, 2026-12-19)
+
+`reticulum-rs-transport` can stamp this node's own announces, off by default:
+`TransportConfig::set_announce_stamp_emission` makes `send_announce` load or
+mine one stamp per destination (25.0 and Link cost 12.5 by default, as
+upstream) on a blocking thread, keep it in a `<hash>.dstamp` file that Python
+RNS 1.6.1 also reads and writes, and append the 18-byte trailer. Stamped
+announces validate in Python 1.6.1 and in both Rust validators. No parity row
+changes.

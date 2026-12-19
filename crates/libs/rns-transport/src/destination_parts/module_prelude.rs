@@ -11,7 +11,9 @@ use crate::{
 
 use core::{fmt, marker::PhantomData};
 
-use rns_core::stamp::{check_announce_stamp, AnnounceStamp, StampCost};
+use rns_core::stamp::{
+    check_announce_stamp, AnnounceStamp, AnnounceStampExtension, StampCost,
+};
 
 use ed25519_dalek::{Signature, SigningKey, VerifyingKey, SIGNATURE_LENGTH};
 

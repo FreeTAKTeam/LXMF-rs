@@ -2,10 +2,24 @@
 
 use super::*;
 use crate::destination::AnnounceInfo;
+use crate::destination_stamp::AnnounceStampEmission;
+
+/// Ingest policy, own-announce stamping and where mined stamps are kept.
+#[derive(Clone, Debug, Default)]
+pub(super) struct AnnounceStampSettings {
+    pub(super) policy: AnnounceStampPolicy,
+    pub(super) emission: Option<AnnounceStampEmission>,
+    pub(super) store_path: Option<PathBuf>,
+}
 
 impl TransportHandler {
     pub(super) fn stamp_policy(&self) -> AnnounceStampPolicy {
-        self.config.announce_stamps
+        self.config.announce_stamps.policy
+    }
+
+    pub(super) fn stamp_emission(&self) -> Option<(AnnounceStampEmission, Option<PathBuf>)> {
+        let settings = &self.config.announce_stamps;
+        settings.emission.map(|emission| (emission, settings.store_path.clone()))
     }
 }
 

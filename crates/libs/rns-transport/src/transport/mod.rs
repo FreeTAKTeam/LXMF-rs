@@ -210,7 +210,7 @@ pub struct TransportConfig {
     resource_retry_interval_secs: u64,
     resource_retry_limit: u8,
     ratchet_store_path: Option<PathBuf>,
-    announce_stamps: AnnounceStampPolicy,
+    announce_stamps: announce_stamps::AnnounceStampSettings,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
