@@ -41,6 +41,7 @@ atomicwrites.workspace = true
 [dev-dependencies]
 criterion.workspace = true
 log.workspace = true
+serde_json.workspace = true
 tempfile = { workspace = true }
 
 [features]

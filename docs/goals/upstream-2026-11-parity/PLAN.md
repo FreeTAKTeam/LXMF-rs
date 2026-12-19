@@ -1,0 +1,54 @@
+# Upstream RNS 1.6.1 / LXMF 1.3.1 parity: network stamps plan (#768)
+
+References (immutable): Python RNS 1.6.1 `cff4d03fdbd6`, Python LXMF 1.3.1
+`7dfc8353541f`. This plan covers WP1 (RNS network stamps) and the stamp part
+of WP2. It is a work plan, not parity evidence; no parity row changes until the
+interop rows below pass in both directions.
+
+## What upstream does (RNS 1.6.1)
+
+| Primitive | Wire form | Stamp material | Defaults |
+| --- | --- | --- | --- |
+| Shared algorithm (`RNS/Stamps.py`) | fixed-point cost, 8 fractional bits; `TAB` mantissas; valid iff `SHA-256(material ‖ stamp) <= target` | — | `STAMP_COST_CAP` 100, `LINK_COST_CAP` 40 |
+| Announce (`Destination.announce`, `Identity.validate_announce`) | signed `app_data` ends with 18 bytes: `0xC1`, flags `0x00`, 14-byte stamp, Link cost fraction byte, Link cost integer byte (bit 7 reserved) | destination hash ‖ 64-byte public key ‖ name hash | emit value 25.0, require 23.5, persisted once per destination (`stamps/<hash>.dstamp`) |
+| Path request (`Transport.request_path`, `parse_path_request`) | `dst ‖ transport id ‖ tag ‖ 0xC1 ‖ 0x00 ‖ stamp` (64 bytes); `0xFF` + zero stamp marks a relayed unstamped request; 32/48-byte legacy forms still parsed | destination hash ‖ tag | value and requirement 15.8, cache of 256, 15 s timeout |
+| Link request (`Link.__init__`, `Link.validate_request`) | no new bytes: the request's X25519 key is a stamped key | destination hash ‖ requester Ed25519 key | cost announced by the destination, else 12.5; 15 s timeout |
+| Identity value (`Identity(value=n)`) | X25519 key stamped over the Ed25519 key | Ed25519 public key | off unless asked |
+
+Policy in 1.6.1: stamps are checked and emitted by default, not enforced
+(`STAMPS_ENFORCED`, `LR_STAMPS_ENFORCED` false). Per-interface
+`destination_cost`, `pr_cost` and `lr_cost` override the defaults. Failed
+announce checks are cached and counted as filtered announces. 1.6.2 is planned
+to enforce by default.
+
+LXMF 1.3.1 now values its stamps with the same fractional `stamp_value` and,
+during the transition, accepts propagation stamps and peering keys over the
+unexpanded workblock before trying the expanded one.
+
+## Pieces (one PR each)
+
+1. **Shared stamp primitive** — `rns_core::stamp`: fixed-point costs and byte
+   codec, targets, fractional and legacy values, validity, single-threaded
+   cancellable stamp and stamped-key search, stamp material helpers. Pinned
+   Python vectors via `tools/scripts/generate_rns_1_6_1_stamp_vectors.py`.
+   `no_std` (`alloc`) compatible. *Status: branch `corvo/rns-stamp-primitive`.*
+2. **Announce stamps** — 18-byte extension codec; validate and strip on
+   ingest while the signature still covers it; remember stamp value and Link
+   cost per destination; mine, persist and reuse one stamp per own destination
+   in the background; emit by default; enforcement off by default with
+   filtered-announce counters and a cached rejection.
+3. **Path request stamps** — stamped 64-byte form and the legacy forms;
+   per-interface requirement; mine with a bounded cache and timeout; relay
+   marker `0xFF` handling; enforcement flag.
+4. **Link request stamps** — stamped request keys when the destination
+   announces a cost (or always, by option); responder-side value check behind
+   `lr_stamps_enforced`; timeout and cancellation.
+5. **Configuration, workers and evidence** — `reticulumd` options matching
+   upstream names, a bounded worker pool with priorities, RPC/`rnstatus`
+   fields, and the #768 interop matrix against Python 1.6.1 in transitional
+   and strict modes, plus legacy-peer regression.
+6. **LXMF 1.3.1 stamp values** (WP2) — move `lxmf-wire` stamp values onto the
+   shared fractional primitive and add the transitional unexpanded check for
+   propagation stamps and peering keys.
+
+Pieces 2 to 4 depend only on piece 1 and can proceed in parallel.

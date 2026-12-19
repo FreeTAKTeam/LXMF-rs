@@ -3834,3 +3834,16 @@ interrupts a pull, resumes it over a new identified Link with the cached
 manifest and reaches `complete_verified`. Python network interop, loss/LoRa
 runs, REM priority lanes and the RDO network gate remain open; see
 [the contract](../rpp/rpp-core.md). No Python parity row changes.
+
+## RNS 1.6.1 network stamp primitive (#768 WP1, 2026-12-19)
+
+`reticulum-rs-core` gains `stamp`, a `no_std`-compatible port of the shared
+algorithm in Python RNS 1.6.1 `RNS.Stamps`: fixed-point costs, targets,
+fractional and legacy values, validity, and cancellable stamp and stamped-key
+search, plus announce, path request and Link request stamp material. Vectors
+generated from the pinned reference (`cff4d03fdbd6`) cover every capped
+target, 348 digest values and validity probes, and Python-mined stamps and
+keys; Rust-mined stamps were checked back against the reference. Nothing on
+the wire changes yet: announce, path request and Link request stamping and
+enforcement follow in the pieces listed in
+[the plan](../goals/upstream-2026-11-parity/PLAN.md). No parity row changes.

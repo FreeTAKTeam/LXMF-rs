@@ -1,0 +1,5304 @@
+{
+ "reference": "cff4d03fdbd6bfb63b765280cd944756ac5cce8d",
+ "reference_version": "1.6.1",
+ "source": "RNS/Stamps.py",
+ "source_sha256": "05219b9c036d8600a8eabc61edbe0545b913c41fa053b859d6be31c208333ffc",
+ "constants": {
+  "stamp_length": 14,
+  "cost_fp_bits": 8,
+  "mantissa_bits": 33,
+  "stamp_cost_cap": 100,
+  "link_cost_cap": 40,
+  "tab_digest": "55ba3ce1df224895b0dfdc102eb4359fc2f5a7efefee68df0cc90c8a8ac24f48",
+  "prm_digest": "21436fc98e76a12cad7c52ebeb6ab76c2ae93b4cd768949df7fdd4e2f98c378d",
+  "destination_cost_fp": 6016,
+  "destination_value_fp": 6400,
+  "pr_cost_fp": 4045,
+  "pr_value_fp": 4045,
+  "lr_cost_fp": 3200
+ },
+ "costs": [
+  {
+   "cost": "0.0",
+   "fp": 0,
+   "bytes": "0000",
+   "target": "010000000000000000000000000000000000000000000000000000000000000000"
+  },
+  {
+   "cost": "0.001",
+   "fp": 0,
+   "bytes": "0000",
+   "target": "010000000000000000000000000000000000000000000000000000000000000000"
+  },
+  {
+   "cost": "0.00195",
+   "fp": 0,
+   "bytes": "0000",
+   "target": "010000000000000000000000000000000000000000000000000000000000000000"
+  },
+  {
+   "cost": "0.001953125",
+   "fp": 1,
+   "bytes": "0001",
+   "target": "00ff4ecb5940000000000000000000000000000000000000000000000000000000"
+  },
+  {
+   "cost": "0.5",
+   "fp": 128,
+   "bytes": "0080",
+   "target": "00b504f333c0000000000000000000000000000000000000000000000000000000"
+  },
+  {
+   "cost": "1.0",
+   "fp": 256,
+   "bytes": "0100",
+   "target": "008000000000000000000000000000000000000000000000000000000000000000"
+  },
+  {
+   "cost": "1.5",
+   "fp": 384,
+   "bytes": "0180",
+   "target": "005a827999e0000000000000000000000000000000000000000000000000000000"
+  },
+  {
+   "cost": "7.999",
+   "fp": 2048,
+   "bytes": "0800",
+   "target": "000100000000000000000000000000000000000000000000000000000000000000"
+  },
+  {
+   "cost": "12.5",
+   "fp": 3200,
+   "bytes": "0c80",
+   "target": "00000b504f333c0000000000000000000000000000000000000000000000000000"
+  },
+  {
+   "cost": "15.8",
+   "fp": 4045,
+   "bytes": "0fcd",
+   "target": "00000125e857118000000000000000000000000000000000000000000000000000"
+  },
+  {
+   "cost": "23.5",
+   "fp": 6016,
+   "bytes": "1780",
+   "target": "000000016a09e66780000000000000000000000000000000000000000000000000"
+  },
+  {
+   "cost": "25.0",
+   "fp": 6400,
+   "bytes": "1900",
+   "target": "000000008000000000000000000000000000000000000000000000000000000000"
+  },
+  {
+   "cost": "40.0",
+   "fp": 10240,
+   "bytes": "2800",
+   "target": "000000000001000000000000000000000000000000000000000000000000000000"
+  },
+  {
+   "cost": "99.998",
+   "fp": 25599,
+   "bytes": "63ff",
+   "target": "00000000000000000000000000100b1afa58000000000000000000000000000000"
+  },
+  {
+   "cost": "99.999",
+   "fp": 25600,
+   "bytes": "6400",
+   "target": "000000000000000000000000001000000000000000000000000000000000000000"
+  },
+  {
+   "cost": "100.0",
+   "fp": 25600,
+   "bytes": "6400",
+   "target": "000000000000000000000000001000000000000000000000000000000000000000"
+  },
+  {
+   "cost": "100.4",
+   "fp": 25600,
+   "bytes": "6400",
+   "target": "000000000000000000000000001000000000000000000000000000000000000000"
+  },
+  {
+   "cost": "250.0",
+   "fp": 25600,
+   "bytes": "6400",
+   "target": "000000000000000000000000001000000000000000000000000000000000000000"
+  },
+  {
+   "cost": "-0.001",
+   "fp": 0,
+   "bytes": "0000",
+   "target": "010000000000000000000000000000000000000000000000000000000000000000"
+  },
+  {
+   "cost": "-1.0",
+   "fp": 0,
+   "bytes": "0000",
+   "target": "010000000000000000000000000000000000000000000000000000000000000000"
+  },
+  {
+   "cost": "1e+300",
+   "fp": 25600,
+   "bytes": "6400",
+   "target": "000000000000000000000000001000000000000000000000000000000000000000"
+  },
+  {
+   "cost": "-1e+300",
+   "fp": 0,
+   "bytes": "0000",
+   "target": "010000000000000000000000000000000000000000000000000000000000000000"
+  }
+ ],
+ "all_targets_sha256": "06ad97888ba7d75cc9b98a1e18e07e24fea2458794123c0f377fc704466a085b",
+ "digests": [
+  {
+   "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+   "value_fp": 65536,
+   "legacy_value": 256,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+   "value_fp": 0,
+   "legacy_value": 0,
+   "valid": [
+    [
+     0,
+     true
+    ],
+    [
+     1,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "ff69f538981161df16b86584b9be7d94cccefd1060924c9316bbb4cf18f924ea",
+   "value_fp": 0,
+   "legacy_value": 0,
+   "valid": [
+    [
+     0,
+     true
+    ],
+    [
+     1,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "48bff408622cd9587a39111f93734323bff3743f1ac0c6d38cb47d246711406c",
+   "value_fp": 464,
+   "legacy_value": 1,
+   "valid": [
+    [
+     463,
+     true
+    ],
+    [
+     464,
+     true
+    ],
+    [
+     465,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "3e2d9da2354c3387fe1245a1f6be3a3e95ec9684c399f48f5b5d61ebace830b3",
+   "value_fp": 522,
+   "legacy_value": 2,
+   "valid": [
+    [
+     521,
+     true
+    ],
+    [
+     522,
+     true
+    ],
+    [
+     523,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "17c18f0fc1e6d1b49fdb67b85834adc4062264194c10d4e0158eb65450dceb25",
+   "value_fp": 878,
+   "legacy_value": 3,
+   "valid": [
+    [
+     877,
+     true
+    ],
+    [
+     878,
+     true
+    ],
+    [
+     879,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "0c9eac46ffadda32f58d4473dc23a090dc17c280c32ee1042bfeb34361d36612",
+   "value_fp": 1111,
+   "legacy_value": 4,
+   "valid": [
+    [
+     1110,
+     true
+    ],
+    [
+     1111,
+     true
+    ],
+    [
+     1112,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "073734677cf8aa7e6c36143ea81f052740a411dd45ab44b96cdeadfd709a8136",
+   "value_fp": 1318,
+   "legacy_value": 5,
+   "valid": [
+    [
+     1317,
+     true
+    ],
+    [
+     1318,
+     true
+    ],
+    [
+     1319,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "030a188ee79f9ad05c9f3609ab42d6044be27f73449e7ef386b43160d76ec6b8",
+   "value_fp": 1637,
+   "legacy_value": 6,
+   "valid": [
+    [
+     1636,
+     true
+    ],
+    [
+     1637,
+     true
+    ],
+    [
+     1638,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "01927fd8067488e2c3938690799faab6777339e98e4f355dea280d668c7250df",
+   "value_fp": 1880,
+   "legacy_value": 7,
+   "valid": [
+    [
+     1879,
+     true
+    ],
+    [
+     1880,
+     true
+    ],
+    [
+     1881,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "00bd201a03dd04555e1fff11c8214ae7c2d355faf5525f002fcd8e2ec3984a95",
+   "value_fp": 2159,
+   "legacy_value": 8,
+   "valid": [
+    [
+     2158,
+     true
+    ],
+    [
+     2159,
+     true
+    ],
+    [
+     2160,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "00733a32893a126525bd3686a63920b61ab3cc8feb1ccd46d605aad37d4dd171",
+   "value_fp": 2342,
+   "legacy_value": 9,
+   "valid": [
+    [
+     2341,
+     true
+    ],
+    [
+     2342,
+     true
+    ],
+    [
+     2343,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "002139fccf9b7b09cb7861cf88474aba8415a2d509419b27c438e1b5e288e30d",
+   "value_fp": 2802,
+   "legacy_value": 10,
+   "valid": [
+    [
+     2801,
+     true
+    ],
+    [
+     2802,
+     true
+    ],
+    [
+     2803,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "001414fc1afdd002524348198054b3603de670f89858886ae49c27d8a8461595",
+   "value_fp": 2988,
+   "legacy_value": 11,
+   "valid": [
+    [
+     2987,
+     true
+    ],
+    [
+     2988,
+     true
+    ],
+    [
+     2989,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "000c379370fe87b65cc18252b0a22917a44d21fdf7786ed2cc88391fbb581d29",
+   "value_fp": 3171,
+   "legacy_value": 12,
+   "valid": [
+    [
+     3170,
+     true
+    ],
+    [
+     3171,
+     true
+    ],
+    [
+     3172,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "000629c9554ae5ca20e73c52ba6d305086288fdc567377feabc4aeb4eee97d96",
+   "value_fp": 3424,
+   "legacy_value": 13,
+   "valid": [
+    [
+     3423,
+     true
+    ],
+    [
+     3424,
+     true
+    ],
+    [
+     3425,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "0003c8da947f7f063a5a2b0b170c1afc95bb04b0c69222be1c011fd6b4376c3a",
+   "value_fp": 3604,
+   "legacy_value": 14,
+   "valid": [
+    [
+     3603,
+     true
+    ],
+    [
+     3604,
+     true
+    ],
+    [
+     3605,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "000179847091232ed7a4b88445120581136739b7e1d1f777ee3fac1f438a6f93",
+   "value_fp": 3952,
+   "legacy_value": 15,
+   "valid": [
+    [
+     3951,
+     true
+    ],
+    [
+     3952,
+     true
+    ],
+    [
+     3953,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "0000fed58bcfbbe3cd536c3ad2661bb63fb93aff50962cadc4882417d5e0f941",
+   "value_fp": 4097,
+   "legacy_value": 16,
+   "valid": [
+    [
+     4096,
+     true
+    ],
+    [
+     4097,
+     true
+    ],
+    [
+     4098,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "000043f5f8cf0ecad995dff2a5325b89301b995fbef91578f5e13e347d841813",
+   "value_fp": 4585,
+   "legacy_value": 17,
+   "valid": [
+    [
+     4584,
+     true
+    ],
+    [
+     4585,
+     true
+    ],
+    [
+     4586,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "000030314fcb1c238c74ec381e41741c1c02ff42eec515a2a98bca1149dbab30",
+   "value_fp": 4712,
+   "legacy_value": 18,
+   "valid": [
+    [
+     4711,
+     true
+    ],
+    [
+     4712,
+     true
+    ],
+    [
+     4713,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "000017269081036ea19342c8e1d7ec1fbbd33c565cafa967323ce75363d16b3a",
+   "value_fp": 4983,
+   "legacy_value": 19,
+   "valid": [
+    [
+     4982,
+     true
+    ],
+    [
+     4983,
+     true
+    ],
+    [
+     4984,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "00000d8737fcdbc575856fbc2cbac20b4abd410605a4c70225433c76ef394a64",
+   "value_fp": 5181,
+   "legacy_value": 20,
+   "valid": [
+    [
+     5180,
+     true
+    ],
+    [
+     5181,
+     true
+    ],
+    [
+     5182,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "0000062c96cf29f00c206e656cf4efde92973191cc74ec30249e67af1dc82da1",
+   "value_fp": 5471,
+   "legacy_value": 21,
+   "valid": [
+    [
+     5470,
+     true
+    ],
+    [
+     5471,
+     true
+    ],
+    [
+     5472,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "000003943f4a080738958b26558fb775540c7ea1e59dcd23ea87aed354ff9d4a",
+   "value_fp": 5673,
+   "legacy_value": 22,
+   "valid": [
+    [
+     5672,
+     true
+    ],
+    [
+     5673,
+     true
+    ],
+    [
+     5674,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "0000014f8c32930ffa38064096a4d815db9fe7e47fbfeadb74ba0142200cec77",
+   "value_fp": 6044,
+   "legacy_value": 23,
+   "valid": [
+    [
+     6043,
+     true
+    ],
+    [
+     6044,
+     true
+    ],
+    [
+     6045,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "0000009d64db7a0abea456f64ef300531ced27e9516c3819b8b9865bc2a4284b",
+   "value_fp": 6323,
+   "legacy_value": 24,
+   "valid": [
+    [
+     6322,
+     true
+    ],
+    [
+     6323,
+     true
+    ],
+    [
+     6324,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "00000058d93a2beddd8a6611e71fa77d08136a383b74dd86716fe67a6aee4812",
+   "value_fp": 6534,
+   "legacy_value": 25,
+   "valid": [
+    [
+     6533,
+     true
+    ],
+    [
+     6534,
+     true
+    ],
+    [
+     6535,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "0000002309ebc348f0d1681b805ced808c0fd6f4f7216f2afc074eeb6c85f0aa",
+   "value_fp": 6878,
+   "legacy_value": 26,
+   "valid": [
+    [
+     6877,
+     true
+    ],
+    [
+     6878,
+     true
+    ],
+    [
+     6879,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "0000001e08f7e6f7b95fb4dba4da500522e66b8f5a2d8986a671ac189e36b5f4",
+   "value_fp": 6935,
+   "legacy_value": 27,
+   "valid": [
+    [
+     6934,
+     true
+    ],
+    [
+     6935,
+     true
+    ],
+    [
+     6936,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "0000000cdfea3b6813ac8b026c9a101d91f1dfacfa2c70ac14e01c8ca5a1b5a6",
+   "value_fp": 7248,
+   "legacy_value": 28,
+   "valid": [
+    [
+     7247,
+     true
+    ],
+    [
+     7248,
+     true
+    ],
+    [
+     7249,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "00000007558d96b45af32aaeca3a5b322817e22e3c961d9b38b12d64baab55fc",
+   "value_fp": 7456,
+   "legacy_value": 29,
+   "valid": [
+    [
+     7455,
+     true
+    ],
+    [
+     7456,
+     true
+    ],
+    [
+     7457,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "00000002345a8ed613c4e6ae6bfb772ee9eefeef602145593f438bd3028bb27b",
+   "value_fp": 7900,
+   "legacy_value": 30,
+   "valid": [
+    [
+     7899,
+     true
+    ],
+    [
+     7900,
+     true
+    ],
+    [
+     7901,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "00000001813706b24d2e70854dd01c4b696fbd76eae45b7f32302e12577c4f56",
+   "value_fp": 8041,
+   "legacy_value": 31,
+   "valid": [
+    [
+     8040,
+     true
+    ],
+    [
+     8041,
+     true
+    ],
+    [
+     8042,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "0000000096af9f52f101a0d40425be5c263842e16f5ded28d7312d8680e391c6",
+   "value_fp": 8387,
+   "legacy_value": 32,
+   "valid": [
+    [
+     8386,
+     true
+    ],
+    [
+     8387,
+     true
+    ],
+    [
+     8388,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "00000000468ec034e44209a41136c9d1ee8b6bafb9e098bed121c5c167d162bc",
+   "value_fp": 8667,
+   "legacy_value": 33,
+   "valid": [
+    [
+     8666,
+     true
+    ],
+    [
+     8667,
+     true
+    ],
+    [
+     8668,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "000000003f0278b89a3fc96f1ef7d414374bbccbe4ad4a74252ca37c6d0bb71d",
+   "value_fp": 8709,
+   "legacy_value": 34,
+   "valid": [
+    [
+     8708,
+     true
+    ],
+    [
+     8709,
+     true
+    ],
+    [
+     8710,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "000000001c0c0809701119e13c690b8d7000957b59cdd129c22e4125d22ab1cc",
+   "value_fp": 9008,
+   "legacy_value": 35,
+   "valid": [
+    [
+     9007,
+     true
+    ],
+    [
+     9008,
+     true
+    ],
+    [
+     9009,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "000000000a2a00bbd1cfb2e65e5486ed957ec61ab3d0443029d3ddd229c2eccd",
+   "value_fp": 9383,
+   "legacy_value": 36,
+   "valid": [
+    [
+     9382,
+     true
+    ],
+    [
+     9383,
+     true
+    ],
+    [
+     9384,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "000000000490f60d7dcb618b07b6bdb93f3e19104954a48e02ea844b84236c71",
+   "value_fp": 9679,
+   "legacy_value": 37,
+   "valid": [
+    [
+     9678,
+     true
+    ],
+    [
+     9679,
+     true
+    ],
+    [
+     9680,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "0000000002f319aa8fcef646b0e9b46c2aadbc3235beee2dcf78afe89a056707",
+   "value_fp": 9840,
+   "legacy_value": 38,
+   "valid": [
+    [
+     9839,
+     true
+    ],
+    [
+     9840,
+     true
+    ],
+    [
+     9841,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "0000000001aa95539bea63d7ae96e267b50f08242b2b38df5d9b00826df811f5",
+   "value_fp": 10051,
+   "legacy_value": 39,
+   "valid": [
+    [
+     10050,
+     true
+    ],
+    [
+     10051,
+     true
+    ],
+    [
+     10052,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000b5ca8aee6e9d9dca603d18a29935d555b8675db4a6c0ee5bc7b8a5",
+   "value_fp": 10366,
+   "legacy_value": 40,
+   "valid": [
+    [
+     10365,
+     true
+    ],
+    [
+     10366,
+     true
+    ],
+    [
+     10367,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "00000000005780917574b6c2c1bf9487934aa1a3778db2b53da2fda993845883",
+   "value_fp": 10636,
+   "legacy_value": 41,
+   "valid": [
+    [
+     10635,
+     true
+    ],
+    [
+     10636,
+     true
+    ],
+    [
+     10637,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "000000000037edabc6dc6a0386d351f3f6f1300ee3af145bd84ff3ae1cece869",
+   "value_fp": 10801,
+   "legacy_value": 42,
+   "valid": [
+    [
+     10800,
+     true
+    ],
+    [
+     10801,
+     true
+    ],
+    [
+     10802,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "00000000001445b2c83fce32cafd67aa4b65e1c8e634933e2a5f4ad09df71129",
+   "value_fp": 11176,
+   "legacy_value": 43,
+   "valid": [
+    [
+     11175,
+     true
+    ],
+    [
+     11176,
+     true
+    ],
+    [
+     11177,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "000000000008d5260346a6b7fb53961f6d3125a28192d95f685cc9ea721cbd14",
+   "value_fp": 11483,
+   "legacy_value": 44,
+   "valid": [
+    [
+     11482,
+     true
+    ],
+    [
+     11483,
+     true
+    ],
+    [
+     11484,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "000000000006c187451b4d5019ca6a5ac3f48a395f41e62a53a82fcce5b61385",
+   "value_fp": 11582,
+   "legacy_value": 45,
+   "valid": [
+    [
+     11581,
+     true
+    ],
+    [
+     11582,
+     true
+    ],
+    [
+     11583,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "000000000003c810b8b0011c684559671d534f4da35f2bb02c27ccd729edbeb7",
+   "value_fp": 11796,
+   "legacy_value": 46,
+   "valid": [
+    [
+     11795,
+     true
+    ],
+    [
+     11796,
+     true
+    ],
+    [
+     11797,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "000000000001ae6f5739d2840556a162cab73970123300335713063fce08703a",
+   "value_fp": 12096,
+   "legacy_value": 47,
+   "valid": [
+    [
+     12095,
+     true
+    ],
+    [
+     12096,
+     true
+    ],
+    [
+     12097,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000dc40bb8a173934aee15aeed9c29a83b17ee950f5f030222d72b2",
+   "value_fp": 12343,
+   "legacy_value": 48,
+   "valid": [
+    [
+     12342,
+     true
+    ],
+    [
+     12343,
+     true
+    ],
+    [
+     12344,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000446e1212f78a52d9efd1ca1bca9a84db2ff2c6ae1fa511a976b4",
+   "value_fp": 12775,
+   "legacy_value": 49,
+   "valid": [
+    [
+     12774,
+     true
+    ],
+    [
+     12775,
+     true
+    ],
+    [
+     12776,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000003c4acecd083a41e871fd98bb911f9e24060675e6db1528e4efab",
+   "value_fp": 12822,
+   "legacy_value": 50,
+   "valid": [
+    [
+     12821,
+     true
+    ],
+    [
+     12822,
+     true
+    ],
+    [
+     12823,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000001b30eecd679fd8d6d78aa87131cc50a727b88cb9532263efbe85",
+   "value_fp": 13116,
+   "legacy_value": 51,
+   "valid": [
+    [
+     13115,
+     true
+    ],
+    [
+     13116,
+     true
+    ],
+    [
+     13117,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000aec5d9a6f23012e6e5f4ca0fa5e73c9321661ed7a9bc5296f96",
+   "value_fp": 13452,
+   "legacy_value": 52,
+   "valid": [
+    [
+     13451,
+     true
+    ],
+    [
+     13452,
+     true
+    ],
+    [
+     13453,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000061bdfaddf0a7b2b0015a1f594f8e261b1f76a351018cf5ea392",
+   "value_fp": 13667,
+   "legacy_value": 53,
+   "valid": [
+    [
+     13666,
+     true
+    ],
+    [
+     13667,
+     true
+    ],
+    [
+     13668,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000003a5aee2903ac23aca788b07183fa9c5ec03549bc0c734937613",
+   "value_fp": 13858,
+   "legacy_value": 54,
+   "valid": [
+    [
+     13857,
+     true
+    ],
+    [
+     13858,
+     true
+    ],
+    [
+     13859,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000014fd5b3376eb4e8258e6ae8fb032a290553cf37cc926a9cf339",
+   "value_fp": 14235,
+   "legacy_value": 55,
+   "valid": [
+    [
+     14234,
+     true
+    ],
+    [
+     14235,
+     true
+    ],
+    [
+     14236,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000fad4e72cbdcd6c981cdbd2c1a32dc75ac05d7af8b3a8ff3904",
+   "value_fp": 14343,
+   "legacy_value": 56,
+   "valid": [
+    [
+     14342,
+     true
+    ],
+    [
+     14343,
+     true
+    ],
+    [
+     14344,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000671733ccf8e65daffba5385e154df0eab3f40d8c142c34ed0d",
+   "value_fp": 14671,
+   "legacy_value": 57,
+   "valid": [
+    [
+     14670,
+     true
+    ],
+    [
+     14671,
+     true
+    ],
+    [
+     14672,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000037de8504b3259211e2d1bc1bdcef48a739a56d7b4dfc8f7ac6",
+   "value_fp": 14898,
+   "legacy_value": 58,
+   "valid": [
+    [
+     14897,
+     true
+    ],
+    [
+     14898,
+     true
+    ],
+    [
+     14899,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000001330f8a519b7a0fc3cbd985f7524f99d6c07ccb22db4f42be5",
+   "value_fp": 15292,
+   "legacy_value": 59,
+   "valid": [
+    [
+     15291,
+     true
+    ],
+    [
+     15292,
+     true
+    ],
+    [
+     15293,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000000d2af1858f30f6e1d664868a8d34be216775df4c02ab406de5",
+   "value_fp": 15431,
+   "legacy_value": 60,
+   "valid": [
+    [
+     15430,
+     true
+    ],
+    [
+     15431,
+     true
+    ],
+    [
+     15432,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000000417b0f500d8dd463289ef440a1d3152e19cfd1d1d35c50695",
+   "value_fp": 15863,
+   "legacy_value": 61,
+   "valid": [
+    [
+     15862,
+     true
+    ],
+    [
+     15863,
+     true
+    ],
+    [
+     15864,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000003915a491559836b729452dfc07ef90e645ba35a6321c073be",
+   "value_fp": 15914,
+   "legacy_value": 62,
+   "valid": [
+    [
+     15913,
+     true
+    ],
+    [
+     15914,
+     true
+    ],
+    [
+     15915,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000000155fb01436f4476e4b48b24f798f7dcc2e71457bbd9001e38",
+   "value_fp": 16277,
+   "legacy_value": 63,
+   "valid": [
+    [
+     16276,
+     true
+    ],
+    [
+     16277,
+     true
+    ],
+    [
+     16278,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000cd0ad818f7290e3ac4f5034eb6f29f8820b59bb4d320bffd",
+   "value_fp": 16465,
+   "legacy_value": 64,
+   "valid": [
+    [
+     16464,
+     true
+    ],
+    [
+     16465,
+     true
+    ],
+    [
+     16466,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000000067ed6e5e22a18c2d2e4c1fe39eaeb96c6ba1106c15cc6225",
+   "value_fp": 16716,
+   "legacy_value": 65,
+   "valid": [
+    [
+     16715,
+     true
+    ],
+    [
+     16716,
+     true
+    ],
+    [
+     16717,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000003733f37a94b5ee18dbf1a13ebd2b4edfbeba699ef4ec29bf",
+   "value_fp": 16950,
+   "legacy_value": 66,
+   "valid": [
+    [
+     16949,
+     true
+    ],
+    [
+     16950,
+     true
+    ],
+    [
+     16951,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000000011da92e3a123a372421250cf05ed73213c7d289c92ed503a",
+   "value_fp": 17367,
+   "legacy_value": 67,
+   "valid": [
+    [
+     17366,
+     true
+    ],
+    [
+     17367,
+     true
+    ],
+    [
+     17368,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000097f3376b3f6d2e303dee59d9c3019fdba297d66260ec4aa",
+   "value_fp": 17600,
+   "legacy_value": 68,
+   "valid": [
+    [
+     17599,
+     true
+    ],
+    [
+     17600,
+     true
+    ],
+    [
+     17601,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000074fabc16ef04eec949454040434e04e7ab37a9a829d4a2a",
+   "value_fp": 17697,
+   "legacy_value": 69,
+   "valid": [
+    [
+     17696,
+     true
+    ],
+    [
+     17697,
+     true
+    ],
+    [
+     17698,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000027f0108eadd7a0d75d872da9b9e82325cb5b991dd73f7ec",
+   "value_fp": 18094,
+   "legacy_value": 70,
+   "valid": [
+    [
+     18093,
+     true
+    ],
+    [
+     18094,
+     true
+    ],
+    [
+     18095,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000000001f53dbe31a0c688a1b0bca1c1fa70611944e59567f546cd",
+   "value_fp": 18183,
+   "legacy_value": 71,
+   "valid": [
+    [
+     18182,
+     true
+    ],
+    [
+     18183,
+     true
+    ],
+    [
+     18184,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000000000a116e582e1730baf2538f48c943a8db7fe855cbd9612f9",
+   "value_fp": 18603,
+   "legacy_value": 72,
+   "valid": [
+    [
+     18602,
+     true
+    ],
+    [
+     18603,
+     true
+    ],
+    [
+     18604,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000007c462ed9a10bc0a2da0a74bca3ad2495270214ce656f71",
+   "value_fp": 18698,
+   "legacy_value": 73,
+   "valid": [
+    [
+     18697,
+     true
+    ],
+    [
+     18698,
+     true
+    ],
+    [
+     18699,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000002deaa4c67a782cc59c38a799c46a3762cf6e932112d2e1",
+   "value_fp": 19066,
+   "legacy_value": 74,
+   "valid": [
+    [
+     19065,
+     true
+    ],
+    [
+     19066,
+     true
+    ],
+    [
+     19067,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000011d239089b04d1eb452080c13d1cea24e1b58503e9dfe5",
+   "value_fp": 19416,
+   "legacy_value": 75,
+   "valid": [
+    [
+     19415,
+     true
+    ],
+    [
+     19416,
+     true
+    ],
+    [
+     19417,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000ac696122190a4728f6f740c5a9cd8a891146ca2b0864b",
+   "value_fp": 19601,
+   "legacy_value": 76,
+   "valid": [
+    [
+     19600,
+     true
+    ],
+    [
+     19601,
+     true
+    ],
+    [
+     19602,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000005ef8a7e24114089ffeacfb3dfde3108f5dd259f405fe3",
+   "value_fp": 19822,
+   "legacy_value": 77,
+   "valid": [
+    [
+     19821,
+     true
+    ],
+    [
+     19822,
+     true
+    ],
+    [
+     19823,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000002c9f6e3e2c601dcc7a79e8e81f4f4ce230e5ac568b7ed",
+   "value_fp": 20101,
+   "legacy_value": 78,
+   "valid": [
+    [
+     20100,
+     true
+    ],
+    [
+     20101,
+     true
+    ],
+    [
+     20102,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000135813e146948a534b445f9ffbc5fe239c47b5b952228",
+   "value_fp": 20409,
+   "legacy_value": 79,
+   "valid": [
+    [
+     20408,
+     true
+    ],
+    [
+     20409,
+     true
+    ],
+    [
+     20410,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000f5b48767576b4bda0ba282ea9049f6026591d1e94b81",
+   "value_fp": 20495,
+   "legacy_value": 80,
+   "valid": [
+    [
+     20494,
+     true
+    ],
+    [
+     20495,
+     true
+    ],
+    [
+     20496,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000000000006fa5109e6a5c6ed9531e56b2f632930ad8f0c03fa958",
+   "value_fp": 20786,
+   "legacy_value": 81,
+   "valid": [
+    [
+     20785,
+     true
+    ],
+    [
+     20786,
+     true
+    ],
+    [
+     20787,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000000000002d5deedcc397958124d215d48a336b21646fd95a3a20",
+   "value_fp": 21119,
+   "legacy_value": 82,
+   "valid": [
+    [
+     21118,
+     true
+    ],
+    [
+     21119,
+     true
+    ],
+    [
+     21120,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000168addfaa378a886c9669087c0dbbf798486dc5de770",
+   "value_fp": 21377,
+   "legacy_value": 83,
+   "valid": [
+    [
+     21376,
+     true
+    ],
+    [
+     21377,
+     true
+    ],
+    [
+     21378,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000000000000a791bf4300752469989f621c24fdc5edf1fccc82816",
+   "value_fp": 21660,
+   "legacy_value": 84,
+   "valid": [
+    [
+     21659,
+     true
+    ],
+    [
+     21660,
+     true
+    ],
+    [
+     21661,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000007b1d76142f5477f39f7646c6462dce0fb68e85d942c",
+   "value_fp": 21774,
+   "legacy_value": 85,
+   "valid": [
+    [
+     21773,
+     true
+    ],
+    [
+     21774,
+     true
+    ],
+    [
+     21775,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000003cd02ad8376e67b0c8518ce4f99ac978d2c56479e42",
+   "value_fp": 22034,
+   "legacy_value": 86,
+   "valid": [
+    [
+     22033,
+     true
+    ],
+    [
+     22034,
+     true
+    ],
+    [
+     22035,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000018418a7a70afb7125d1fe29b0cc989edc92237675af",
+   "value_fp": 22374,
+   "legacy_value": 87,
+   "valid": [
+    [
+     22373,
+     true
+    ],
+    [
+     22374,
+     true
+    ],
+    [
+     22375,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000000f3b26730243099f78662a6706302b3c00157b0d856",
+   "value_fp": 22546,
+   "legacy_value": 88,
+   "valid": [
+    [
+     22545,
+     true
+    ],
+    [
+     22546,
+     true
+    ],
+    [
+     22547,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000004b23669cffcada0da86beffcbd4b5bbab3ff477714",
+   "value_fp": 22980,
+   "legacy_value": 89,
+   "valid": [
+    [
+     22979,
+     true
+    ],
+    [
+     22980,
+     true
+    ],
+    [
+     22981,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000003d3734063e22d3c96c3bcd1513846b2c87b3ebf448",
+   "value_fp": 23056,
+   "legacy_value": 90,
+   "valid": [
+    [
+     23055,
+     true
+    ],
+    [
+     23056,
+     true
+    ],
+    [
+     23057,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000000000000014e7b7f566cd548488af3eacfd00f9af4a19811841",
+   "value_fp": 23453,
+   "legacy_value": 91,
+   "valid": [
+    [
+     23452,
+     true
+    ],
+    [
+     23453,
+     true
+    ],
+    [
+     23454,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000000eaeaa3af43df1e6165af202fc66821abf828c8d75",
+   "value_fp": 23583,
+   "legacy_value": 92,
+   "valid": [
+    [
+     23582,
+     true
+    ],
+    [
+     23583,
+     true
+    ],
+    [
+     23584,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000000000000007af401ea2a9ec560f76f68c345e012f2cb31ebd1c",
+   "value_fp": 23822,
+   "legacy_value": 93,
+   "valid": [
+    [
+     23821,
+     true
+    ],
+    [
+     23822,
+     true
+    ],
+    [
+     23823,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000000374c0ad371c93b8bef6d687415617a0059f2be2fc",
+   "value_fp": 24117,
+   "legacy_value": 94,
+   "valid": [
+    [
+     24116,
+     true
+    ],
+    [
+     24117,
+     true
+    ],
+    [
+     24118,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000000000000001407753dc86c57d12b0c0473aa55a0b86ee5df8ce",
+   "value_fp": 24493,
+   "legacy_value": 95,
+   "valid": [
+    [
+     24492,
+     true
+    ],
+    [
+     24493,
+     true
+    ],
+    [
+     24494,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000000000000000a4a7815e1207116ecc0f3a086f73c5dedd64847c",
+   "value_fp": 24738,
+   "legacy_value": 96,
+   "valid": [
+    [
+     24737,
+     true
+    ],
+    [
+     24738,
+     true
+    ],
+    [
+     24739,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000000064d1f15444195c7704b804904820453e916e3d9c",
+   "value_fp": 24920,
+   "legacy_value": 97,
+   "valid": [
+    [
+     24919,
+     true
+    ],
+    [
+     24920,
+     true
+    ],
+    [
+     24921,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000000000000000264a2b00fe8df2c10442280d2203bed6e3b8b8a6",
+   "value_fp": 25277,
+   "legacy_value": 98,
+   "valid": [
+    [
+     25276,
+     true
+    ],
+    [
+     25277,
+     true
+    ],
+    [
+     25278,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000000001d57a7673a40e658abfebed7a59d6fc9b99a1035",
+   "value_fp": 25376,
+   "legacy_value": 99,
+   "valid": [
+    [
+     25375,
+     true
+    ],
+    [
+     25376,
+     true
+    ],
+    [
+     25377,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000000000c53e2bf9ebcceb8ef80800e7ae057dc7852c5ae",
+   "value_fp": 25696,
+   "legacy_value": 100,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000000000000000044024aa6a3855b864ed03605190a0b10ee0d70a",
+   "value_fp": 26089,
+   "legacy_value": 101,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000000002d22c7b5115cb9ec8ac85fd9ff6f5b2625f898c",
+   "value_fp": 26240,
+   "legacy_value": 102,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000000001773f90a5b015ae7483578815831da6b627e89f",
+   "value_fp": 26482,
+   "legacy_value": 103,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000000000b089f392c9a95e90157f8284ed5e07c0d5cf18",
+   "value_fp": 26761,
+   "legacy_value": 104,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000000000000000005eccc09a7cdbbcf2adb7a11160716c6f23499e",
+   "value_fp": 26990,
+   "legacy_value": 105,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000000000020f63755f3fa9659f915d218911da9e6214eef",
+   "value_fp": 27381,
+   "legacy_value": 106,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000000000000000001672ddd42f58185da36eee3ef351a344080604",
+   "value_fp": 27522,
+   "legacy_value": 107,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000000000000000000d339def2553934bf2f98d0846d4b347b4f494",
+   "value_fp": 27719,
+   "legacy_value": 108,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000000000000000000762666c173d444b30fd07090296486d3d2b0e",
+   "value_fp": 27933,
+   "legacy_value": 109,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000000000028442bf7f8943e146dc4af6aba12f53d12098",
+   "value_fp": 28331,
+   "legacy_value": 110,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000000000001aefb7349cf7b7f1566fd58c6b995b587f53b",
+   "value_fp": 28479,
+   "legacy_value": 111,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000000000000fb8809b46d94dca68220f605234bc20b9869",
+   "value_fp": 28678,
+   "legacy_value": 112,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000000000007150489beedf97440a833ddb83637a03a23d",
+   "value_fp": 28973,
+   "legacy_value": 113,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000000000003b927dd655533fc19887962d6d8c6d028cea",
+   "value_fp": 29210,
+   "legacy_value": 114,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000000000000143ada9dd5b6de34de357699c2c2deb88ae5",
+   "value_fp": 29609,
+   "legacy_value": 115,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000000000000000000008e990ab303b517aebd887187d9ae3f00aa9",
+   "value_fp": 29912,
+   "legacy_value": 116,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000000000000077884c67d95313074167f55d5f54bf471f0",
+   "value_fp": 29977,
+   "legacy_value": 117,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000000000000000000003df497e786426991aacf224ab203ada9a26",
+   "value_fp": 30219,
+   "legacy_value": 118,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000000000000013ad75914caa260142d70c0dbfb3b4d7bad",
+   "value_fp": 30643,
+   "legacy_value": 119,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000000000000000000000d9432c34fe5e945d92d9a58cf849f3ce18",
+   "value_fp": 30780,
+   "legacy_value": 120,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000000000000005c35655348affcc63f5dc3f8ff5b3a691c",
+   "value_fp": 31097,
+   "legacy_value": 121,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000000000000028e2483901540ba865506ff901809f555b",
+   "value_fp": 31397,
+   "legacy_value": 122,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000000000000017ee22c6c5da451bb6dd120810366a65dd",
+   "value_fp": 31595,
+   "legacy_value": 123,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000000000000000dba84b4f6869d72bb30be3f0f41f07075",
+   "value_fp": 31800,
+   "legacy_value": 124,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000000000000004ce385792911c17d9a6e2e98b421628e1",
+   "value_fp": 32188,
+   "legacy_value": 125,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000000000000003af41e1e055ccf0a9ba8919bd0d6ef379",
+   "value_fp": 32286,
+   "legacy_value": 126,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000000000000000000000010d026c29a07a454a0e0c8e67ac88feed",
+   "value_fp": 32749,
+   "legacy_value": 127,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000000000000000000000009c4878e265899d209daa1705e40db5cb",
+   "value_fp": 32950,
+   "legacy_value": 128,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000000000000000060c114d4064311b80b5acee49e4e04de",
+   "value_fp": 33127,
+   "legacy_value": 129,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000000000000000020c8666a0939f765e7af4793eb0b9c36",
+   "value_fp": 33527,
+   "legacy_value": 130,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000000000000000000000001bca800241db729b89c81d8aa7011912",
+   "value_fp": 33588,
+   "legacy_value": 131,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000000000000000000000000c07a6d73f60c99cd634e2662008054f",
+   "value_fp": 33897,
+   "legacy_value": 132,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000000000000000004f7ad789deefab744579bf542b07c5d",
+   "value_fp": 34223,
+   "legacy_value": 133,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000000000000000000000000273b4517ba3e1adccbe65b37d4a01c7",
+   "value_fp": 34484,
+   "legacy_value": 134,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000000000000000000000000198149facb87291c21fda14b5f165aa",
+   "value_fp": 34643,
+   "legacy_value": 135,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000000000000000008ec91904fa248f289d09b501006f89",
+   "value_fp": 35031,
+   "legacy_value": 136,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000000000000000000000000077d1ffc7fca3c9f7faa32e53ecb987",
+   "value_fp": 35096,
+   "legacy_value": 137,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000000000000000003015458b7f1c441e84d61ed5ae8db0",
+   "value_fp": 35433,
+   "legacy_value": 138,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000000000000000001045207c5585e9f08dae78eda625cb",
+   "value_fp": 35833,
+   "legacy_value": 139,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000000000000000000b9cc9ceb1d9664938ea0b25a9bb57",
+   "value_fp": 35958,
+   "legacy_value": 140,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000000000000000000535e0c5751067837ed61d02766710",
+   "value_fp": 36254,
+   "legacy_value": 141,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000000000000000000000000003a11695ac5ce8b3042ab5167cbc6f",
+   "value_fp": 36387,
+   "legacy_value": 142,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000000000000000000179b38c87b971f81522d526aedc1b",
+   "value_fp": 36720,
+   "legacy_value": 143,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000000000000000000000000000bdec8dfb2d360fd4e38d5182e96a",
+   "value_fp": 36974,
+   "legacy_value": 144,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000000000000000000007f1c00a7dcbdbed42ed93bd9faff",
+   "value_fp": 37122,
+   "legacy_value": 145,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000000000000000000025aa47aab89a6a0a9d42bd1cc122",
+   "value_fp": 37571,
+   "legacy_value": 146,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000000000000000000019305dee6ae945c4d5a142a5f3d8",
+   "value_fp": 37720,
+   "legacy_value": 147,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000000000000000000000b05f5e759441906ec099cdc6170",
+   "value_fp": 38025,
+   "legacy_value": 148,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000000000000000000000000000049ac492203f721ec54e49724bfc",
+   "value_fp": 38348,
+   "legacy_value": 149,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000000000000000000000000000036fa41a39eac725d6fa8b523d4c",
+   "value_fp": 38456,
+   "legacy_value": 150,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000000000000000000000133c63c8d1d7eecea6b7710dbd1",
+   "value_fp": 38843,
+   "legacy_value": 151,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000000000000000000000f6086cde5c5928005299df37d0",
+   "value_fp": 38926,
+   "legacy_value": 152,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000000000000000000000700d3b7f8dd9adb1839277b7bc",
+   "value_fp": 39217,
+   "legacy_value": 153,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000000000000000000000023767b9889182115b32bf033e0",
+   "value_fp": 39642,
+   "legacy_value": 154,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000000000000000000000000000001bbf8a69c76acc55a996459794",
+   "value_fp": 39732,
+   "legacy_value": 155,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000000000000000000000000000000c5254ba3080d3a1b0ccc4f014",
+   "value_fp": 40032,
+   "legacy_value": 156,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000000000000000000000000000000426f9162ed3174b029fa17977",
+   "value_fp": 40434,
+   "legacy_value": 157,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000000000000000000000020a91cbda9f5f5ddaadd40eb9",
+   "value_fp": 40696,
+   "legacy_value": 158,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000000000000000000000001eb1d25f737709c0aeaa2732a",
+   "value_fp": 40719,
+   "legacy_value": 159,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000000000000000000000000e9daeeb03ca30eabd660df2a",
+   "value_fp": 40993,
+   "legacy_value": 160,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000000000000000000000000568c6c590a77d7e8682b96d9",
+   "value_fp": 41360,
+   "legacy_value": 161,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000000000000000000000003578349892e396906cb989d1",
+   "value_fp": 41538,
+   "legacy_value": 162,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000000000000000000000000000000015772566999c17e99ed160ab",
+   "value_fp": 41875,
+   "legacy_value": 163,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000000000000000000000000099161e7eff1d458948d099d",
+   "value_fp": 42173,
+   "legacy_value": 164,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000000000000000000000000000000004f73420f57932e59b0bb073",
+   "value_fp": 42416,
+   "legacy_value": 165,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000000000000000000000000030099d6c3ebaeab1f5303cf",
+   "value_fp": 42601,
+   "legacy_value": 166,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000000000000000000000000015af28f8ae68eaca20fb14e",
+   "value_fp": 42895,
+   "legacy_value": 167,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000000000000000000000000094be85c1d42f4a2758aa80",
+   "value_fp": 43208,
+   "legacy_value": 168,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000000000000000000000000000000000626792f89262ac982c4437",
+   "value_fp": 43361,
+   "legacy_value": 169,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000000000000000000000000024b9b42381658a6505f1d5",
+   "value_fp": 43725,
+   "legacy_value": 170,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000000000000000000000000000000000173abb21874c1cb85f1064",
+   "value_fp": 43894,
+   "legacy_value": 171,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000000000000000000000000000de7419390127550cb72a8",
+   "value_fp": 44083,
+   "legacy_value": 172,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000000000000000000000000007f6410410bcce0d5ca884",
+   "value_fp": 44289,
+   "legacy_value": 173,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000000000000000000000000000203488cfd8e264cde2d64",
+   "value_fp": 44797,
+   "legacy_value": 174,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000000000000000000000000000000000013f1051f2faefaa6018ac",
+   "value_fp": 44974,
+   "legacy_value": 175,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000000000000000000000000000acfd0b6b360c0665d772",
+   "value_fp": 45200,
+   "legacy_value": 176,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000000000000000000000000000000000004e7aa0830b58468a779a",
+   "value_fp": 45492,
+   "legacy_value": 177,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000000000000000000000000000000000003d88e2c6e901d0f964ef",
+   "value_fp": 45582,
+   "legacy_value": 178,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000000000000000000000000000016b33999b43898eea411",
+   "value_fp": 45950,
+   "legacy_value": 179,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000000000000000000000000000000000000dbb7c2fa8721c8cf45d",
+   "value_fp": 46136,
+   "legacy_value": 180,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000000000000000000000000000006317ec7060d997ed7fc",
+   "value_fp": 46430,
+   "legacy_value": 181,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000000000000000000000000000003bc04215a49a10f9581",
+   "value_fp": 46617,
+   "legacy_value": 182,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000000000000000000000000000001bbb5acb23b038503d8",
+   "value_fp": 46900,
+   "legacy_value": 183,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000000000000000000000000000000ae7f8cd69a1abef852",
+   "value_fp": 47245,
+   "legacy_value": 184,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000000000000000000000000000006884a3a5f2ce4bffd2",
+   "value_fp": 47434,
+   "legacy_value": 185,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000000000000000000000000000000000000035453b8bc68f4a668e",
+   "value_fp": 47683,
+   "legacy_value": 186,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000000000000000000000000000000000000018761403364d6beb49",
+   "value_fp": 47971,
+   "legacy_value": 187,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000000000000000000000000000000eca3dfecd88102492",
+   "value_fp": 48157,
+   "legacy_value": 188,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000000000000000000000000000000055072f1442bddb44b",
+   "value_fp": 48535,
+   "legacy_value": 189,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000000000000000000000000000000328ec4b187e70520a",
+   "value_fp": 48727,
+   "legacy_value": 190,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000000000000000000000000000000014f4c61a951b84319",
+   "value_fp": 49052,
+   "legacy_value": 191,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000000000000000000000000000000000000000827cfd5e37fa1494",
+   "value_fp": 49400,
+   "legacy_value": 192,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000000000000000000000000000000046d8ff9bfa423a1a",
+   "value_fp": 49626,
+   "legacy_value": 193,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000000000000000000000000000000000000000236df6bfe2608737",
+   "value_fp": 49882,
+   "legacy_value": 194,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000000000000000000000000000000010daa9f2017aea84",
+   "value_fp": 50156,
+   "legacy_value": 195,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000000000000000000000000000000009ded15a05418aad",
+   "value_fp": 50354,
+   "legacy_value": 196,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000000000000000000000000000000004313ddbc7f2a807",
+   "value_fp": 50670,
+   "legacy_value": 197,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000000000000000000000000000000002e43b5664e7f12f",
+   "value_fp": 50807,
+   "legacy_value": 198,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000000000000000000000000000000001e489062c4055b2",
+   "value_fp": 50964,
+   "legacy_value": 199,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000000000000000000000000000000000c6488ae19aca11",
+   "value_fp": 51294,
+   "legacy_value": 200,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000000000000000000000000000000000534687dbb447db",
+   "value_fp": 51614,
+   "legacy_value": 201,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000000000000000000000000000000000032b56608e94b1e",
+   "value_fp": 51797,
+   "legacy_value": 202,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000000000000000000000000000000000000000001de2424897b95a",
+   "value_fp": 51993,
+   "legacy_value": 203,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000000000000000000000000000000000087f26af6581ea",
+   "value_fp": 52457,
+   "legacy_value": 204,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000000000000000000000000000000000004c4d5430fadab",
+   "value_fp": 52671,
+   "legacy_value": 205,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000000000000000000000000000000000002fb5d7be6c6a1",
+   "value_fp": 52844,
+   "legacy_value": 206,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000000000000000000000000000000000011da823f0439d",
+   "value_fp": 53207,
+   "legacy_value": 207,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000000000000000000000000000000000000878fb1cd14f5",
+   "value_fp": 53482,
+   "legacy_value": 208,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000000000000000000000000000000000007276fdd9daae",
+   "value_fp": 53545,
+   "legacy_value": 209,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000000000000000000000000000000000003d7dcf8de658",
+   "value_fp": 53774,
+   "legacy_value": 210,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000000000000000000000000000000000001071a4803605",
+   "value_fp": 54261,
+   "legacy_value": 211,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000000000000000000000000000000000000f28eadde573",
+   "value_fp": 54291,
+   "legacy_value": 212,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000000000000000000000000000000000000000000004fdd3d26502",
+   "value_fp": 54702,
+   "legacy_value": 213,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000000000000000000000000000000000000025e3724e10a",
+   "value_fp": 54977,
+   "legacy_value": 214,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000000000000000000000000000000000000015b496c26d5",
+   "value_fp": 55183,
+   "legacy_value": 215,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000000000000000000000000000000000000000000000f171111382",
+   "value_fp": 55317,
+   "legacy_value": 216,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000000000000000000000000000000000000000000000706ad48f71",
+   "value_fp": 55599,
+   "legacy_value": 217,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000000000000000000000000000000000000003d0eab3d26",
+   "value_fp": 55825,
+   "legacy_value": 218,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000000000000000000000000000000000000011b0fb5067",
+   "value_fp": 56282,
+   "legacy_value": 219,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000000000000000000000000000000000000000ab62a81d8",
+   "value_fp": 56468,
+   "legacy_value": 220,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000000000000000000000000000000000000004c7caef04",
+   "value_fp": 56766,
+   "legacy_value": 221,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000000000000000000000000000000000000002543cc81e",
+   "value_fp": 57031,
+   "legacy_value": 222,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000000000000000000000000000000000000001b6311ae8",
+   "value_fp": 57145,
+   "legacy_value": 223,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000000000000000000000000000000000000000000000008039c466",
+   "value_fp": 57599,
+   "legacy_value": 224,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000000000000000000000000000000000000000000000006d4dcf4e",
+   "value_fp": 57658,
+   "legacy_value": 225,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000000000000000000000000000000000000000000000002c80e416",
+   "value_fp": 57990,
+   "legacy_value": 226,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000000000000000000000000000000000000000111de86d",
+   "value_fp": 58343,
+   "legacy_value": 227,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000000000000000000000000000000000000000000000000f3617b5",
+   "value_fp": 58386,
+   "legacy_value": 228,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000000000000000000000000000000000000000060f76cf",
+   "value_fp": 58726,
+   "legacy_value": 229,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000000000000000000000000000000000000000003a703de",
+   "value_fp": 58913,
+   "legacy_value": 230,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000000000000000000000000000000000000000001bf1552",
+   "value_fp": 59186,
+   "legacy_value": 231,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000000000000000000000000000000000000000008daa14",
+   "value_fp": 59610,
+   "legacy_value": 232,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000000000000000000000000000000000000000004c9010",
+   "value_fp": 59837,
+   "legacy_value": 233,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000000000000000000000000000000000000000003ec7fa",
+   "value_fp": 59911,
+   "legacy_value": 234,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000000000000000000000000000000000000000000195174",
+   "value_fp": 60246,
+   "legacy_value": 235,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000000000000000000000000000000000000000000d09a5",
+   "value_fp": 60491,
+   "legacy_value": 236,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000000000000000000000000000000000000000000051744",
+   "value_fp": 60838,
+   "legacy_value": 237,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000000000000000000000000000000000000000000341ca",
+   "value_fp": 61003,
+   "legacy_value": 238,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000000000000000000000000000000000000000000000000001716b",
+   "value_fp": 61304,
+   "legacy_value": 239,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000000000000000000000000000000000000000000000000000f081",
+   "value_fp": 61463,
+   "legacy_value": 240,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000000000000000000000000000000000000000000005a63",
+   "value_fp": 61824,
+   "legacy_value": 241,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000000000000000000000000000000000000000000003940",
+   "value_fp": 61993,
+   "legacy_value": 242,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000000000000000000000000000000000000000000001084",
+   "value_fp": 62452,
+   "legacy_value": 243,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000000000000000000000000000000000000000000000a95",
+   "value_fp": 62616,
+   "legacy_value": 244,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000000000000000000000000000000000000000000000000000043b",
+   "value_fp": 62955,
+   "legacy_value": 245,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000000000000000000000000000000000000000000002c5",
+   "value_fp": 63111,
+   "legacy_value": 246,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000000000000000000000000000000000000000000000182",
+   "value_fp": 63336,
+   "legacy_value": 247,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000000000000000000000000000000000000000000000e9",
+   "value_fp": 63522,
+   "legacy_value": 248,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000000000000000000000000000000000000000000000000000005d",
+   "value_fp": 63861,
+   "legacy_value": 249,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000000000000000000000000000000000000000000000000000002d",
+   "value_fp": 64130,
+   "legacy_value": 250,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000000000000000000000000000000000000000000000013",
+   "value_fp": 64448,
+   "legacy_value": 251,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000000000000000000000000000000000000000000000000000000a",
+   "value_fp": 64685,
+   "legacy_value": 252,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000000000000000000000000000000000000000000000007",
+   "value_fp": 64817,
+   "legacy_value": 253,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000000000000000000000000000000000000000000000003",
+   "value_fp": 65130,
+   "legacy_value": 254,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000000000000000000000000000000000000000000000001",
+   "value_fp": 65535,
+   "legacy_value": 255,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "8000000010cc3565e3ba8707bfce0d8da7ffe62590f0174f249a9300602a9cf7",
+   "value_fp": 255,
+   "legacy_value": 0,
+   "valid": [
+    [
+     254,
+     true
+    ],
+    [
+     255,
+     true
+    ],
+    [
+     256,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "0100000000138e5e889500ac68e1edd0a17f53ddd5605156130e5d754ff69953",
+   "value_fp": 2047,
+   "legacy_value": 7,
+   "valid": [
+    [
+     2046,
+     true
+    ],
+    [
+     2047,
+     true
+    ],
+    [
+     2048,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "000100000000286141cdec8c9253cb364c68693b58402b8c87be9a8676715e85",
+   "value_fp": 4095,
+   "legacy_value": 15,
+   "valid": [
+    [
+     4094,
+     true
+    ],
+    [
+     4095,
+     true
+    ],
+    [
+     4096,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "000001000000000592ac5f677d9fc7e4055b40efb1165eef606e627a433e0d0f",
+   "value_fp": 6143,
+   "legacy_value": 23,
+   "valid": [
+    [
+     6142,
+     true
+    ],
+    [
+     6143,
+     true
+    ],
+    [
+     6144,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000000000000000080000000081b0d23912147df4c767a1ed056048",
+   "value_fp": 25855,
+   "legacy_value": 100,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000000000000000000000000000000000000000200000000",
+   "value_fp": 57087,
+   "legacy_value": 222,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "8058d7d2fc61703159856b19b1922b7e5111e6094f17460d5ee14bdace7eb3a3",
+   "value_fp": 254,
+   "legacy_value": 0,
+   "valid": [
+    [
+     253,
+     true
+    ],
+    [
+     254,
+     true
+    ],
+    [
+     255,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "8058d7d2883a93d79543ebfeddbc3ca0f71cfe30d8299c7421b2dd7de3151cb8",
+   "value_fp": 255,
+   "legacy_value": 0,
+   "valid": [
+    [
+     254,
+     true
+    ],
+    [
+     255,
+     true
+    ],
+    [
+     256,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "0100b1afa5f96c51470fb33cf87fb1638edc07cc4ef8fd922725a3b4b1b70351",
+   "value_fp": 2046,
+   "legacy_value": 7,
+   "valid": [
+    [
+     2045,
+     true
+    ],
+    [
+     2046,
+     true
+    ],
+    [
+     2047,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "0100b1afa506b509ea5f7cce0b642c55dceeb77893072861201d80d713558b08",
+   "value_fp": 2047,
+   "legacy_value": 7,
+   "valid": [
+    [
+     2046,
+     true
+    ],
+    [
+     2047,
+     true
+    ],
+    [
+     2048,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "000100b1afa5cdc6626755299d9c06a127ab277ee45bd2ed045584b4b4bfd7a5",
+   "value_fp": 4094,
+   "legacy_value": 15,
+   "valid": [
+    [
+     4093,
+     true
+    ],
+    [
+     4094,
+     true
+    ],
+    [
+     4095,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "000100b1afa52f756eb643de53ad4cc3294be40048213169ff8905a1726b8055",
+   "value_fp": 4095,
+   "legacy_value": 15,
+   "valid": [
+    [
+     4094,
+     true
+    ],
+    [
+     4095,
+     true
+    ],
+    [
+     4096,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "00000100b1afa5a84f5b2962b223dfafd8aa073fe4b45b462b319405de02fa17",
+   "value_fp": 6142,
+   "legacy_value": 23,
+   "valid": [
+    [
+     6141,
+     true
+    ],
+    [
+     6142,
+     true
+    ],
+    [
+     6143,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "00000100b1afa54506e3bbf18e525be80cf9c4e8ca2945cbee668f83b0843f73",
+   "value_fp": 6143,
+   "legacy_value": 23,
+   "valid": [
+    [
+     6142,
+     true
+    ],
+    [
+     6143,
+     true
+    ],
+    [
+     6144,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000000008058d7d2d2e7a0b0fe7510e177144e3b5361268",
+   "value_fp": 25854,
+   "legacy_value": 100,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000000008058d7d2aea12ea7780a67245a8f7b53f62cfa9",
+   "value_fp": 25855,
+   "legacy_value": 100,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000000000000000000000000000000000000000201635f4b",
+   "value_fp": 57086,
+   "legacy_value": 222,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000000000000000000000000000000000000000201635f4a",
+   "value_fp": 57087,
+   "legacy_value": 222,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "80b1ed4fd5a7ea701f02ad1e5b0e2597f5e381ddd0548b4f3481ee7061a45ef3",
+   "value_fp": 253,
+   "legacy_value": 0,
+   "valid": [
+    [
+     252,
+     true
+    ],
+    [
+     253,
+     true
+    ],
+    [
+     254,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "80b1ed4f9fb85443354d0356d8deedfbef30001692b839e31441b8863c459c87",
+   "value_fp": 254,
+   "legacy_value": 0,
+   "valid": [
+    [
+     253,
+     true
+    ],
+    [
+     254,
+     true
+    ],
+    [
+     255,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "010163da9fbad4b006cc051c3e65346c693231aa276de3e7e31b5448db1fcc76",
+   "value_fp": 2045,
+   "legacy_value": 7,
+   "valid": [
+    [
+     2044,
+     true
+    ],
+    [
+     2045,
+     true
+    ],
+    [
+     2046,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "010163da9f672e94675f602576d160b41ac98f5af5c4820f162cc73a1ea2a266",
+   "value_fp": 2046,
+   "legacy_value": 7,
+   "valid": [
+    [
+     2045,
+     true
+    ],
+    [
+     2046,
+     true
+    ],
+    [
+     2047,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "00010163da9ff4446d59840c6effc039e938c150aed0918f789df2fe5a3f7689",
+   "value_fp": 4093,
+   "legacy_value": 15,
+   "valid": [
+    [
+     4092,
+     true
+    ],
+    [
+     4093,
+     true
+    ],
+    [
+     4094,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "00010163da9f212fadd3a2ad7d05a9e92d0d9d666f35d928395311bdfc1a7c2e",
+   "value_fp": 4094,
+   "legacy_value": 15,
+   "valid": [
+    [
+     4093,
+     true
+    ],
+    [
+     4094,
+     true
+    ],
+    [
+     4095,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "0000010163da9faacce860580732332c38afc0ea909d40c4106c74d13a345578",
+   "value_fp": 6141,
+   "legacy_value": 23,
+   "valid": [
+    [
+     6140,
+     true
+    ],
+    [
+     6141,
+     true
+    ],
+    [
+     6142,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "0000010163da9f7cc2cfdfcd89f5958570a39d3f34e44213f9272a819b8f8218",
+   "value_fp": 6142,
+   "legacy_value": 23,
+   "valid": [
+    [
+     6141,
+     true
+    ],
+    [
+     6142,
+     true
+    ],
+    [
+     6143,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000000000000000080b1ed4ff93d98cfbe813add4bd0222169361f1",
+   "value_fp": 25853,
+   "legacy_value": 100,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000000000000000080b1ed4f836b45b56358b844ba2cc1adc79c80a",
+   "value_fp": 25854,
+   "legacy_value": 100,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000000000000000000000000000000000000000202c7b53f",
+   "value_fp": 57085,
+   "legacy_value": 222,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000000000000000000000000000000000000000202c7b53e",
+   "value_fp": 57086,
+   "legacy_value": 222,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "b487a58cd942af6b6a2c12c105ccde2dccffae4900b44bf42453eacf0552907d",
+   "value_fp": 128,
+   "legacy_value": 0,
+   "valid": [
+    [
+     127,
+     true
+    ],
+    [
+     128,
+     true
+    ],
+    [
+     129,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "b487a58c974effa657d14246dfaa99a6ac9d1781a2e08d2adaaf6a4184281a3c",
+   "value_fp": 129,
+   "legacy_value": 0,
+   "valid": [
+    [
+     128,
+     true
+    ],
+    [
+     129,
+     true
+    ],
+    [
+     130,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "01690f4b19f0da1f9dee42b1bf17c83fd4a18dd4d261aeef386745890466c1b0",
+   "value_fp": 1920,
+   "legacy_value": 7,
+   "valid": [
+    [
+     1919,
+     true
+    ],
+    [
+     1920,
+     true
+    ],
+    [
+     1921,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "01690f4b19650c2d73ae4ef24bce014887d79722d52b92a6944438d587614dda",
+   "value_fp": 1921,
+   "legacy_value": 7,
+   "valid": [
+    [
+     1920,
+     true
+    ],
+    [
+     1921,
+     true
+    ],
+    [
+     1922,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "0001690f4b19a9d10c6f88e1e5eb8bf3b6dfd16ca257d39a1b0eae1298597bee",
+   "value_fp": 3968,
+   "legacy_value": 15,
+   "valid": [
+    [
+     3967,
+     true
+    ],
+    [
+     3968,
+     true
+    ],
+    [
+     3969,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "0001690f4b1976b35c38f665cc602bf24dc1f6acb523509ebba8bbace85287dd",
+   "value_fp": 3969,
+   "legacy_value": 15,
+   "valid": [
+    [
+     3968,
+     true
+    ],
+    [
+     3969,
+     true
+    ],
+    [
+     3970,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "000001690f4b199394a4c9eb93b1e61dfba6a394913cef3213f74d78ec2f879c",
+   "value_fp": 6016,
+   "legacy_value": 23,
+   "valid": [
+    [
+     6015,
+     true
+    ],
+    [
+     6016,
+     true
+    ],
+    [
+     6017,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "000001690f4b197f9f510cb1c76ec4783a3b33ed472c4f398cbe89f0656dba69",
+   "value_fp": 6017,
+   "legacy_value": 23,
+   "valid": [
+    [
+     6016,
+     true
+    ],
+    [
+     6017,
+     true
+    ],
+    [
+     6018,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000000000b487a58cc153606e5296e7c11627d3db8f55854",
+   "value_fp": 25728,
+   "legacy_value": 100,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000000000b487a58c9030049e4a29b30b6e69a313c536663",
+   "value_fp": 25729,
+   "legacy_value": 100,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000000000000000000000000000000000000002d21e9633",
+   "value_fp": 56960,
+   "legacy_value": 222,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000000000000000000000000000000000000002d21e9632",
+   "value_fp": 56961,
+   "legacy_value": 222,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "b504f333c4a4fe996adb86f4fa22177ba7e9e7ade6a171fa32e3fa817a628555",
+   "value_fp": 127,
+   "legacy_value": 0,
+   "valid": [
+    [
+     126,
+     true
+    ],
+    [
+     127,
+     true
+    ],
+    [
+     128,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "b504f333806f703666529f46651ccc926eed46b4652e887fe680e97affa3952f",
+   "value_fp": 128,
+   "legacy_value": 0,
+   "valid": [
+    [
+     127,
+     true
+    ],
+    [
+     128,
+     true
+    ],
+    [
+     129,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "016a09e667bde7675ab57559c64f182e40a8f1fcd9966f37a69f63a4c81ebe12",
+   "value_fp": 1919,
+   "legacy_value": 7,
+   "valid": [
+    [
+     1918,
+     true
+    ],
+    [
+     1919,
+     true
+    ],
+    [
+     1920,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "016a09e667176289105d170711689978947f15d3df23e60b96270ca7b05a061b",
+   "value_fp": 1920,
+   "legacy_value": 7,
+   "valid": [
+    [
+     1919,
+     true
+    ],
+    [
+     1920,
+     true
+    ],
+    [
+     1921,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "00016a09e667e85c921196735063ac95aa9fd7b309c23af7226eff555583cf75",
+   "value_fp": 3967,
+   "legacy_value": 15,
+   "valid": [
+    [
+     3966,
+     true
+    ],
+    [
+     3967,
+     true
+    ],
+    [
+     3968,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "00016a09e667452f141041fac6c150780f40d89655c606a0b6189d5f8048fdb1",
+   "value_fp": 3968,
+   "legacy_value": 15,
+   "valid": [
+    [
+     3967,
+     true
+    ],
+    [
+     3968,
+     true
+    ],
+    [
+     3969,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "0000016a09e667c2e2b1bda9821441ea95de6b18bd6fc2855501742e0b86eea9",
+   "value_fp": 6015,
+   "legacy_value": 23,
+   "valid": [
+    [
+     6014,
+     true
+    ],
+    [
+     6015,
+     true
+    ],
+    [
+     6016,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "0000016a09e66732e405203c0b985988b8674102921447dc330883ed911ae1db",
+   "value_fp": 6016,
+   "legacy_value": 23,
+   "valid": [
+    [
+     6015,
+     true
+    ],
+    [
+     6016,
+     true
+    ],
+    [
+     6017,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000000000b504f333da189b09497d6164d240294d70e0324",
+   "value_fp": 25727,
+   "legacy_value": 100,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000000000b504f3338478134e5829704990679d638b19909",
+   "value_fp": 25728,
+   "legacy_value": 100,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000000000000000000000000000000000000002d413cccf",
+   "value_fp": 56959,
+   "legacy_value": 222,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000000000000000000000000000000000000002d413ccce",
+   "value_fp": 56960,
+   "legacy_value": 222,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "dbfbb797cae04014f007d532baa7aee4c2f0b0c65eb30d5c9e7cb5a7c9aba187",
+   "value_fp": 55,
+   "legacy_value": 0,
+   "valid": [
+    [
+     54,
+     true
+    ],
+    [
+     55,
+     true
+    ],
+    [
+     56,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "dbfbb797a6d8afee35aa642889a796a9766b4fd2dc8d66f074d368aad3463555",
+   "value_fp": 56,
+   "legacy_value": 0,
+   "valid": [
+    [
+     55,
+     true
+    ],
+    [
+     56,
+     true
+    ],
+    [
+     57,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "01b7f76f2f83136aad872c22d3a9c759446e570d669a7847a54fbd5bccf126e0",
+   "value_fp": 1847,
+   "legacy_value": 7,
+   "valid": [
+    [
+     1846,
+     true
+    ],
+    [
+     1847,
+     true
+    ],
+    [
+     1848,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "01b7f76f2f1d0946e1339214bbff1549747e591a968ad9961aa396acda775210",
+   "value_fp": 1848,
+   "legacy_value": 7,
+   "valid": [
+    [
+     1847,
+     true
+    ],
+    [
+     1848,
+     true
+    ],
+    [
+     1849,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "0001b7f76f2fcee98b0499ff49899341608c66145af91679d732c83d2edb98e5",
+   "value_fp": 3895,
+   "legacy_value": 15,
+   "valid": [
+    [
+     3894,
+     true
+    ],
+    [
+     3895,
+     true
+    ],
+    [
+     3896,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "0001b7f76f2f718c7c7bffc1bf6a43ab17f2cf5486152a54bb1927160c9fad29",
+   "value_fp": 3896,
+   "legacy_value": 15,
+   "valid": [
+    [
+     3895,
+     true
+    ],
+    [
+     3896,
+     true
+    ],
+    [
+     3897,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "000001b7f76f2fc351218dadedb2b429ddc603d202ae31f5a901260fbeb461b2",
+   "value_fp": 5943,
+   "legacy_value": 23,
+   "valid": [
+    [
+     5942,
+     true
+    ],
+    [
+     5943,
+     true
+    ],
+    [
+     5944,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "000001b7f76f2f588b86cb68ee3fd77dc412f6512689207a4ac10a9e3b4a4db8",
+   "value_fp": 5944,
+   "legacy_value": 23,
+   "valid": [
+    [
+     5943,
+     true
+    ],
+    [
+     5944,
+     true
+    ],
+    [
+     5945,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000000000dbfbb797d8421403dd32fc0b7e92105b2357061",
+   "value_fp": 25655,
+   "legacy_value": 100,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000000000dbfbb797b081d695879ce971dcc3349fa92464c",
+   "value_fp": 25656,
+   "legacy_value": 100,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000000000000000000000000000000000000000000000036feede5f",
+   "value_fp": 56887,
+   "legacy_value": 222,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "000000000000000000000000000000000000000000000000000000036feede5e",
+   "value_fp": 56888,
+   "legacy_value": 222,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "fe9e115c61dd35a8ffb0d070f3461d5b998afa11a9f942cd10d46c6abf9601bf",
+   "value_fp": 1,
+   "legacy_value": 0,
+   "valid": [
+    [
+     0,
+     true
+    ],
+    [
+     1,
+     true
+    ],
+    [
+     2,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "fe9e115c31d90d8f34bd521b56f7451605671e3ba3e61256a2bc03cac642eccb",
+   "value_fp": 2,
+   "legacy_value": 0,
+   "valid": [
+    [
+     1,
+     true
+    ],
+    [
+     2,
+     true
+    ],
+    [
+     3,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "01fd3c22b8ff803ad97c27e80faae3bb9da922f7b7c2c87f01b18ebb4ea4872f",
+   "value_fp": 1793,
+   "legacy_value": 7,
+   "valid": [
+    [
+     1792,
+     true
+    ],
+    [
+     1793,
+     true
+    ],
+    [
+     1794,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "01fd3c22b87629e866cf1954a0b37e1be000593c6a204cd12261d3cf8a796b0e",
+   "value_fp": 1794,
+   "legacy_value": 7,
+   "valid": [
+    [
+     1793,
+     true
+    ],
+    [
+     1794,
+     true
+    ],
+    [
+     1795,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "0001fd3c22b8ff8fc5a0ba52dc3e525a27d101b23a2aa76c9bbe081d662df581",
+   "value_fp": 3841,
+   "legacy_value": 15,
+   "valid": [
+    [
+     3840,
+     true
+    ],
+    [
+     3841,
+     true
+    ],
+    [
+     3842,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "0001fd3c22b84f0f42baa982013237873705f117a8f1cb498d856503a54324ee",
+   "value_fp": 3842,
+   "legacy_value": 15,
+   "valid": [
+    [
+     3841,
+     true
+    ],
+    [
+     3842,
+     true
+    ],
+    [
+     3843,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "000001fd3c22b8853cce55bdc76e1a40a437660cc4b77dedc7d5f75877350362",
+   "value_fp": 5889,
+   "legacy_value": 23,
+   "valid": [
+    [
+     5888,
+     true
+    ],
+    [
+     5889,
+     true
+    ],
+    [
+     5890,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "000001fd3c22b81c3d636c1a3ad7b78931a482bd67cd4174bd2f3eefc221605f",
+   "value_fp": 5890,
+   "legacy_value": 23,
+   "valid": [
+    [
+     5889,
+     true
+    ],
+    [
+     5890,
+     true
+    ],
+    [
+     5891,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000000000fe9e115c4bf87c9f416ae9632fc743844443226",
+   "value_fp": 25601,
+   "legacy_value": 100,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000000000fe9e115c0a3e86c32dd11df745e6efc2e6182be",
+   "value_fp": 25602,
+   "legacy_value": 100,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000000000000000000000000000000000000003fa784571",
+   "value_fp": 56833,
+   "legacy_value": 222,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000000000000000000000000000000000000003fa784570",
+   "value_fp": 56834,
+   "legacy_value": 222,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "ff4ecb597c3d02d48f4153ecc6b2c941d044b1e1d245a8dad248e060f7d28d24",
+   "value_fp": 0,
+   "legacy_value": 0,
+   "valid": [
+    [
+     0,
+     true
+    ],
+    [
+     1,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "ff4ecb592861f944b768ac9d436c28155df53a7217304f08d721fd794b478840",
+   "value_fp": 1,
+   "legacy_value": 0,
+   "valid": [
+    [
+     0,
+     true
+    ],
+    [
+     1,
+     true
+    ],
+    [
+     2,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "01fe9d96b29113474dcda46295f70c8193188a43b7302c329e2aa285e1e24f2b",
+   "value_fp": 1792,
+   "legacy_value": 7,
+   "valid": [
+    [
+     1791,
+     true
+    ],
+    [
+     1792,
+     true
+    ],
+    [
+     1793,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "01fe9d96b253410859493a7281b94f7d97afcac62882f21bbc24ef17ab5c00d9",
+   "value_fp": 1793,
+   "legacy_value": 7,
+   "valid": [
+    [
+     1792,
+     true
+    ],
+    [
+     1793,
+     true
+    ],
+    [
+     1794,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "0001fe9d96b294773230967b5cd611b211e2d25473a3a595fefd2985aefdc8fb",
+   "value_fp": 3840,
+   "legacy_value": 15,
+   "valid": [
+    [
+     3839,
+     true
+    ],
+    [
+     3840,
+     true
+    ],
+    [
+     3841,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "0001fe9d96b213dc9fb48b9eaba775fa3bd9c468088b41d8f0cb1771cea4f524",
+   "value_fp": 3841,
+   "legacy_value": 15,
+   "valid": [
+    [
+     3840,
+     true
+    ],
+    [
+     3841,
+     true
+    ],
+    [
+     3842,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "000001fe9d96b2c59df68634fe8aae679a8f467b972d723eb77c87fc331b3da7",
+   "value_fp": 5888,
+   "legacy_value": 23,
+   "valid": [
+    [
+     5887,
+     true
+    ],
+    [
+     5888,
+     true
+    ],
+    [
+     5889,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "000001fe9d96b26e90025eb593899cfefe4411d6288e91a563d6fcf8314ae398",
+   "value_fp": 5889,
+   "legacy_value": 23,
+   "valid": [
+    [
+     5888,
+     true
+    ],
+    [
+     5889,
+     true
+    ],
+    [
+     5890,
+     false
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000000000ff4ecb595212d7a8a1fbbaf2094ae785a706616",
+   "value_fp": 25600,
+   "legacy_value": 100,
+   "valid": [
+    [
+     25599,
+     true
+    ],
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "0000000000000000000000000ff4ecb59081e3167eaa6912158f36e56fe2461a",
+   "value_fp": 25601,
+   "legacy_value": 100,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000000000000000000000000000000000000003fd3b2d65",
+   "value_fp": 56832,
+   "legacy_value": 222,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  },
+  {
+   "digest": "00000000000000000000000000000000000000000000000000000003fd3b2d64",
+   "value_fp": 56833,
+   "legacy_value": 222,
+   "valid": [
+    [
+     25600,
+     true
+    ]
+   ]
+  }
+ ],
+ "stamps": [
+  {
+   "name": "announce",
+   "material": "545d12a33ae6cc6d89c70c7e202e95f1d4fd0a49d344fcd9abc936b1d375da877c32be80e16142b22605c7bc82ea9818e408508c15c54f9ae1e9c5067a67ece9d39374b664fcdc50a52a60fe873a14a187292adc6235a78bfe65",
+   "cost_fp": 2176,
+   "stamp": "97fcacf75c516db723e01224c304",
+   "value_fp": 2335
+  },
+  {
+   "name": "path_request",
+   "material": "b94268791fed0356c3f53c4f8e1ca50420fa5ba22005b0ec5586c719488c936b",
+   "cost_fp": 2624,
+   "stamp": "0e5f32e20c2d333793d3e214fb5a",
+   "value_fp": 3311
+  },
+  {
+   "name": "integer_cost",
+   "material": "0ec7b1cb4697c2a5c8ee37210597fe55bb103318a62f4bbd2c3dff5d7d98a76b",
+   "cost_fp": 1536,
+   "stamp": "0a8484a2cae86e4a75443a036616",
+   "value_fp": 1766
+  }
+ ],
+ "keystamps": [
+  {
+   "name": "link_request",
+   "material": "bc1cb0680bd0e37e597e4b9abac9cf9800d603c366fc8392df8cb6e146fcbfa843b5c716f005ebf0a45a946455457e82",
+   "cost_fp": 1408,
+   "private": "287687b524b49e1d7c30dcda9f8d3428b28efe1a4cb981cccaed28d287b72944",
+   "public": "5c77512fad62acb3b6a54b1fd254e06d76bb5b928d75e5ed3e2c594eb64b516e",
+   "value_fp": 1822
+  }
+ ],
+ "identities": [
+  {
+   "public_key": "2bf2421491cf90e43d0a91dd64f0b611b9e031915cbee61f8204686ea55bcf416304bf707fa4bb3de3b5575ae1d50759e39ada77f83bb8559ece3e13a6dcdb0c",
+   "value_fp": 1572
+  }
+ ]
+}
