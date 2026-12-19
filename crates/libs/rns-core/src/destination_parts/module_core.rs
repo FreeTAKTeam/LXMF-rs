@@ -67,9 +67,14 @@ pub struct AnnounceInfo<'a> {
     pub destination: SingleOutputDestination,
     pub app_data: &'a [u8],
     pub ratchet: Option<[u8; RATCHET_LENGTH]>,
+    /// The RNS 1.6 network stamp, judged against the required cost. A valid
+    /// stamp's trailer is already removed from `app_data`.
+    pub stamp: AnnounceStamp,
 }
 
 impl DestinationAnnounce {
+    /// Validates against the default required stamp cost
+    /// ([`StampCost::DESTINATION_COST`]); stamps are reported, not enforced.
     pub fn validate(packet: &Packet) -> Result<AnnounceInfo<'_>, RnsError> {
         let mut signed_data = [0u8; packet::PACKET_MDU];
         Self::validate_with_buffer(packet, &mut signed_data)
@@ -78,6 +83,14 @@ impl DestinationAnnounce {
     pub fn validate_with_buffer<'a>(
         packet: &'a Packet,
         signed_data: &mut [u8],
+    ) -> Result<AnnounceInfo<'a>, RnsError> {
+        Self::validate_with_buffer_and_stamp_cost(packet, signed_data, StampCost::DESTINATION_COST)
+    }
+
+    pub fn validate_with_buffer_and_stamp_cost<'a>(
+        packet: &'a Packet,
+        signed_data: &mut [u8],
+        required: StampCost,
     ) -> Result<AnnounceInfo<'a>, RnsError> {
         if packet.header.packet_type != PacketType::Announce {
             return Err(RnsError::PacketError);
@@ -118,6 +131,13 @@ impl DestinationAnnounce {
         if expected_hash != *destination {
             return Err(RnsError::IncorrectHash);
         }
+        let stamp_material = [
+            destination.as_slice(),
+            public_key.as_bytes(),
+            verifying_key.as_bytes(),
+            name_hash,
+        ]
+        .concat();
 
         let remaining = announce_data.len().saturating_sub(offset);
         if remaining < SIGNATURE_LENGTH {
@@ -149,6 +169,7 @@ impl DestinationAnnounce {
             )?;
             let mut ratchet_bytes = [0u8; RATCHET_LENGTH];
             ratchet_bytes.copy_from_slice(ratchet);
+            let (stamp, app_data) = check_announce_stamp(&stamp_material, app_data, required);
             return Ok(AnnounceInfo {
                 destination: SingleOutputDestination::new(
                     identity,
@@ -156,6 +177,7 @@ impl DestinationAnnounce {
                 ),
                 app_data,
                 ratchet: Some(ratchet_bytes),
+                stamp,
             });
         }
 
@@ -173,6 +195,7 @@ impl DestinationAnnounce {
             app_data,
             signed_data,
         )?;
+        let (stamp, app_data) = check_announce_stamp(&stamp_material, app_data, required);
 
         Ok(AnnounceInfo {
             destination: SingleOutputDestination::new(
@@ -181,6 +204,7 @@ impl DestinationAnnounce {
             ),
             app_data,
             ratchet: None,
+            stamp,
         })
     }
 }

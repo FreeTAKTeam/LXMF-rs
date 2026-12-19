@@ -21,6 +21,7 @@ impl TransportConfig {
             resource_retry_interval_secs: DEFAULT_RESOURCE_RETRY_INTERVAL_SECS,
             resource_retry_limit: DEFAULT_RESOURCE_MAX_RETRIES,
             ratchet_store_path: None,
+            announce_stamps: AnnounceStampPolicy::default(),
         }
     }
 
@@ -101,6 +102,18 @@ impl TransportConfig {
     pub fn set_ratchet_store_path(&mut self, path: PathBuf) {
         self.ratchet_store_path = Some(path);
     }
+
+    /// Required announce stamp cost and whether it is enforced (RNS 1.6
+    /// `destination_cost` and `STAMPS_ENFORCED`). By default stamps are
+    /// judged against 23.5 and reported on [`AnnounceEvent::stamp`], and
+    /// announces without a valid stamp are still accepted, as in RNS 1.6.1.
+    pub fn set_announce_stamp_policy(&mut self, policy: AnnounceStampPolicy) {
+        self.announce_stamps = policy;
+    }
+
+    pub fn announce_stamp_policy(&self) -> AnnounceStampPolicy {
+        self.announce_stamps
+    }
 }
 
 impl Default for TransportConfig {
@@ -123,6 +136,7 @@ impl Default for TransportConfig {
             resource_retry_interval_secs: DEFAULT_RESOURCE_RETRY_INTERVAL_SECS,
             resource_retry_limit: DEFAULT_RESOURCE_MAX_RETRIES,
             ratchet_store_path: None,
+            announce_stamps: AnnounceStampPolicy::default(),
         }
     }
 }

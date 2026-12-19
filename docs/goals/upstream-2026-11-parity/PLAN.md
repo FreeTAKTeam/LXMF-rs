@@ -31,12 +31,18 @@ unexpanded workblock before trying the expanded one.
    codec, targets, fractional and legacy values, validity, single-threaded
    cancellable stamp and stamped-key search, stamp material helpers. Pinned
    Python vectors via `tools/scripts/generate_rns_1_6_1_stamp_vectors.py`.
-   `no_std` (`alloc`) compatible. *Status: branch `corvo/rns-stamp-primitive`.*
-2. **Announce stamps** — 18-byte extension codec; validate and strip on
-   ingest while the signature still covers it; remember stamp value and Link
-   cost per destination; mine, persist and reuse one stamp per own destination
-   in the background; emit by default; enforcement off by default with
-   filtered-announce counters and a cached rejection.
+   `no_std` (`alloc`) compatible. *Status: merged (#801).*
+2. **Announce stamps, ingest** — decode the 18-byte trailer; judge it after
+   the signature check (which still covers it); strip it from `app_data` only
+   when valid; report value and Link cost on `AnnounceEvent::stamp`; optional
+   enforcement through `TransportConfig::set_announce_stamp_policy` (off by
+   default), dropping quietly rather than as a protocol violation. Pinned
+   Python vectors via `tools/scripts/generate_rns_1_6_1_announce_stamp_vectors.py`.
+   *Status: branch `corvo/rns-announce-stamps`.* Not yet: per-interface
+   `destination_cost`, the invalid-announce cache and filtered-announce counters.
+2b. **Announce stamps, emission** — mine, persist and reuse one stamp per own
+   destination in the background and append the trailer with the configured
+   Link cost; announces wait for the stamp, as upstream does.
 3. **Path request stamps** — stamped 64-byte form and the legacy forms;
    per-interface requirement; mine with a bounded cache and timeout; relay
    marker `0xFF` handling; enforcement flag.
@@ -51,4 +57,4 @@ unexpanded workblock before trying the expanded one.
    shared fractional primitive and add the transitional unexpanded check for
    propagation stamps and peering keys.
 
-Pieces 2 to 4 depend only on piece 1 and can proceed in parallel.
+Pieces 2 to 4 depend only on piece 1; 2b and 4 also need the Link cost that 2 records.
