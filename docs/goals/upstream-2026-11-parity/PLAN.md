@@ -41,7 +41,8 @@ unexpanded workblock before trying the expanded one.
    *Status: branch `corvo/rns-announce-stamps`.* Not yet: per-interface
    `destination_cost`, the invalid-announce cache and filtered-announce counters.
 2b. **Announce stamps, emission** — mine one stamp per own destination on
-   one thread per core, keep it in a Python-compatible `<hash>.dstamp` file,
+   half the cores, one destination at a time (upstream uses every core; a
+   daemon keeps the rest for links), keep it in a Python-compatible `<hash>.dstamp` file,
    reuse it while it meets the target, and append the trailer with the
    configured Link cost. On by default in `reticulumd` (stamps under
    `<storage>/stamps`), off in the bare `TransportConfig`. *Status: branch

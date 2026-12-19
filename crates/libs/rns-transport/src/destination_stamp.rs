@@ -18,7 +18,7 @@ use rns_core::stamp::{
     generate_stamp, stamp_valid, stamp_value, AnnounceStampExtension, StampCost, StampSearch,
     StampValue, COST_FP, LINK_COST_CAP, STAMP_LENGTH,
 };
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, Semaphore};
 use tokio_util::sync::CancellationToken;
 
 use crate::destination::SingleInputDestination;
@@ -171,6 +171,12 @@ pub async fn ensure_destination_stamp(
     let Ok(_mining) = gate.try_lock() else {
         return Err(StampMiningError::Pending);
     };
+    // One search at a time across all destinations, so several destinations
+    // announced together never take every core at once.
+    let _search = tokio::select! {
+        permit = mining_slot().acquire() => permit.map_err(|_| StampMiningError::Failed)?,
+        () = cancel.cancelled() => return Err(StampMiningError::Cancelled),
+    };
     // Another call may have finished mining just before this one.
     if let Some(value) = keep_current(destination, &material, emission.value, link_cost).await {
         return Ok(value);
@@ -217,6 +223,11 @@ async fn keep_current(
     Some(stamp_value(material, &current.stamp))
 }
 
+fn mining_slot() -> &'static Semaphore {
+    static SLOT: Semaphore = Semaphore::const_new(1);
+    &SLOT
+}
+
 fn mining_gate(hash: &AddressHash) -> Arc<Mutex<()>> {
     static GATES: OnceLock<std::sync::Mutex<HashMap<AddressHash, Arc<Mutex<()>>>>> =
         OnceLock::new();
@@ -225,16 +236,18 @@ fn mining_gate(hash: &AddressHash) -> Arc<Mutex<()>> {
     gates.entry(*hash).or_default().clone()
 }
 
-/// Searches on several threads, as upstream uses one worker per core (half
-/// the cores above 12). The first stamp found stops the rest. Plain threads,
-/// not the runtime's blocking pool, so a shutdown never waits on a search.
+/// Searches on half the cores, at least one. Upstream uses one worker per
+/// core (half above 12); a daemon keeps the other half so links and
+/// keepalives stay on time while it mines. The first stamp found stops the
+/// rest. Plain threads, not the runtime's blocking pool, so a shutdown never
+/// waits on a search.
 async fn mine_in_parallel(
     material: Vec<u8>,
     target: StampCost,
     cancel: &CancellationToken,
 ) -> Result<([u8; STAMP_LENGTH], StampValue), StampMiningError> {
     let cores = std::thread::available_parallelism().map_or(1, usize::from);
-    let workers = if cores <= 12 { cores } else { cores / 2 };
+    let workers = (cores / 2).max(1);
     let material = Arc::new(material);
     let done = CancellationToken::new();
     let (results, mut found_rx) = tokio::sync::mpsc::channel(workers);
