@@ -3,12 +3,10 @@ use announce_limits::AnnounceLimits;
 use announce_table::AnnounceTable;
 use link_table::LinkTable;
 use packet_cache::PacketCache;
-use path_requests::create_path_request_destination;
-use path_requests::PathRequest;
-use path_requests::PathRequests;
-use path_requests::TagBytes;
+use path_requests::{create_path_request_destination, PathRequest, PathRequests, TagBytes};
 use path_table::PathTable;
 use rand_core::OsRng;
+use rns_core::stamp::{AnnounceStamp, AnnounceStampPolicy};
 use std::collections::HashMap;
 use std::io::Read;
 use std::path::PathBuf;
@@ -65,6 +63,7 @@ use path_timing::medium_path_timeout_for_bitrate;
 pub use path_timing::PathTimingSnapshot;
 
 mod announce_limits;
+mod announce_stamps;
 mod announce_table;
 mod diag;
 mod inbound_processing;
@@ -211,6 +210,7 @@ pub struct TransportConfig {
     resource_retry_interval_secs: u64,
     resource_retry_limit: u8,
     ratchet_store_path: Option<PathBuf>,
+    announce_stamps: AnnounceStampPolicy,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -248,6 +248,7 @@ pub struct AnnounceEvent {
     pub name_hash: [u8; crate::destination::NAME_HASH_LENGTH],
     pub hops: u8,
     pub interface: Vec<u8>,
+    pub stamp: AnnounceStamp,
 }
 
 pub(crate) struct TransportHandler {

@@ -120,10 +120,22 @@ pub struct AnnounceInfo<'a> {
     pub app_data: &'a [u8],
     pub ratchet: Option<[u8; RATCHET_LENGTH]>,
     pub random_blob: [u8; RAND_HASH_LENGTH],
+    /// The RNS 1.6 network stamp, judged against the required cost. A valid
+    /// stamp's trailer is already removed from `app_data`.
+    pub stamp: AnnounceStamp,
 }
 
 impl DestinationAnnounce {
+    /// Validates against the default required stamp cost
+    /// ([`StampCost::DESTINATION_COST`]); stamps are reported, not enforced.
     pub fn validate(packet: &Packet) -> Result<AnnounceInfo<'_>, RnsError> {
+        Self::validate_with_stamp_cost(packet, StampCost::DESTINATION_COST)
+    }
+
+    pub fn validate_with_stamp_cost(
+        packet: &Packet,
+        required: StampCost,
+    ) -> Result<AnnounceInfo<'_>, RnsError> {
         if packet.header.packet_type != PacketType::Announce {
             return Err(RnsError::PacketError);
         }
@@ -165,6 +177,13 @@ impl DestinationAnnounce {
         if expected_hash != *destination {
             return Err(RnsError::IncorrectHash);
         }
+        let stamp_material = [
+            destination.as_slice(),
+            public_key.as_bytes(),
+            verifying_key.as_bytes(),
+            name_hash,
+        ]
+        .concat();
 
         let verify_announce =
             |ratchet: Option<&[u8]>, signature: &[u8], app_data: &[u8]| -> Result<(), RnsError> {
@@ -207,6 +226,7 @@ impl DestinationAnnounce {
             let signature = &announce_data[sig_start..sig_end];
             let app_data = &announce_data[sig_end..];
             verify_announce(Some(ratchet), signature, app_data)?;
+            let (stamp, app_data) = check_announce_stamp(&stamp_material, app_data, required);
             let mut ratchet_bytes = [0u8; RATCHET_LENGTH];
             ratchet_bytes.copy_from_slice(ratchet);
             Ok(AnnounceInfo {
@@ -217,6 +237,7 @@ impl DestinationAnnounce {
                 app_data,
                 ratchet: Some(ratchet_bytes),
                 random_blob,
+                stamp,
             })
         };
 
@@ -224,6 +245,7 @@ impl DestinationAnnounce {
             let signature = &announce_data[offset..(offset + SIGNATURE_LENGTH)];
             let app_data = &announce_data[(offset + SIGNATURE_LENGTH)..];
             verify_announce(None, signature, app_data)?;
+            let (stamp, app_data) = check_announce_stamp(&stamp_material, app_data, required);
 
             Ok(AnnounceInfo {
                 destination: SingleOutputDestination::new(
@@ -233,6 +255,7 @@ impl DestinationAnnounce {
                 app_data,
                 ratchet: None,
                 random_blob,
+                stamp,
             })
         };
 

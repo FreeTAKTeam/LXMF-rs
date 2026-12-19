@@ -17,6 +17,7 @@
 //! Link request framing, enforcement policy and background mining belong to
 //! the callers (#768 WP1).
 
+mod announce;
 mod search;
 mod table;
 #[cfg(test)]
@@ -27,6 +28,10 @@ use core::fmt;
 
 use sha2::{Digest, Sha256};
 
+pub use announce::{
+    check_announce_stamp, AnnounceStamp, AnnounceStampExtension, AnnounceStampPolicy,
+    ANNOUNCE_EXTENSION_LENGTH, ANNOUNCE_EXTENSION_MARKER,
+};
 pub use search::{generate_stamp, generate_stamped_key, StampSearch, StampedKey};
 use table::TAB;
 

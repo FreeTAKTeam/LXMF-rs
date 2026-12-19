@@ -279,6 +279,7 @@ mod tests {
             name_hash: name.as_name_hash_slice().try_into().expect("name hash"),
             hops: 1,
             interface: vec![1; 16],
+            stamp: Default::default(),
         };
         let mut config = DiscoveryWorkerConfig {
             storage_path: root.path().to_owned(),
