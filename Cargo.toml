@@ -213,6 +213,14 @@ opt-level = 2
 [profile.test.package.reticulum-rs-core]
 opt-level = 2
 
+# Stamp mining (RNS 1.6 network stamps) is SHA-256 bound; unoptimised it is
+# ~17x slower, which a default-on daemon would pay in every debug run.
+[profile.dev.package.sha2]
+opt-level = 2
+
+[profile.test.package.sha2]
+opt-level = 2
+
 [workspace.lints.rust]
 unsafe_code = "forbid"
 unused_imports = "warn"
