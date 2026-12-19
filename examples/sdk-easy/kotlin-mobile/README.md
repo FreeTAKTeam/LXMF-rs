@@ -1,9 +1,11 @@
 # Kotlin Mobile Easy-Mode Example
 
-This directory documents a small Kotlin app using the first-party wrapper shape
-from `wrappers/kotlin-mobile`. Wrapper users start the runtime, subscribe to
-typed events, send one message, and handle delivery or stream-gap outcomes
-without owning a raw poll loop.
+`Main.kt` is a JVM example using the [Kotlin Multiplatform SDK](../../../wrappers/kotlin-mobile/README.md).
+Set `LXMF_SOURCE` and `LXMF_DESTINATION` to real delivery addresses and
+`LXMF_RPC` to the daemon endpoint (default `unix:/tmp/lxmf-rpc.sock`).
+The wrapper's `jvmTest` compilation checks the example. Run its `main` from
+the IDE with a running daemon. It replays retained events after sending so
+an immediate delivery notification is not missed.
 
 The names in `Main.kt` match the SDK app v1 contract and the first-party Kotlin
 wrapper source:
@@ -25,4 +27,4 @@ Conformance anchors:
 - `errors.typed_mapping`
 
 The executable wrapper test anchors live at
-`wrappers/kotlin-mobile/src/test/kotlin/org/freetakteam/lxmf/easy/LxmfEasyConformanceTest.kt`.
+`wrappers/kotlin-mobile/src/jvmTest/kotlin/org/freetakteam/lxmf/easy/LxmfEasyConformanceTest.kt`.

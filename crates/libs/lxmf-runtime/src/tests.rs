@@ -26,6 +26,23 @@ use crate::{
     EXT_DIRECT_PACKET_MAX_WIRE_BYTES, EXT_LINK_CONNECT_TIMEOUT_MS,
 };
 
+#[test]
+fn lagging_cursor_reports_eviction_before_resuming_at_first_retained_event() {
+    let limits = crate::InProcessBackendLimits { event_retention: 1, ..Default::default() };
+    let mut state = crate::state::BackendState::new("test".into(), limits);
+    for _ in 0..3 {
+        state.record_event("sample", Severity::Info, json!({})).expect("record event");
+    }
+    let gap = state.poll(Some(&lxmf_sdk::EventCursor("0".into())), 1).expect("poll gap");
+    assert_eq!(gap.dropped_count, 2);
+    assert_eq!(gap.events.len(), 1);
+    assert_eq!(gap.events[0].event_type, "StreamGap");
+    assert_eq!(gap.events[0].payload["observed_seq_no"], 3);
+    let next = state.poll(Some(&gap.next_cursor), 1).expect("resume from gap");
+    assert_eq!(next.dropped_count, 0);
+    assert_eq!(next.events[0].seq_no, 3);
+}
+
 fn request() -> SendRequest {
     SendRequest::new(
         "00112233445566778899aabbccddeeff",
@@ -290,25 +307,25 @@ async fn rejected_resource_is_reported_and_cleanup_is_attempted() {
     assert!(cleanup_attempted.load(Ordering::SeqCst));
 }
 
-#[tokio::test]
-async fn delivery_updates_drive_status_snapshot_and_events() {
+fn test_backend(name: &str) -> InProcessBackend {
     let identity = rns_transport::identity::PrivateIdentity::new_from_rand(OsRng);
-    let transport = std::sync::Arc::new(Transport::new(TransportConfig::new(
-        "lxmf-runtime-state-test",
-        &identity,
-        true,
-    )));
+    let transport = Arc::new(Transport::new(TransportConfig::new(name, &identity, true)));
     let source =
         SingleInputDestination::new(identity.clone(), DestinationName::new("lxmf", "delivery"))
             .desc
             .address_hash;
-    let backend = InProcessBackend::new(InProcessBackendConfig::new(
-        "runtime-test",
+    InProcessBackend::new(InProcessBackendConfig::new(
+        name,
         tokio::runtime::Handle::current(),
         transport,
         identity,
         source,
-    ));
+    ))
+}
+
+#[tokio::test]
+async fn delivery_updates_drive_status_snapshot_and_events() {
+    let backend = test_backend("runtime-test");
     let message_id = MessageId("message-1".to_owned());
 
     backend
@@ -316,9 +333,20 @@ async fn delivery_updates_drive_status_snapshot_and_events() {
         .expect("record in-flight delivery");
     assert_eq!(backend.snapshot().expect("snapshot").in_flight_messages, 1);
 
+    #[cfg(feature = "async-events")]
+    let tail = {
+        use lxmf_sdk::{SdkBackendAsyncEvents, SubscriptionStart};
+        backend.subscribe_events(SubscriptionStart::Tail).expect("subscribe at high watermark")
+    };
     backend
         .record_delivery(&message_id, DeliveryState::Delivered, None)
         .expect("record delivered state");
+    #[cfg(feature = "async-events")]
+    {
+        let batch = backend.poll_events(tail.cursor, 16).expect("read from subscription");
+        assert_eq!(batch.events.len(), 1);
+        assert_eq!(batch.events[0].payload["state"], "delivered");
+    }
     let status = backend.status(message_id).expect("status query").expect("delivery status");
     assert!(status.terminal);
     assert_eq!(status.state, DeliveryState::Delivered);
@@ -333,24 +361,7 @@ async fn delivery_updates_drive_status_snapshot_and_events() {
 
 #[tokio::test]
 async fn sdk_client_starts_with_in_process_backend_capability_contract() {
-    let identity = rns_transport::identity::PrivateIdentity::new_from_rand(OsRng);
-    let transport = std::sync::Arc::new(Transport::new(TransportConfig::new(
-        "lxmf-runtime-lifecycle-test",
-        &identity,
-        true,
-    )));
-    let source =
-        SingleInputDestination::new(identity.clone(), DestinationName::new("lxmf", "delivery"))
-            .desc
-            .address_hash;
-    let backend = InProcessBackend::new(InProcessBackendConfig::new(
-        "runtime-lifecycle-test",
-        tokio::runtime::Handle::current(),
-        transport,
-        identity,
-        source,
-    ));
-    let client = Client::new(backend);
+    let client = Client::new(test_backend("runtime-lifecycle-test"));
     let mut config = SdkConfig::desktop_local_default();
     config.rpc_backend = None;
 
@@ -366,23 +377,7 @@ async fn sdk_client_starts_with_in_process_backend_capability_contract() {
 
 #[tokio::test]
 async fn in_process_backend_implements_typed_router_management_contract() {
-    let identity = rns_transport::identity::PrivateIdentity::new_from_rand(OsRng);
-    let transport = std::sync::Arc::new(Transport::new(TransportConfig::new(
-        "router-management-test",
-        &identity,
-        true,
-    )));
-    let source =
-        SingleInputDestination::new(identity.clone(), DestinationName::new("lxmf", "delivery"))
-            .desc
-            .address_hash;
-    let backend = InProcessBackend::new(InProcessBackendConfig::new(
-        "router-management-test",
-        tokio::runtime::Handle::current(),
-        transport,
-        identity,
-        source,
-    ));
+    let backend = test_backend("router-management-test");
     let policy = backend
         .set_router_storage_policy(RouterStoragePolicyPatch {
             message_limit_bytes: Some(2_000_000),

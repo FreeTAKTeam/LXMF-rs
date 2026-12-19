@@ -209,15 +209,15 @@ fn sdk_first_party_kotlin_wrapper_exposes_easy_mode_contract() {
     let required_paths = [
         "wrappers/kotlin-mobile/README.md",
         "wrappers/kotlin-mobile/conformance-manifest.json",
-        "wrappers/kotlin-mobile/src/main/kotlin/org/freetakteam/lxmf/easy/LxmfEasyClient.kt",
-        "wrappers/kotlin-mobile/src/test/kotlin/org/freetakteam/lxmf/easy/LxmfEasyConformanceTest.kt",
+        "wrappers/kotlin-mobile/src/commonMain/kotlin/org/freetakteam/lxmf/easy/LxmfEasyClient.kt",
+        "wrappers/kotlin-mobile/src/jvmTest/kotlin/org/freetakteam/lxmf/easy/LxmfEasyConformanceTest.kt",
     ];
     for path in required_paths {
         assert!(workspace_root().join(path).is_file(), "missing #31 wrapper artifact: {path}");
     }
 
     let client = read_workspace_text(
-        "wrappers/kotlin-mobile/src/main/kotlin/org/freetakteam/lxmf/easy/LxmfEasyClient.kt",
+        "wrappers/kotlin-mobile/src/commonMain/kotlin/org/freetakteam/lxmf/easy/LxmfEasyClient.kt",
     );
     for required in [
         "class LxmfEasyClient",
@@ -254,7 +254,7 @@ fn sdk_first_party_kotlin_wrapper_exposes_easy_mode_contract() {
     }
 
     let tests =
-        read_workspace_text("wrappers/kotlin-mobile/src/test/kotlin/org/freetakteam/lxmf/easy/LxmfEasyConformanceTest.kt");
+        read_workspace_text("wrappers/kotlin-mobile/src/jvmTest/kotlin/org/freetakteam/lxmf/easy/LxmfEasyConformanceTest.kt");
     for scenario in REQUIRED_SCENARIOS {
         assert!(tests.contains(scenario), "kotlin wrapper test missing scenario {scenario}");
     }
@@ -322,14 +322,18 @@ fn sdk_kotlin_wrapper_has_executable_gradle_conformance_harness() {
     for path in [
         "wrappers/kotlin-mobile/settings.gradle.kts",
         "wrappers/kotlin-mobile/build.gradle.kts",
-        "wrappers/kotlin-mobile/src/test/kotlin/org/freetakteam/lxmf/easy/LxmfEasyConformanceTest.kt",
+        "wrappers/kotlin-mobile/src/jvmTest/kotlin/org/freetakteam/lxmf/easy/LxmfEasyConformanceTest.kt",
     ] {
         assert!(workspace_root().join(path).is_file(), "missing Kotlin wrapper build artifact: {path}");
     }
 
     let build = read_workspace_text("wrappers/kotlin-mobile/build.gradle.kts");
     for required in [
-        "kotlin(\"jvm\")",
+        "kotlin(\"multiplatform\")",
+        "jvm()",
+        "android {",
+        "iosArm64()",
+        "iosSimulatorArm64()",
         "kotlinx-coroutines-core",
         "kotlin(\"test-junit5\")",
         "useJUnitPlatform()",

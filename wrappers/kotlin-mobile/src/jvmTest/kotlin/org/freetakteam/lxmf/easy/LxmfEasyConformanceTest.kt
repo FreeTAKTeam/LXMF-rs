@@ -8,6 +8,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 
 class LxmfEasyConformanceTest {
@@ -66,14 +67,14 @@ class LxmfEasyConformanceTest {
     }
 
     @Test
-    fun eventStreamExposesDeliveryOrderingWithoutRawPollLoop() {
+    fun eventStreamExposesDeliveryOrderingWithoutRawPollLoop() = runBlocking {
         val backend = RecordingBackend()
         val client = LxmfEasyClient(backend)
 
         val events = client.subscribeEvents(SubscriptionStart.Tail)
 
         assertEquals(SubscriptionStart.Tail, backend.lastSubscriptionStart)
-        assertTrue(events is Flow<LxmfEvent>)
+        assertEquals(listOf(1L, 2L, 3L, 4L), events.toList().map { it.sequence })
     }
 
     @Test

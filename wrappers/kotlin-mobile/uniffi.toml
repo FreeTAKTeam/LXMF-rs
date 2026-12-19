@@ -1,0 +1,5 @@
+package_name = "org.freetakteam.lxmf.bindings"
+cdylib_name = "lxmf_kotlin"
+kotlin_multiplatform = true
+kotlin_targets = ["jvm", "android", "native"]
+generate_immutable_records = true

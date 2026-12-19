@@ -910,19 +910,44 @@ jobs:
           distribution: temurin
           java-version: "21"
       - uses: gradle/actions/setup-gradle@v4
-      - name: Kotlin wrapper conformance
-        shell: bash
+        with:
+          gradle-version: '9.6.0'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Install Kotlin binding and native build tools
         run: |
-          for attempt in 1 2 3; do
-            if gradle -p wrappers/kotlin-mobile test --stacktrace; then
-              exit 0
-            fi
-            if [ "$attempt" -lt 3 ]; then
-              echo "Kotlin wrapper conformance failed on attempt $attempt; retrying after backoff..."
-              sleep $((attempt * 10))
-            fi
-          done
-          exit 1
+          sdkmanager 'platforms;android-37.0' 'build-tools;37.0.0' 'ndk;28.2.13676358'
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
+          rustup target add aarch64-linux-android x86_64-linux-android
+          cargo install cargo-ndk --version 4.1.2 --locked
+          cargo install gobley-uniffi-bindgen --version 0.3.7 --locked
+          cargo build --locked -p reticulumd --bin reticulumd
+      - name: Kotlin wrapper conformance
+        env:
+          RETICULUMD_BIN: ${{ github.workspace }}/target/debug/reticulumd
+        run: |
+          gradle -p wrappers/kotlin-mobile test bundleAndroidMainAar --stacktrace
+          unzip -Z1 wrappers/kotlin-mobile/build/outputs/aar/*.aar | grep -Fx 'jni/arm64-v8a/liblxmf_kotlin.so'
+          unzip -Z1 wrappers/kotlin-mobile/build/outputs/aar/*.aar | grep -Fx 'jni/x86_64/liblxmf_kotlin.so'
+
+  kotlin-wrapper-ios:
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'run-full-CI'))
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.6.0'
+      - run: cargo install gobley-uniffi-bindgen --version 0.3.7 --locked
+      - run: gradle -p wrappers/kotlin-mobile compileKotlinIosArm64 iosSimulatorArm64Test --stacktrace
 
   sdk-security-check:
     if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'run-full-CI'))

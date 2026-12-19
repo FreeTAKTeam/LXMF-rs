@@ -1,0 +1,4 @@
+package = lxmf_kotlin.cinterop
+headers = lxmf_kotlin.h
+staticLibraries = liblxmf_kotlin.a
+linkerOpts = -framework Security -framework SystemConfiguration -lc++
