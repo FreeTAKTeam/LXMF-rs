@@ -237,7 +237,11 @@ impl Harness {
                     "cancelled",
                 ))
                 .expect("cancel receipt");
-            for _ in 0..10000 {
+            // The receipt worker commits on a blocking thread, so bound the wait
+            // by wall-clock time rather than a yield count; the oracle clock
+            // stays paused either way.
+            let started = std::time::Instant::now();
+            while started.elapsed() < Duration::from_secs(10) {
                 if self
                     .daemon
                     .message_receipt_status(&self.messages[0].id)
