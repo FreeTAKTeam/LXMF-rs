@@ -122,3 +122,17 @@ fn malformed_or_foreign_stamp_files_are_ignored() {
     fs::write(&path, bytes).expect("write");
     assert_eq!(load_destination_stamp(store.path(), &hash, material, required), None, "version");
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn search_thread_priority_is_lowered_for_that_thread_only() {
+    let before = rustix::process::getpriority_process(None).expect("own priority");
+    let lowered = std::thread::spawn(|| {
+        lower_thread_priority();
+        rustix::process::getpriority_process(None).expect("thread priority")
+    })
+    .join()
+    .expect("search thread");
+    assert_eq!(lowered, (before + MINER_NICENESS).min(19));
+    assert_eq!(rustix::process::getpriority_process(None).expect("own priority"), before);
+}

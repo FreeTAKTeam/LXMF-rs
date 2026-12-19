@@ -236,9 +236,10 @@ fn mining_gate(hash: &AddressHash) -> Arc<Mutex<()>> {
     gates.entry(*hash).or_default().clone()
 }
 
-/// Searches on half the cores, at least one. Upstream uses one worker per
-/// core (half above 12); a daemon keeps the other half so links and
-/// keepalives stay on time while it mines. The first stamp found stops the
+/// Searches on half the cores, at least one, at a lowered priority.
+/// Upstream uses one worker per core (half above 12) at niceness 16; a
+/// daemon keeps the other half so links and keepalives stay on time while
+/// it mines. The first stamp found stops the
 /// rest. Plain threads, not the runtime's blocking pool, so a shutdown never
 /// waits on a search.
 async fn mine_in_parallel(
@@ -255,6 +256,7 @@ async fn mine_in_parallel(
         let (material, stop, found) = (material.clone(), cancel.clone(), done.clone());
         let results = results.clone();
         let spawned = std::thread::Builder::new().name("stamp-miner".into()).spawn(move || {
+            lower_thread_priority();
             let stopped = || stop.is_cancelled() || found.is_cancelled();
             let search = generate_stamp(&material, target, &mut OsRng, None, stopped);
             found.cancel();
@@ -278,6 +280,18 @@ async fn mine_in_parallel(
     } else {
         StampMiningError::Failed
     })
+}
+
+/// Upstream runs its stamp workers at niceness 16.
+const MINER_NICENESS: i32 = 16;
+
+/// Lowers the calling search thread's priority. On Linux a thread has its own
+/// nice value, so the daemon's other threads keep theirs.
+fn lower_thread_priority() {
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    if let Err(err) = rustix::process::nice(MINER_NICENESS) {
+        log::debug!("stamp search thread priority unchanged: {err}");
+    }
 }
 
 #[cfg(test)]

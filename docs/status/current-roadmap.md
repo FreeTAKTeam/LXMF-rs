@@ -3867,7 +3867,7 @@ yet stamp its own announces. No parity row changes.
 `reticulumd` now stamps its own announces by default, as Python RNS 1.6.1
 does (`TransportConfig::set_announce_stamp_emission`; the bare library config
 leaves it off). Each destination mines one stamp (25.0 with Link cost 12.5 by
-default) on half the cores, one destination at a time, so links and
+default) on half the cores at niceness 16, one destination at a time, so links and
 keepalives stay on time while it mines (upstream uses every core), keeps it in `<storage>/stamps/<hash>.dstamp`,
 a file Python RNS 1.6.1 also reads and writes, and appends the 18-byte
 trailer. A destination's first-ever announce goes out unstamped at once and a
