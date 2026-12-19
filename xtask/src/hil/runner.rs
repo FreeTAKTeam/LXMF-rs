@@ -284,6 +284,10 @@ async fn run_case_attempt(
                     artifacts: Vec::new(),
                 };
             }
+            if !output_result.status.success() {
+                print_failure_tail(&case.id, "stdout", &output_result.stdout);
+                print_failure_tail(&case.id, "stderr", &output_result.stderr);
+            }
             let class = if output_result.status.success() {
                 ResultClass::Pass
             } else {
@@ -357,4 +361,18 @@ pub(super) fn blocked_case(
 
 pub fn report(config: &HilConfig, args: ReportArgs) -> Result<()> {
     evidence::report(config, args.evidence, args.output)
+}
+
+/// Lines of a failed command's output echoed to the job log, so a CI failure
+/// can be read without downloading the evidence artifact.
+const FAILURE_TAIL_LINES: usize = 80;
+
+fn print_failure_tail(case_id: &str, stream: &str, bytes: &[u8]) {
+    let text = String::from_utf8_lossy(bytes);
+    let lines = text.lines().collect::<Vec<_>>();
+    let start = lines.len().saturating_sub(FAILURE_TAIL_LINES);
+    eprintln!("--- {case_id} {stream} (last {} of {} lines) ---", lines.len() - start, lines.len());
+    for line in &lines[start..] {
+        eprintln!("{line}");
+    }
 }
