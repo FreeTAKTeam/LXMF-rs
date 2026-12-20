@@ -333,7 +333,7 @@ pub(super) async fn handle_link_request_as_destination<'a>(
     match destination.handle_packet(packet) {
         DestinationHandleStatus::LinkProof => {
             let link_id = LinkId::from(packet);
-            if !handler.in_links.contains_key(&link_id) {
+            if !handler.in_links.contains_key(&link_id) && handler.admits_link_request(packet) {
                 log::trace!("tp({}): send proof to {}", handler.config.name, packet.destination);
 
                 // The proof confirms this MTU and every send on the link is

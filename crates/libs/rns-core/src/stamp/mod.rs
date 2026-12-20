@@ -18,6 +18,7 @@
 //! the callers (#768 WP1).
 
 mod announce;
+mod link_request;
 mod path_request;
 mod search;
 mod table;
@@ -33,6 +34,7 @@ pub use announce::{
     check_announce_stamp, AnnounceStamp, AnnounceStampExtension, AnnounceStampPolicy,
     ANNOUNCE_EXTENSION_LENGTH, ANNOUNCE_EXTENSION_MARKER,
 };
+pub use link_request::{check_link_request_stamp, LinkRequestStamp};
 pub use path_request::{
     check_path_request_stamp, path_request_extension, PathRequestStamp, PathRequestStampPolicy,
     PATH_REQUEST_EXTENSION_LENGTH, PATH_REQUEST_LENGTH, PATH_REQUEST_RELAYED_FLAG,

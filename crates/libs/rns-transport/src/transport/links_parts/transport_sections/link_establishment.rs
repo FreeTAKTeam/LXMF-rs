@@ -36,13 +36,24 @@ impl Transport {
             }
 
             let mut candidate = Link::new(destination, self.link_out_event_tx.clone());
-            let (next_hop_iface, hops) = {
+            let (next_hop_iface, hops, stamp) = {
                 let handler = self.handler.lock().await;
                 (
                     handler.path_table.next_hop_iface(&destination.address_hash),
                     handler.path_table.hops_to(&destination.address_hash),
+                    handler.link_request_stamp_cost(&destination.address_hash).map(|cost| {
+                        (cost, handler.config.link_request_stamps.timeout)
+                    }),
                 )
             };
+            if let Some((cost, timeout)) = stamp {
+                let address = destination.address_hash;
+                let identity =
+                    super::link_request_stamps::stamped_request_identity(address, cost, timeout);
+                if let Some(identity) = identity.await {
+                    candidate.set_request_identity(identity);
+                }
+            }
             let next_hop_mtu = match next_hop_iface {
                 Some(iface) => self.iface_manager.lock().await.mtu(&iface),
                 None => None,

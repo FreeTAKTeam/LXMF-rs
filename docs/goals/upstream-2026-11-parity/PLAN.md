@@ -70,7 +70,18 @@ unexpanded workblock before trying the expanded one.
    per-interface `pr_cost`, stamps on requests forwarded to local clients.
 4. **Link request stamps** — stamped request keys when the destination
    announces a cost (or always, by option); responder-side value check behind
-   `lr_stamps_enforced`; timeout and cancellation.
+   `lr_stamps_enforced`; timeout and cancellation. *Status: branch
+   `corvo/rns-link-request-stamps`, on top of piece 3.* The transport keeps
+   the Link cost of each destination's latest validated announce and, with
+   `TransportConfig::set_link_request_stamps` (`stamp_requests`, on in
+   `reticulumd`), searches off the runtime for an X25519 key that meets it,
+   for up to 15 s. A responder values every request key against its own Link
+   cost (the announced one, else 12.5) and refuses misses only under
+   `enforced`. Pinned Python vectors via
+   `tools/scripts/generate_rns_1_6_1_link_request_stamp_vectors.py`.
+   Differences: a search that times out sends an ordinary request instead of
+   failing the Link, and a restarted Link draws an ordinary key. Not yet: the
+   value on `Link` and status output (piece 5).
 5. **Configuration, workers and evidence** — `reticulumd` options matching
    upstream names, a bounded worker pool with priorities, RPC/`rnstatus`
    fields, and the #768 interop matrix against Python 1.6.1 in transitional
