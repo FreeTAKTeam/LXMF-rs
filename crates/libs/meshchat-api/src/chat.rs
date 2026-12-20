@@ -6,7 +6,7 @@ pub(super) use user_icons::{own_icon_field, peer_icons};
 
 pub(super) use announce_aspects::announce_aspects;
 
-use crate::{ApiError, ApiResult, AppState};
+use crate::{rch, ApiError, ApiResult, AppState};
 use axum::{
     extract::{Path, Query, State},
     http::StatusCode,
@@ -43,7 +43,12 @@ pub(super) async fn send_message(
         .ok_or_else(|| ApiError::bad("content is required"))?;
     let fields = message.get("fields").cloned().unwrap_or_else(|| json!({}));
     let fields = fields.as_object().ok_or_else(|| ApiError::bad("fields must be an object"))?;
-    let mut wire_fields = attachment_fields_for_wire(fields, content.len())?;
+    let (attachments, topic) = rch::split_send_fields(fields)?;
+    let mut wire_fields = attachment_fields_for_wire(&attachments, content.len())?;
+    if let Some(topic) = &topic {
+        // RCH routes a chat message carrying TopicID to that topic's subscribers.
+        wire_fields["TopicID"] = json!(topic);
+    }
     if let Some(icon) = own_icon_field(&state.local.read().await.config) {
         wire_fields["4"] = icon;
     }
@@ -372,6 +377,7 @@ pub(super) fn stored_message(record: &Value) -> Value {
         if let Some(bytes) = object.get("2").and_then(json_bytes) {
             fields.insert("telemetry".into(), sideband_telemetry(&bytes));
         }
+        rch::read_fields(object, &mut fields);
     }
     let mut message = json!({
         "hash":record.get("id"),"source_hash":record.get("source"),

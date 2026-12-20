@@ -7,6 +7,7 @@ use tower::ServiceExt;
 
 mod announce_aspects;
 mod interface_config_api;
+mod rch_topics;
 mod request_policy;
 mod user_icons;
 
