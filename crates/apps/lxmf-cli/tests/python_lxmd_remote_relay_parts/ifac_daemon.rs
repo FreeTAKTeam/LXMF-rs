@@ -228,10 +228,7 @@ fn python_rust_lxmd_backbone_ifac_bidirectional_daemon_e2e() {
         )?;
         wait_for_inbound_message(rust_rpc_port, "python-to-rust-ifac")?;
 
-        let python_link = python_control_call(python_control_port, "link_status", None)?;
-        if python_link.get("status_name").and_then(Value::as_str) != Some("active") {
-            return Err(format!("Python IFAC delivery link was not active: {python_link}"));
-        }
+        require_python_delivery_link(python_control_port, "Python IFAC delivery link")?;
         python_control_call(python_control_port, "teardown_link", None)?;
 
         if let Some(node) = rust_node.as_mut() {
@@ -513,10 +510,7 @@ fn python_rust_lxmd_ifac_udp_bidirectional_daemon_e2e() {
         )?;
         wait_for_inbound_message(rust_rpc_port, "python-to-rust-ifac-udp")?;
 
-        let python_link = python_control_call(python_control_port, "link_status", None)?;
-        if python_link.get("status_name").and_then(Value::as_str) != Some("active") {
-            return Err(format!("Python UDP IFAC delivery link was not active: {python_link}"));
-        }
+        require_python_delivery_link(python_control_port, "Python UDP IFAC delivery link")?;
         let final_status = daemon_status(rust_rpc_port)?;
         if transport_ifac_violations(&final_status) != Some(0) {
             return Err(format!("valid UDP IFAC traffic recorded an authentication violation: {final_status}"));
@@ -1082,5 +1076,23 @@ fn python_rust_lxmd_ifac_wrong_credentials_are_rejected_before_routing() {
 
     if let Some(details) = failure_details {
         panic!("Python/Rust IFAC rejection flow failed:\n{details}");
+    }
+}
+
+/// Checks the Python side of the delivery link after a two-way exchange.
+///
+/// Python LXMF tears the link down itself (`destination_closed`) when a link
+/// packet receipt misses its `max(rtt * 6, 5 ms)` deadline. With a ~25 ms RTT
+/// that is ~150 ms, which a loaded CI runner can exceed even though both
+/// messages were delivered. A stale link (`timeout`) or a close from the Rust
+/// initiator (`initiator_closed`) still fails.
+fn require_python_delivery_link(control_port: u16, label: &str) -> Result<(), String> {
+    let link = python_control_call(control_port, "link_status", None)?;
+    let established = link.get("established_count").and_then(Value::as_u64).unwrap_or(0) > 0;
+    let status = link.get("status_name").and_then(Value::as_str);
+    let reason = link.pointer("/teardown_reason/name").and_then(Value::as_str);
+    match (established, status, reason) {
+        (true, Some("active"), _) | (true, Some("closed"), Some("destination_closed")) => Ok(()),
+        _ => Err(format!("{label} was not active or closed by Python LXMF: {link}")),
     }
 }
