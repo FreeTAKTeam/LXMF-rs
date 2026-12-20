@@ -51,6 +51,7 @@ use reticulum_daemon::receipt_bridge::ReceiptBridge;
 use rns_core::identity::PrivateIdentity;
 use rns_rpc::{InterfaceRecord, ProbeReceiptRegistry};
 use rns_transport::destination::SingleInputDestination;
+use rns_transport::destination_stamp::AnnounceStampEmission;
 use rns_transport::hash::AddressHash;
 use rns_transport::transport::{
     InboundQueueLimits, RestoredReticulumPathIdentity, Transport, TransportConfig,
@@ -167,6 +168,10 @@ pub(super) async fn start_transport_and_interfaces(
         if let Some(capacity) = announce_cache_capacity {
             config.set_announce_cache_capacity(capacity);
         }
+        // RNS 1.6 STAMP_DESTINATIONS: stamp own announces, kept under
+        // <storage>/stamps as upstream does.
+        config.set_announce_stamp_emission(Some(AnnounceStampEmission::default()));
+        config.set_destination_stamp_store_path(Some(reticulum_storage_path.join("stamps")));
         let mut transport_instance = Transport::new(config);
         match transport_instance.restore_packet_hashlist(reticulum_storage_path).await {
             Ok(restored) if restored > 0 => {

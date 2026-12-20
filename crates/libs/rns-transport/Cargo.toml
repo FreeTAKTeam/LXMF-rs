@@ -51,6 +51,11 @@ uuid = { version = "1.16.0", optional = true }
 x25519-dalek = { workspace = true, features = ["static_secrets"] }
 rns-core.workspace = true
 
+[target.'cfg(any(target_os = "linux", target_os = "android"))'.dependencies]
+# Lowers the priority of announce stamp search threads, as upstream nices its
+# stamp workers, so mining never delays link traffic.
+rustix = { version = "1.1.2", default-features = false, features = ["process", "std"] }
+
 [target.'cfg(target_os = "windows")'.dependencies]
 # The WinRT paired-device query is needed because btleplug's Windows adapter
 # cannot materialize a Peripheral from a Bluetooth address until it has seen an
