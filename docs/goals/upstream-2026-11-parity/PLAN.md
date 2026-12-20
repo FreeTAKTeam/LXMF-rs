@@ -47,9 +47,10 @@ unexpanded workblock before trying the expanded one.
    configured Link cost. On by default in `reticulumd` (stamps under
    `<storage>/stamps`), off in the bare `TransportConfig`. *Status: branch
    `corvo/rns-announce-stamp-emit`, on top of piece 2.* Deliberate difference:
-   a destination's first-ever announce goes out unstamped at once and a
-   stamped one follows when mining ends (upstream holds the announce), so
-   non-enforcing peers hear a new node without waiting. Not yet: path
+   a destination's first-ever announce goes out unstamped at once and its
+   next scheduled announce carries the stamp (upstream holds the announce),
+   so non-enforcing peers hear a new node without waiting and no announce
+   goes out off schedule. Not yet: path
    responses sent before the first stamp exists are unstamped; `reticulumd`
    options come with piece 5.
 3. **Path request stamps** — stamped 64-byte form and the legacy forms;

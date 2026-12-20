@@ -29,12 +29,13 @@ impl Transport {
     /// RNS 1.6 `STAMP_DESTINATIONS` for `send_announce`. A stamp already in
     /// memory or in the store is attached at once. A destination with none
     /// yet announces unstamped now, so peers that don't enforce stamps hear it
-    /// without delay, and a background search sends a stamped announce as
-    /// soon as it finds one (upstream holds the announce until then).
+    /// without delay, and a background search keeps the stamp for its next
+    /// announce. Upstream holds the announce until the stamp is found; this
+    /// sends no extra announce when the search ends, so a node never
+    /// announces at a time its own schedule did not choose.
     pub(super) async fn stamp_own_announce(
         &self,
         destination: &Arc<Mutex<SingleInputDestination>>,
-        app_data: Option<&[u8]>,
     ) {
         let Some((emission, store)) = self.handler.lock().await.stamp_emission() else {
             return;
@@ -42,20 +43,12 @@ impl Transport {
         if prepare_destination_stamp(destination, emission, store.as_deref()).await.is_some() {
             return;
         }
-        let (destination, handler) = (destination.clone(), self.handler.clone());
-        let (cancel, app_data) = (self.cancel.clone(), app_data.map(<[u8]>::to_vec));
+        let (destination, cancel) = (destination.clone(), self.cancel.clone());
         tokio::spawn(async move {
             match ensure_destination_stamp(&destination, emission, store.as_deref(), &cancel).await
             {
-                Ok(_) => {
-                    let packet = destination.lock().await.announce(OsRng, app_data.as_deref());
-                    match packet {
-                        Ok(packet) => handler.lock().await.send_packet(packet).await,
-                        Err(err) => log::warn!("[tp] stamped announce failed: {err:?}"),
-                    }
-                }
+                Ok(_) | Err(StampMiningError::Pending | StampMiningError::Cancelled) => {}
                 Err(StampMiningError::Failed) => log::warn!("[tp] announce stamp mining failed"),
-                Err(StampMiningError::Pending | StampMiningError::Cancelled) => {}
             }
         });
     }
