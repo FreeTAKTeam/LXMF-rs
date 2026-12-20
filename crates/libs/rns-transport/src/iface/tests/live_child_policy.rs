@@ -187,18 +187,17 @@ async fn live_parent_pacing_applies_on_release_without_resetting_existing_queue_
         "setting does not rewrite an existing scheduling commitment"
     );
     assert_eq!(iface.announce_queue[0].queued_at, queued_at);
-    iface.announce_allowed_at = Instant::now();
+    let released_from = Instant::now();
+    iface.announce_allowed_at = released_from;
     assert_eq!(manager.release_queued_announces().await.sent_ifaces, 0);
     let iface = manager.ifaces.iter().find(|iface| iface.address == address).expect("child state");
     assert_eq!(iface.announce_queue[0].queued_at, queued_at);
     assert!(manager.set_outgoing(root, true));
-    let before = Instant::now();
     assert_eq!(
         manager.release_queued_announces().await.sent_ifaces,
         1,
         "queued mode admission stays committed; outgoing and pacing are read live"
     );
-    let after = Instant::now();
     let wait = announce_wait(&packet, 8_000, 10);
     let next = manager
         .ifaces
@@ -206,9 +205,7 @@ async fn live_parent_pacing_applies_on_release_without_resetting_existing_queue_
         .find(|iface| iface.address == address)
         .expect("child state")
         .announce_allowed_at;
-    assert!(
-        next >= before + wait && next <= after + wait,
-        "release reads the updated child pacing policy"
-    );
+    // The pacing clock advances from the committed deadline, not from the tick.
+    assert_eq!(next, released_from + wait, "release reads the updated child pacing policy");
     assert_eq!(child.tx_channel.try_recv().expect("released announce").packet, packet);
 }

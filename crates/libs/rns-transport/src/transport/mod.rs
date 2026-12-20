@@ -157,7 +157,7 @@ const INTERVAL_INPUT_LINK_CLEANUP: Duration = Duration::from_secs(20);
 #[allow(dead_code)]
 const INTERVAL_OUTPUT_LINK_REPEAT: Duration = Duration::from_secs(6);
 const INTERVAL_IFACE_CLEANUP: Duration = Duration::from_secs(10);
-const INTERVAL_ANNOUNCES_RETRANSMIT: Duration = Duration::from_secs(1);
+pub(crate) const INTERVAL_ANNOUNCES_RETRANSMIT: Duration = Duration::from_secs(1);
 const INTERVAL_KEEP_PACKET_CACHED: Duration = Duration::from_secs(180);
 const INTERVAL_PACKET_CACHE_CLEANUP: Duration = Duration::from_secs(90);
 const INTERVAL_PACKET_MEMBERSHIP_MAINTENANCE: Duration = Duration::from_millis(250);

@@ -62,6 +62,8 @@ impl InterfaceManager {
             }
         }
 
+        // One allocation per broadcast, shared by every interface queue it lands in.
+        let mut shared_announce: Option<Arc<TxMessage>> = None;
         for iface in &mut self.ifaces {
             let should_send = match message.tx_type {
                 TxMessageType::Broadcast(address) => {
@@ -121,7 +123,9 @@ impl InterfaceManager {
                     && !iface.is_shared_instance
                     && (!iface.announce_queue.is_empty() || now < iface.announce_allowed_at)
                 {
-                    if Self::queue_announce(iface, message.clone(), now) {
+                    let shared =
+                        shared_announce.get_or_insert_with(|| Arc::new(message.clone())).clone();
+                    if Self::queue_announce(iface, shared, now) {
                         trace.queued_ifaces += 1;
                     } else {
                         trace.failed_ifaces += 1;
