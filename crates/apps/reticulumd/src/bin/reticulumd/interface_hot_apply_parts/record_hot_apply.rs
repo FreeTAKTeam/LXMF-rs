@@ -412,8 +412,11 @@ pub(crate) fn apply_record_runtime_config(
     manager.set_outgoing(address, setting_bool(record, "outgoing").unwrap_or(true));
     manager.set_announce_pacing(
         address,
-        setting_u64(record, "bitrate").unwrap_or(62_500),
-        setting_u64(record, "announce_cap").unwrap_or(2),
+        setting_u64(record, "bitrate").unwrap_or_else(|| {
+            crate::interfaces::common::default_announce_bitrate_bps(&record.kind)
+        }),
+        setting_u64(record, "announce_cap")
+            .unwrap_or(crate::interfaces::common::DEFAULT_ANNOUNCE_CAP_PERCENT),
     );
     Ok(())
 }

@@ -89,16 +89,20 @@ impl InterfaceManager {
     }
 
     /// Summed announce-queue buffers across interfaces (issue #709 metrics).
+    /// One broadcast is shared by every queue it landed in, so each distinct
+    /// message allocation (message plus the two `Arc` counters) counts once.
     pub fn announce_queue_memory(&self) -> AnnounceQueueMemory {
         let mut memory = AnnounceQueueMemory::default();
+        let mut messages = std::collections::HashSet::new();
         for iface in &self.ifaces {
             let queue = &iface.announce_queue;
             memory.entries += queue.len();
             memory.capacity += queue.capacity();
-            let payload: usize = queue.iter().map(|entry| entry.message.packet.data.len()).sum();
-            memory.estimated_bytes +=
-                queue.capacity() * std::mem::size_of::<QueuedAnnounce>() + payload;
+            messages.extend(queue.iter().map(|entry| Arc::as_ptr(&entry.message)));
         }
+        let message_alloc = std::mem::size_of::<TxMessage>() + 2 * std::mem::size_of::<usize>();
+        memory.estimated_bytes = memory.capacity * std::mem::size_of::<QueuedAnnounce>()
+            + messages.len() * message_alloc;
         memory
     }
 

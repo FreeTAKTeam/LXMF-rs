@@ -107,14 +107,32 @@ pub(crate) fn apply_runtime_config(
         address,
         crate::tcp_client_path_table::from_config(iface),
     );
-    if iface.bitrate.is_some() || iface.announce_cap.is_some() {
-        let (current_bitrate, current_announce_cap) =
-            manager.announce_pacing(&address).unwrap_or((62_500, 2));
-        let bitrate = iface.bitrate.unwrap_or(current_bitrate);
-        let announce_cap = iface.announce_cap.unwrap_or(current_announce_cap);
-        manager.set_announce_pacing(address, bitrate, announce_cap);
-    }
+    manager.set_announce_pacing(
+        address,
+        iface.bitrate.unwrap_or_else(|| default_announce_bitrate_bps(&iface.kind)),
+        iface.announce_cap.unwrap_or(DEFAULT_ANNOUNCE_CAP_PERCENT),
+    );
     Ok(())
+}
+
+/// Python `Reticulum.ANNOUNCE_CAP`.
+pub(crate) const DEFAULT_ANNOUNCE_CAP_PERCENT: u64 = 2;
+
+/// Announce-pacing bitrate for an interface whose config sets no `bitrate`:
+/// the RNS 1.5.2 `BITRATE_GUESS` of the matching Python interface class.
+/// Kinds without a fixed Python guess (serial = baud, RNode/LoRa = radio
+/// params, Rust-only kinds) keep the base `Interface` default of 62.5 kbit/s.
+pub(crate) fn default_announce_bitrate_bps(kind: &str) -> u64 {
+    match kind {
+        "backbone" | "backbone_client" => 100_000_000,
+        "tcp_server" | "tcp_client" | "udp" | "auto" => 10_000_000,
+        "local" | "local_client" => 1_000_000_000,
+        "pipe" => 1_000_000,
+        "i2p" => 256_000,
+        "weave" => 250_000,
+        "kiss" | "ax25_kiss" => 1_200,
+        _ => 62_500,
+    }
 }
 
 fn shared_config(iface: &InterfaceConfig) -> rns_transport::iface::InterfaceSharedConfig {

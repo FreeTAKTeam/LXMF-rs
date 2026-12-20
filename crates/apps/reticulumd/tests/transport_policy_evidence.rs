@@ -268,12 +268,17 @@ async fn announce_rate_target_suppresses_rebroadcast_after_grace_at_transport_bo
         assert!(manager.set_shared_config(
             *learned_iface.address(),
             InterfaceSharedConfig {
-                announce_rate_target: Some(1),
+                // Above worst-case rebroadcast latency (2.5 s recv timeout), so the
+                // third announce really violates the target instead of racing it.
+                announce_rate_target: Some(3),
                 announce_rate_grace: Some(1),
                 announce_rate_penalty: Some(0),
                 ..Default::default()
             },
         ));
+        // Unpaced egress, so only the rate target decides what is rebroadcast;
+        // paced egress would delay the third announce past the 200 ms check.
+        assert!(manager.set_announce_pacing(*boundary_iface.address(), 0, 0));
     }
     let mut remote_destination = SingleInputDestination::new(
         PrivateIdentity::new_from_rand(OsRng),
@@ -301,7 +306,7 @@ async fn announce_rate_target_suppresses_rebroadcast_after_grace_at_transport_bo
     )
     .await;
 
-    tokio::time::sleep(Duration::from_millis(1_100)).await;
+    tokio::time::sleep(Duration::from_millis(3_100)).await;
 
     let recovered_announce = fresh_announce(&mut remote_destination, 2);
     feed_iface_packet(&learned_iface, recovered_announce.clone()).await;

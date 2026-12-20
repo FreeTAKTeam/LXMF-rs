@@ -386,7 +386,7 @@ impl InterfaceManager {
         self.ifaces.iter().any(|i| i.role == role)
     }
 
-    fn queue_announce(iface: &mut LocalInterface, message: TxMessage, now: Instant) -> bool {
+    fn queue_announce(iface: &mut LocalInterface, message: Arc<TxMessage>, now: Instant) -> bool {
         iface
             .announce_queue
             .retain(|entry| now.duration_since(entry.queued_at) <= QUEUED_ANNOUNCE_LIFE);
@@ -419,18 +419,28 @@ impl InterfaceManager {
         true
     }
 
+    #[cfg(test)]
     fn pop_next_announce(iface: &mut LocalInterface, now: Instant) -> Option<TxMessage> {
+        Self::expire_queued_announces(iface, now);
+        Self::take_next_announce(iface)
+    }
+
+    fn expire_queued_announces(iface: &mut LocalInterface, now: Instant) {
         iface
             .announce_queue
             .retain(|entry| now.duration_since(entry.queued_at) <= QUEUED_ANNOUNCE_LIFE);
         release_sparse_announce_capacity(&mut iface.announce_queue);
+    }
+
+    /// Lowest hops, then oldest; callers expire stale entries first.
+    fn take_next_announce(iface: &mut LocalInterface) -> Option<TxMessage> {
         let index = iface
             .announce_queue
             .iter()
             .enumerate()
             .min_by_key(|(_, entry)| (entry.message.packet.header.hops, entry.queued_at))
             .map(|(index, _)| index)?;
-        let next = iface.announce_queue.remove(index).map(|entry| entry.message);
+        let next = iface.announce_queue.remove(index).map(|entry| Arc::unwrap_or_clone(entry.message));
         release_sparse_announce_capacity(&mut iface.announce_queue);
         next
     }
