@@ -27,6 +27,7 @@ pub mod ratchets;
 #[cfg(feature = "std")]
 pub mod secure_storage;
 pub mod serde;
+pub mod stamp;
 
 #[cfg(feature = "std")]
 pub use destination::group_encrypt;
