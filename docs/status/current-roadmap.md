@@ -3870,7 +3870,8 @@ leaves it off). Each destination mines one stamp (25.0 with Link cost 12.5 by
 default) on half the cores at niceness 16, one destination at a time, so links and
 keepalives stay on time while it mines (upstream uses every core), keeps it in `<storage>/stamps/<hash>.dstamp`,
 a file Python RNS 1.6.1 also reads and writes, and appends the 18-byte
-trailer. A destination's first-ever announce goes out unstamped at once and a
-stamped one follows when mining ends; restarts reuse the stored stamp. Stamped
+trailer. A destination's first-ever announce goes out unstamped at once and its
+next scheduled announce carries the stamp, with no extra announce when mining
+ends; restarts reuse the stored stamp. Stamped
 announces validate in Python 1.6.1 and in both Rust validators. No parity row
 changes.
