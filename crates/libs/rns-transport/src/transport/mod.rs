@@ -78,6 +78,7 @@ mod destination_cache;
 mod destination_proof;
 pub use destination_proof::{DestinationProof, ReceivedDataWithProof};
 mod packet_disk_cache;
+mod path_request_wire;
 mod path_requests;
 mod path_table;
 mod reticulum_announce_cache;
@@ -211,6 +212,7 @@ pub struct TransportConfig {
     resource_retry_limit: u8,
     ratchet_store_path: Option<PathBuf>,
     announce_stamps: announce_stamps::AnnounceStampSettings,
+    path_request_stamps: path_requests::PathRequestStampSettings,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

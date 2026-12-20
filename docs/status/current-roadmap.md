@@ -3875,3 +3875,17 @@ next scheduled announce carries the stamp, with no extra announce when mining
 ends; restarts reuse the stored stamp. Stamped
 announces validate in Python 1.6.1 and in both Rust validators. No parity row
 changes.
+
+## RNS 1.6.1 path request stamps (#768 WP1, 2026-12-20)
+
+Path requests now follow RNS 1.6.1. Received requests are parsed in the
+stamped 64-byte form and the 48- and 32-byte legacy forms, other sizes are
+dropped as Python drops them, and the stamp is judged against 15.8; a request
+without a valid stamp is still answered unless enforcement is turned on
+(`TransportConfig::set_path_request_stamp_policy`). Own requests always carry
+the transport id and, with `set_path_request_stamp_emission`, a stamp mined to
+15.8; `reticulumd` turns this on. A relay forwards the origin's stamp unchanged
+and marks unstamped requests with `0xFF` while it stamps its own. Nine
+requests built and judged by the pinned Python reference are reproduced
+exactly, and Rust-stamped requests validate in Python 1.6.1. No parity row
+changes.

@@ -49,6 +49,7 @@ use reticulum_daemon::announce_names::PropagationNodeAnnounceConfig;
 use reticulum_daemon::config::DaemonConfig;
 use reticulum_daemon::receipt_bridge::ReceiptBridge;
 use rns_core::identity::PrivateIdentity;
+use rns_core::stamp::StampCost;
 use rns_rpc::{InterfaceRecord, ProbeReceiptRegistry};
 use rns_transport::destination::SingleInputDestination;
 use rns_transport::destination_stamp::AnnounceStampEmission;
@@ -172,6 +173,8 @@ pub(super) async fn start_transport_and_interfaces(
         // <storage>/stamps as upstream does.
         config.set_announce_stamp_emission(Some(AnnounceStampEmission::default()));
         config.set_destination_stamp_store_path(Some(reticulum_storage_path.join("stamps")));
+        // RNS 1.6 STAMP_PRS: stamp own path requests to PR_VALUE.
+        config.set_path_request_stamp_emission(Some(StampCost::PATH_REQUEST_VALUE));
         let mut transport_instance = Transport::new(config);
         match transport_instance.restore_packet_hashlist(reticulum_storage_path).await {
             Ok(restored) if restored > 0 => {

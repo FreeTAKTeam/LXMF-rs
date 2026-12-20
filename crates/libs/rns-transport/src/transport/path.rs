@@ -288,11 +288,7 @@ pub(super) async fn handle_decoded_path_request<'a>(
         handler
             .path_requests
             .set_request_timeout_lower_bound(medium_path_timeout_for_bitrate(slowest_bitrate));
-        if let Some(packet) = handler.path_requests.generate_recursive(
-            &request.destination,
-            Some(iface),
-            Some(request.tag_bytes.clone()),
-        ) {
+        if let Some(packet) = handler.path_requests.relay(&request, Some(iface)) {
             let boundary_search_modes = (handler.iface_manager.lock().await.mode(&iface)
                 == Some(InterfaceMode::Boundary))
             .then_some([InterfaceMode::Boundary, InterfaceMode::Gateway]);
