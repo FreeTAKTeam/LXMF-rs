@@ -86,7 +86,13 @@ async fn stamps_are_stored_reused_and_remined_only_when_too_low() {
     let required = StampCost::from_cost(6.0).expect("cost");
     let loaded = load_destination_stamp(store.path(), &hash, &material, required);
     assert_eq!(loaded, Some((stamp, value)));
-    assert_eq!(load_destination_stamp(store.path(), &hash, b"other material", required), None);
+    // A stamp meets a 6-bit target for other material once in 64 draws, so
+    // pick material it really fails.
+    let other = (0u8..)
+        .map(|n| [b"other material ".as_slice(), &[n]].concat())
+        .find(|other| !stamp_valid(&stamp, required, other))
+        .expect("material the stamp fails");
+    assert_eq!(load_destination_stamp(store.path(), &hash, &other, required), None);
     let higher = StampCost::from_fp_saturating(value.fp() + 1);
     assert_eq!(load_destination_stamp(store.path(), &hash, &material, higher), None);
 
