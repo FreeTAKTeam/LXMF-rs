@@ -298,10 +298,7 @@ fn python_shared_instance_rust_lxmd_application_and_restart_e2e() {
         )?;
         wait_for_inbound_message(rust_rpc_port, "python-to-rust-shared-after-restart")?;
 
-        let python_link = python_control_call(python_control_port, "link_status", None)?;
-        if python_link.get("status_name").and_then(Value::as_str) != Some("active") {
-            return Err(format!("Python shared-instance delivery link was not active: {python_link}"));
-        }
+        require_python_delivery_link(python_control_port, "Python shared-instance delivery link")?;
 
         Ok(())
     })();
