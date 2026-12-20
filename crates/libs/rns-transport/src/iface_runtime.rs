@@ -9,9 +9,9 @@ const DEFAULT_IFACE_MTU: usize =
 const MAX_QUEUED_ANNOUNCES_PER_IFACE: usize = 4_096;
 /// Python `Reticulum.QUEUED_ANNOUNCE_LIFE` (RNS 1.5.2): three hours.
 const QUEUED_ANNOUNCE_LIFE: Duration = Duration::from_secs(60 * 60 * 3);
-/// Most pacing credit one `release_queued_announces` call may use: one
-/// transport announce-retransmit tick (`INTERVAL_ANNOUNCES_RETRANSMIT`).
-const ANNOUNCE_RELEASE_MAX_CREDIT: Duration = Duration::from_secs(1);
+/// Most pacing credit one `release_queued_announces` call may use: exactly one
+/// transport announce-retransmit tick, so changing the tick keeps the drain rate.
+const ANNOUNCE_RELEASE_MAX_CREDIT: Duration = crate::transport::INTERVAL_ANNOUNCES_RETRANSMIT;
 const OUTGOING_PR_FREQ_SAMPLES: usize = 48;
 /// Issue #709: an announce queue keeps at most this many slots once drained.
 const ANNOUNCE_QUEUE_RETAINED_CAPACITY: usize = 32;

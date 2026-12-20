@@ -20,9 +20,11 @@ impl InterfaceManager {
             // deadline, with idle credit capped at one tick so it never bursts.
             let mut deadline =
                 iface.announce_allowed_at.max(now.checked_sub(ANNOUNCE_RELEASE_MAX_CREDIT).unwrap_or(now));
+            // One expiry sweep per tick, not one per released announce.
+            Self::expire_queued_announces(iface, now);
             // Stop before the tx channel is full: a full channel drops broadcasts.
             while deadline <= now && iface.tx_send.capacity() > 0 {
-                let Some(message) = Self::pop_next_announce(iface, now) else {
+                let Some(message) = Self::take_next_announce(iface) else {
                     break;
                 };
                 let wire_len = packet_wire_len_for_dispatch(&message);
