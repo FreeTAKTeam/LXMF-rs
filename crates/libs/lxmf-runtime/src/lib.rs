@@ -7,6 +7,8 @@
 mod backend;
 mod config;
 mod delivery;
+#[cfg(test)]
+mod event_cursor_tests;
 mod link_delivery;
 mod outgoing_capture;
 mod owned_link_delivery;

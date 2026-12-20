@@ -25,6 +25,16 @@ fn base_event(event_type: &str, payload: serde_json::Value) -> SdkEvent {
 }
 
 #[test]
+fn maps_in_process_delivery_updates() {
+    let mapped = map_sdk_event(
+        base_event("lxmf.delivery.updated", json!({"state": "sent", "message_id": "m1"})),
+        "mobile_default",
+    );
+    assert!(matches!(mapped.kind, EventKind::MessageSent));
+    assert_eq!(mapped.metadata.message_id.as_deref(), Some("m1"));
+}
+
+#[test]
 fn maps_runtime_state_change_to_started() {
     let mapped = map_sdk_event(
         base_event("RuntimeStateChanged", json!({ "from": "starting", "to": "running" })),

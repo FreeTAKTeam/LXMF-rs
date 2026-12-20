@@ -290,25 +290,25 @@ async fn rejected_resource_is_reported_and_cleanup_is_attempted() {
     assert!(cleanup_attempted.load(Ordering::SeqCst));
 }
 
-#[tokio::test]
-async fn delivery_updates_drive_status_snapshot_and_events() {
+fn test_backend(name: &str) -> InProcessBackend {
     let identity = rns_transport::identity::PrivateIdentity::new_from_rand(OsRng);
-    let transport = std::sync::Arc::new(Transport::new(TransportConfig::new(
-        "lxmf-runtime-state-test",
-        &identity,
-        true,
-    )));
+    let transport = Arc::new(Transport::new(TransportConfig::new(name, &identity, true)));
     let source =
         SingleInputDestination::new(identity.clone(), DestinationName::new("lxmf", "delivery"))
             .desc
             .address_hash;
-    let backend = InProcessBackend::new(InProcessBackendConfig::new(
-        "runtime-test",
+    InProcessBackend::new(InProcessBackendConfig::new(
+        name,
         tokio::runtime::Handle::current(),
         transport,
         identity,
         source,
-    ));
+    ))
+}
+
+#[tokio::test]
+async fn delivery_updates_drive_status_snapshot_and_events() {
+    let backend = test_backend("runtime-test");
     let message_id = MessageId("message-1".to_owned());
 
     backend
@@ -316,9 +316,20 @@ async fn delivery_updates_drive_status_snapshot_and_events() {
         .expect("record in-flight delivery");
     assert_eq!(backend.snapshot().expect("snapshot").in_flight_messages, 1);
 
+    #[cfg(feature = "async-events")]
+    let tail = {
+        use lxmf_sdk::{SdkBackendAsyncEvents, SubscriptionStart};
+        backend.subscribe_events(SubscriptionStart::Tail).expect("subscribe at high watermark")
+    };
     backend
         .record_delivery(&message_id, DeliveryState::Delivered, None)
         .expect("record delivered state");
+    #[cfg(feature = "async-events")]
+    {
+        let batch = backend.poll_events(tail.cursor, 16).expect("read from subscription");
+        assert_eq!(batch.events.len(), 1);
+        assert_eq!(batch.events[0].payload["state"], "delivered");
+    }
     let status = backend.status(message_id).expect("status query").expect("delivery status");
     assert!(status.terminal);
     assert_eq!(status.state, DeliveryState::Delivered);
@@ -333,24 +344,7 @@ async fn delivery_updates_drive_status_snapshot_and_events() {
 
 #[tokio::test]
 async fn sdk_client_starts_with_in_process_backend_capability_contract() {
-    let identity = rns_transport::identity::PrivateIdentity::new_from_rand(OsRng);
-    let transport = std::sync::Arc::new(Transport::new(TransportConfig::new(
-        "lxmf-runtime-lifecycle-test",
-        &identity,
-        true,
-    )));
-    let source =
-        SingleInputDestination::new(identity.clone(), DestinationName::new("lxmf", "delivery"))
-            .desc
-            .address_hash;
-    let backend = InProcessBackend::new(InProcessBackendConfig::new(
-        "runtime-lifecycle-test",
-        tokio::runtime::Handle::current(),
-        transport,
-        identity,
-        source,
-    ));
-    let client = Client::new(backend);
+    let client = Client::new(test_backend("runtime-lifecycle-test"));
     let mut config = SdkConfig::desktop_local_default();
     config.rpc_backend = None;
 
@@ -366,23 +360,7 @@ async fn sdk_client_starts_with_in_process_backend_capability_contract() {
 
 #[tokio::test]
 async fn in_process_backend_implements_typed_router_management_contract() {
-    let identity = rns_transport::identity::PrivateIdentity::new_from_rand(OsRng);
-    let transport = std::sync::Arc::new(Transport::new(TransportConfig::new(
-        "router-management-test",
-        &identity,
-        true,
-    )));
-    let source =
-        SingleInputDestination::new(identity.clone(), DestinationName::new("lxmf", "delivery"))
-            .desc
-            .address_hash;
-    let backend = InProcessBackend::new(InProcessBackendConfig::new(
-        "router-management-test",
-        tokio::runtime::Handle::current(),
-        transport,
-        identity,
-        source,
-    ));
+    let backend = test_backend("router-management-test");
     let policy = backend
         .set_router_storage_policy(RouterStoragePolicyPatch {
             message_limit_bytes: Some(2_000_000),

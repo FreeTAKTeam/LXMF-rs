@@ -1540,6 +1540,8 @@ pub fn lxmf_sdk::event::EventCursor::from(value: alloc::string::String) -> Self
 #[non_exhaustive] pub struct lxmf_sdk::event::EventSubscription
 pub lxmf_sdk::event::EventSubscription::cursor: core::option::Option<lxmf_sdk::event::EventCursor>
 pub lxmf_sdk::event::EventSubscription::start: lxmf_sdk::event::SubscriptionStart
+impl lxmf_sdk::event::EventSubscription
+pub fn lxmf_sdk::event::EventSubscription::new(start: lxmf_sdk::event::SubscriptionStart, cursor: core::option::Option<lxmf_sdk::event::EventCursor>) -> Self
 #[non_exhaustive] pub struct lxmf_sdk::event::SdkEvent
 pub lxmf_sdk::event::SdkEvent::contract_version: u16
 pub lxmf_sdk::event::SdkEvent::correlation_id: core::option::Option<alloc::string::String>
@@ -2651,6 +2653,8 @@ pub lxmf_sdk::EventStreamConfig::max_poll_events: usize
 #[non_exhaustive] pub struct lxmf_sdk::EventSubscription
 pub lxmf_sdk::EventSubscription::cursor: core::option::Option<lxmf_sdk::event::EventCursor>
 pub lxmf_sdk::EventSubscription::start: lxmf_sdk::event::SubscriptionStart
+impl lxmf_sdk::event::EventSubscription
+pub fn lxmf_sdk::event::EventSubscription::new(start: lxmf_sdk::event::SubscriptionStart, cursor: core::option::Option<lxmf_sdk::event::EventCursor>) -> Self
 pub struct lxmf_sdk::GeoPoint
 pub lxmf_sdk::GeoPoint::alt_m: core::option::Option<f64>
 pub lxmf_sdk::GeoPoint::lat: f64

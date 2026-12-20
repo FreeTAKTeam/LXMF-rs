@@ -265,7 +265,7 @@ pub fn map_sdk_event(event: SdkEvent, profile_id: &str) -> Event {
                 _ => EventKind::Unknown(event.event_type.clone()),
             }
         }
-        "DeliveryStateTransition" => {
+        "DeliveryStateTransition" | "lxmf.delivery.updated" => {
             let state = payload_state(&event.payload, "to")
                 .ok()
                 .flatten()

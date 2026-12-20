@@ -88,6 +88,22 @@ impl InProcessBackend {
     }
 }
 
+#[cfg(feature = "async-events")]
+impl lxmf_sdk::SdkBackendAsyncEvents for InProcessBackend {
+    fn subscribe_events(
+        &self,
+        start: lxmf_sdk::SubscriptionStart,
+    ) -> Result<lxmf_sdk::EventSubscription, SdkError> {
+        // Capture the high watermark at subscription, not at the first read.
+        let cursor = if matches!(start, lxmf_sdk::SubscriptionStart::Tail) {
+            Some(EventCursor(self.snapshot()?.event_stream_position.to_string()))
+        } else {
+            None
+        };
+        Ok(lxmf_sdk::EventSubscription::new(start, cursor))
+    }
+}
+
 impl SdkBackend for InProcessBackend {
     fn negotiate(&self, _req: NegotiationRequest) -> Result<NegotiationResponse, SdkError> {
         let runtime_id = self
