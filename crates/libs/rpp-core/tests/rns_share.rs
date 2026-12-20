@@ -84,3 +84,50 @@ async fn offered_peer_fetches_a_verified_file_and_others_are_refused() {
     let refused = outsider.fetch(offer.package_destination, other.path(), TIMEOUT).await;
     assert!(matches!(refused, Err(RppError::NotAuthorized)), "{refused:?}");
 }
+
+#[tokio::test]
+async fn inbox_announce_advertises_the_exact_offer_destination_after_interface_start() {
+    use rns_transport::destination::DestinationAnnounce;
+
+    let identity = PrivateIdentity::new_from_rand(OsRng);
+    let inbox = ShareNode::inbox_of(*identity.as_identity());
+    let transport = Arc::new(Transport::new(TransportConfig::new("inbox", &identity, false)));
+    let receiver = ShareNode::start(transport.clone(), identity, system_clock, |_| {}).await;
+    let mut iface = transport.iface_manager().lock().await.new_channel(8);
+    receiver.announce_inbox().await.expect("announce");
+    let message = tokio::time::timeout(Duration::from_secs(1), iface.tx_channel.recv())
+        .await
+        .expect("inbox announcement")
+        .expect("interface open");
+    let announce = DestinationAnnounce::validate(&message.packet).expect("signed announcement");
+    assert_eq!(announce.destination.desc.address_hash, inbox.address_hash);
+    assert!(announce.app_data.is_empty());
+}
+
+#[tokio::test]
+async fn restored_package_can_be_announced_after_an_interface_connects() {
+    use rns_transport::destination::DestinationAnnounce;
+
+    let identity = PrivateIdentity::new_from_rand(OsRng);
+    let transport = Arc::new(Transport::new(TransportConfig::new("owner", &identity, false)));
+    let owner = ShareNode::start(transport.clone(), identity, system_clock, |_| {}).await;
+    let dir = tempfile::tempdir().expect("dir");
+    let path = dir.path().join("report.txt");
+    std::fs::write(&path, b"report").expect("write report");
+    let package = owner.prepare_file(&path, "report.txt", Some("text/plain")).expect("package");
+    assert!(matches!(owner.announce_package(&package).await, Err(RppError::NotFound)));
+    owner.serve(&package, path, []).await.expect("restore offline");
+
+    let mut iface = transport.iface_manager().lock().await.new_channel(8);
+    owner.announce_package(&package).await.expect("refresh");
+    let message = tokio::time::timeout(Duration::from_secs(1), iface.tx_channel.recv())
+        .await
+        .expect("package announcement")
+        .expect("interface open");
+    let announce = DestinationAnnounce::validate(&message.packet).expect("signed announcement");
+    assert_eq!(
+        announce.destination.desc.address_hash.as_slice(),
+        owner.package_destination(&package)
+    );
+    assert_eq!(announce.app_data, rdo_core::lookup::announce_app_data(&package.package_token));
+}
