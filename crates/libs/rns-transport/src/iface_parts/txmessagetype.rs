@@ -323,8 +323,10 @@ struct LocalInterface {
 
 /// Announce-queue occupancy across every registered interface.
 ///
-/// `estimated_bytes` is an estimate: ring-buffer slots times the slot size,
-/// plus queued packet payload lengths (not their allocated capacities).
+/// `estimated_bytes` is an estimate: every interface's ring-buffer slots times
+/// the slot size, plus each distinct shared `Arc<TxMessage>` allocation counted
+/// once (its payload is inline, so no separate payload term). Allocator
+/// overhead is not included.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct AnnounceQueueMemory {
     pub entries: usize,
@@ -334,7 +336,8 @@ pub struct AnnounceQueueMemory {
 
 #[derive(Debug, Clone)]
 struct QueuedAnnounce {
-    message: TxMessage,
+    /// Shared by every interface queue the same broadcast landed in.
+    message: Arc<TxMessage>,
     queued_at: Instant,
     emitted: u64,
 }

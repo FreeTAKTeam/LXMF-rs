@@ -193,3 +193,65 @@ async fn synthetic_shared_origin_does_not_disable_explicit_local_authentication(
     .expect("interface config");
     assert!(!from_json.synthetic_shared_instance, "caller cannot opt into the native exception");
 }
+
+#[tokio::test]
+async fn unconfigured_bitrate_uses_python_bitrate_guess_and_children_inherit_it() {
+    for (kind, expected) in [
+        ("tcp_server", 10_000_000),
+        ("tcp_client", 10_000_000),
+        ("backbone", 100_000_000),
+        ("backbone_client", 100_000_000),
+        ("kiss", 1_200),
+        ("serial", 62_500),
+    ] {
+        let mut manager = InterfaceManager::new(8);
+        let iface = InterfaceConfig { kind: kind.to_string(), ..Default::default() };
+        let address = spawn_configured(
+            &mut manager,
+            ConfiguredCarrier(0),
+            |_| async {},
+            IfaceRole::Unicast,
+            &iface,
+        )
+        .expect("configured root");
+        assert_eq!(manager.announce_pacing(&address), Some((expected, 2)), "{kind}");
+        let child = manager
+            .spawn_inheriting(address, ConfiguredCarrier(1), |_| async {})
+            .expect("spawned child");
+        assert_eq!(manager.announce_pacing(&child), Some((expected, 2)), "{kind} child");
+    }
+}
+
+#[tokio::test]
+async fn configured_bitrate_and_cap_override_the_kind_default() {
+    let mut manager = InterfaceManager::new(8);
+    let iface = InterfaceConfig {
+        kind: "tcp_server".to_string(),
+        bitrate: Some(1_200),
+        ..Default::default()
+    };
+    let address = spawn_configured(
+        &mut manager,
+        ConfiguredCarrier(0),
+        |_| async {},
+        IfaceRole::Unicast,
+        &iface,
+    )
+    .expect("configured root");
+    assert_eq!(manager.announce_pacing(&address), Some((1_200, 2)));
+
+    let iface = InterfaceConfig {
+        kind: "backbone".to_string(),
+        announce_cap: Some(7),
+        ..Default::default()
+    };
+    let address = spawn_configured(
+        &mut manager,
+        ConfiguredCarrier(1),
+        |_| async {},
+        IfaceRole::Unicast,
+        &iface,
+    )
+    .expect("configured root");
+    assert_eq!(manager.announce_pacing(&address), Some((100_000_000, 7)));
+}

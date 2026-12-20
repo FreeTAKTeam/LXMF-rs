@@ -898,10 +898,10 @@ print(",".join(str(Transport.is_local_client_interface(iface)).lower() for iface
         let source_iface = mgr.ifaces[0].address;
         let queued_announce = announce_packet_with(1, b"queued-paced-announce", 1);
         mgr.ifaces[0].announce_queue.push_back(QueuedAnnounce {
-            message: TxMessage {
+            message: Arc::new(TxMessage {
                 tx_type: TxMessageType::Broadcast(None),
                 packet: queued_announce,
-            },
+            }),
             queued_at: Instant::now(),
             emitted: 0,
         });
@@ -927,14 +927,14 @@ print(",".join(str(Transport.is_local_client_interface(iface)).lower() for iface
         for (index, iface) in mgr.ifaces.iter_mut().enumerate() {
             for emitted in 0..=index {
                 iface.announce_queue.push_back(QueuedAnnounce {
-                    message: TxMessage {
+                    message: Arc::new(TxMessage {
                         tx_type: TxMessageType::Broadcast(None),
                         packet: announce_packet_with(
                             1,
                             format!("drop-{index}-{emitted}").as_bytes(),
                             emitted as u64,
                         ),
-                    },
+                    }),
                     queued_at: Instant::now(),
                     emitted: emitted as u64,
                 });

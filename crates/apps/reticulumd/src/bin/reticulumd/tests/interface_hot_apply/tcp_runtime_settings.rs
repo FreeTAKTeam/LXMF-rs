@@ -141,3 +141,31 @@ async fn hot_apply_updates_existing_tcp_client_runtime_settings() {
         })
     );
 }
+
+#[tokio::test(flavor = "current_thread")]
+async fn hot_apply_tcp_client_without_bitrate_paces_at_python_tcp_guess() {
+    let iface_manager = Arc::new(tokio::sync::Mutex::new(InterfaceManager::new(8)));
+    let mut managed = HashMap::new();
+    apply_hot_apply_interface_records(
+        NativeInterfaceContext {
+            iface_manager: &iface_manager,
+            transport: None,
+            reconnect_events: None,
+        },
+        &mut managed,
+        vec![tcp_record("loopback", "127.0.0.1", 1)],
+        &runtime_refreshes(),
+        None,
+    )
+    .await;
+
+    let address = managed
+        .get(&super::super::configured_key("loopback"))
+        .expect("managed tcp client")
+        .native
+        .as_ref()
+        .expect("active native root")
+        .address;
+    // Python `TCPClientInterface.BITRATE_GUESS`, not the 62.5 kbit/s base default.
+    assert_eq!(iface_manager.lock().await.announce_pacing(&address), Some((10_000_000, 2)));
+}

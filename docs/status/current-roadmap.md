@@ -2019,6 +2019,23 @@ Scoped release evidence is split as follows:
   verify the 4,096th queued announce is accepted and the next unique announce
   is rejected; this establishes queue capacity only, not all announce
   deduplication or pacing behavior.
+- Interfaces whose config sets no `bitrate` now pace announces at the RNS 1.5.2
+  `BITRATE_GUESS` for their kind instead of the 62.5 kbit/s base default:
+  TCP client/server, UDP and Auto 10 Mbit/s, Backbone 100 Mbit/s, Pipe
+  1 Mbit/s, I2P 256 kbit/s, Weave 250 kbit/s, KISS/AX.25 KISS 1,200 bit/s
+  (Local is pacing-exempt). Serial (baud), RNode/LoRa (radio parameters) and
+  Rust-only kinds keep 62.5 kbit/s. Startup and hot-apply share one mapping;
+  spawned children inherit it; explicit `bitrate`/`announce_cap` still win.
+  Queued announces now expire after Python's 3 hours (was 24 hours), and one
+  paced broadcast is stored once and shared by every interface queue it lands
+  in instead of being copied per interface; `announce_queue_estimated_bytes`
+  counts each shared message once. Queue release no longer sends at most one
+  announce per interface per 1 s retransmit tick: each tick releases what the
+  interface's rate allowed since its last pacing deadline (Python re-arms a
+  timer for exactly `wait_time`), with idle credit capped at one tick and the
+  batch stopped at a full tx channel so announces stay queued instead of being
+  dropped. Focused unit regressions only; production queue/memory effect is
+  not yet measured.
 - Path-request duplicate/throttle state now has bounded software coverage:
   inbound duplicate request suppression is scoped by destination, requesting
   transport, request tag, and ingress interface and expires after the request
