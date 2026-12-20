@@ -1,6 +1,7 @@
 use super::*;
 use crate::destination_stamp::AnnounceStampEmission;
 use crate::resource::{DEFAULT_RESOURCE_MAX_RETRIES, DEFAULT_RESOURCE_RETRY_INTERVAL_SECS};
+use rns_core::stamp::{PathRequestStampPolicy, StampCost};
 
 impl TransportConfig {
     pub fn new<T: Into<String>>(name: T, identity: &PrivateIdentity, broadcast: bool) -> Self {
@@ -23,6 +24,7 @@ impl TransportConfig {
             resource_retry_limit: DEFAULT_RESOURCE_MAX_RETRIES,
             ratchet_store_path: None,
             announce_stamps: Default::default(),
+            path_request_stamps: Default::default(),
         }
     }
 
@@ -124,6 +126,20 @@ impl TransportConfig {
         self.announce_stamps.emission = emission;
     }
 
+    /// Required path request stamp cost and whether it is enforced (RNS 1.6
+    /// `pr_cost` and `STAMPS_ENFORCED`). By default stamps are judged against
+    /// 15.8 and requests without a valid stamp are still answered.
+    pub fn set_path_request_stamp_policy(&mut self, policy: PathRequestStampPolicy) {
+        self.path_request_stamps.policy = policy;
+    }
+
+    /// Stamps this node's own path requests to `value` (RNS 1.6 `STAMP_PRS`
+    /// with `PR_VALUE`, 15.8). `None`, the default here, sends them
+    /// unstamped. While on, relayed unstamped requests get the `0xFF` marker.
+    pub fn set_path_request_stamp_emission(&mut self, value: Option<StampCost>) {
+        self.path_request_stamps.emission = value;
+    }
+
     /// Directory for mined destination stamps (`<storage>/stamps` upstream).
     /// Without one, stamps are mined again after every restart.
     pub fn set_destination_stamp_store_path(&mut self, path: Option<PathBuf>) {
@@ -152,6 +168,7 @@ impl Default for TransportConfig {
             resource_retry_limit: DEFAULT_RESOURCE_MAX_RETRIES,
             ratchet_store_path: None,
             announce_stamps: Default::default(),
+            path_request_stamps: Default::default(),
         }
     }
 }

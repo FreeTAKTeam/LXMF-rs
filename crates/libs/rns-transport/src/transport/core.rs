@@ -41,15 +41,17 @@ impl Transport {
             store
         });
 
-        let transport_id =
-            if config.transport_enabled { Some(*config.identity.address_hash()) } else { None };
-        let path_requests = PathRequests::new(
+        // RNS 1.6 path requests always carry the requester's transport id,
+        // which the stamped form needs in front of the tag.
+        let transport_id = Some(*config.identity.address_hash());
+        let mut path_requests = PathRequests::new(
             config.name.as_str(),
             transport_id,
             announce_queue_len,
             announce_cap,
             path_request_timeout_secs,
         );
+        path_requests.set_stamp_settings(config.path_request_stamps);
 
         let path_request_dest = create_path_request_destination().desc.address_hash;
         let tunnel_synthesize_dest = create_tunnel_synthesize_destination().desc.address_hash;

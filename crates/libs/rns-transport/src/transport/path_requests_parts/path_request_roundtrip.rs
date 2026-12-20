@@ -1,6 +1,7 @@
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::hash::ADDRESS_HASH_SIZE;
 
     #[test]
     fn path_request_roundtrip() {

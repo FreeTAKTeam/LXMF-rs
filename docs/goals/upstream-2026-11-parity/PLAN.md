@@ -54,7 +54,19 @@ unexpanded workblock before trying the expanded one.
    options come with piece 5.
 3. **Path request stamps** — stamped 64-byte form and the legacy forms;
    per-interface requirement; mine with a bounded cache and timeout; relay
-   marker `0xFF` handling; enforcement flag.
+   marker `0xFF` handling; enforcement flag. *Status: branch
+   `corvo/rns-path-request-stamps`.* Requests are parsed as Python 1.6.1 does
+   (64, 48 or 32 bytes, anything else dropped), judged against 15.8 and
+   dropped only under `TransportConfig::set_path_request_stamp_policy`
+   enforcement. Own requests always carry the transport id now (1.6 format)
+   and are stamped to 15.8 when `set_path_request_stamp_emission` is set, on
+   by default in `reticulumd`. Relays keep the origin's stamp and add the
+   `0xFF` marker to unstamped requests while they stamp. Pinned Python vectors
+   via `tools/scripts/generate_rns_1_6_1_path_request_stamp_vectors.py`.
+   Differences: the search runs inline with a round limit (about 70 times the
+   expected work) and sends the request unstamped if it runs out, instead of
+   a cache and a 15 s timeout, since tags are random per request. Not yet:
+   per-interface `pr_cost`, stamps on requests forwarded to local clients.
 4. **Link request stamps** — stamped request keys when the destination
    announces a cost (or always, by option); responder-side value check behind
    `lr_stamps_enforced`; timeout and cancellation.

@@ -4,13 +4,13 @@ use rand_core::OsRng;
 
 use tokio::time::{Duration, Instant};
 
+pub use super::path_request_wire::{PathRequest, PathRequestStampSettings, TagBytes};
+
 use crate::destination::DestinationName;
 
 use crate::destination::PlainInputDestination;
 
 use crate::hash::AddressHash;
-
-use crate::hash::ADDRESS_HASH_SIZE;
 
 use crate::identity::EmptyIdentity;
 
@@ -41,8 +41,6 @@ pub fn create_path_request_destination() -> PlainInputDestination {
     )
 }
 
-pub type TagBytes = Vec<u8>;
-
 type DuplicateKey = (AddressHash, TagBytes);
 
 type LocalResponseKey = (AddressHash, Option<AddressHash>, TagBytes, AddressHash);
@@ -57,49 +55,6 @@ struct InflightPathRequest {
 
 pub fn create_random_tag() -> TagBytes {
     AddressHash::new_from_rand(OsRng).as_slice().into()
-}
-
-#[derive(Debug, Clone)]
-pub struct PathRequest {
-    pub destination: AddressHash,
-    pub requesting_transport: Option<AddressHash>,
-    pub tag_bytes: TagBytes,
-}
-
-impl PathRequest {
-    fn decode(data: &[u8], transport_name: &str) -> Option<Self> {
-        if data.len() <= ADDRESS_HASH_SIZE {
-            log::warn!(
-                "tp({}): ignoring malformed path request: no {}",
-                transport_name,
-                if data.len() < ADDRESS_HASH_SIZE { "destination" } else { "tag" }
-            );
-            return None;
-        }
-
-        let mut destination = [0u8; ADDRESS_HASH_SIZE];
-        destination.copy_from_slice(&data[..ADDRESS_HASH_SIZE]);
-        let destination = AddressHash::new(destination);
-
-        let mut requesting_transport = None;
-        let mut tag_start = ADDRESS_HASH_SIZE;
-        let mut tag_end = data.len();
-
-        if data.len() > ADDRESS_HASH_SIZE * 2 {
-            let mut raw_requester = [0u8; ADDRESS_HASH_SIZE];
-            raw_requester.copy_from_slice(&data[ADDRESS_HASH_SIZE..2 * ADDRESS_HASH_SIZE]);
-            requesting_transport = Some(AddressHash::new(raw_requester));
-            tag_start = ADDRESS_HASH_SIZE * 2;
-        }
-
-        if tag_end - tag_start > ADDRESS_HASH_SIZE {
-            tag_end = tag_start + ADDRESS_HASH_SIZE;
-        }
-
-        let tag_bytes = data[tag_start..tag_end].into();
-
-        Some(Self { destination, requesting_transport, tag_bytes })
-    }
 }
 
 pub struct PathRequests {
@@ -120,6 +75,7 @@ pub struct PathRequests {
     local_response_cache: BTreeMap<LocalResponseKey, Instant>,
     local_response_queue: VecDeque<(LocalResponseKey, Instant)>,
     local_response_cooldown: Duration,
+    stamps: PathRequestStampSettings,
 }
 
 impl PathRequests {
@@ -148,7 +104,12 @@ impl PathRequests {
             local_response_cache: BTreeMap::new(),
             local_response_queue: VecDeque::new(),
             local_response_cooldown: super::LOCAL_PATH_RESPONSE_COOLDOWN,
+            stamps: PathRequestStampSettings::default(),
         }
+    }
+
+    pub fn set_stamp_settings(&mut self, stamps: PathRequestStampSettings) {
+        self.stamps = stamps;
     }
 
     fn prune_cache(&mut self, now: Instant) {
@@ -254,17 +215,39 @@ impl PathRequests {
             self.cache_queue.push_back((key, expires_at));
         }
 
-        path_request
+        let mut request = path_request?;
+        request.judge_stamp(&self.stamps.policy);
+        if !self.stamps.policy.admits(&request.stamp) {
+            log::debug!("tp({}): dropping path request without a valid stamp", self.name);
+            return None;
+        }
+        Some(request)
     }
 
+    /// A request this node originates, stamped when stamping is on.
     pub fn generate(&mut self, destination: &AddressHash, tag: Option<TagBytes>) -> Packet {
+        let tag = tag.unwrap_or_else(create_random_tag);
+        let extension = self.stamps.own_extension(destination, &tag);
+        self.build(destination, &tag, extension)
+    }
+
+    fn build(
+        &self,
+        destination: &AddressHash,
+        tag: &[u8],
+        extension: Option<[u8; rns_core::stamp::PATH_REQUEST_EXTENSION_LENGTH]>,
+    ) -> Packet {
         let mut data = PacketDataBuffer::new_from_slice(destination.as_slice());
 
         if let Some(transport_id) = self.transport_id {
             data.safe_write(transport_id.as_slice());
         }
 
-        data.safe_write(tag.unwrap_or_else(create_random_tag).as_slice());
+        data.safe_write(tag);
+        // The stamped form needs the transport id in front of the tag.
+        if let (Some(extension), Some(_)) = (extension, self.transport_id) {
+            data.safe_write(&extension);
+        }
 
         let destination = self.controlled_destination.desc.address_hash;
 
@@ -430,6 +413,9 @@ impl PathRequests {
         }
     }
 
+    /// A fresh recursive request, for tests of the recursion caps; relays use
+    /// [`Self::relay`], which keeps the received tag and stamp.
+    #[cfg(test)]
     pub fn generate_recursive(
         &mut self,
         destination: &AddressHash,
@@ -443,6 +429,16 @@ impl PathRequests {
         } else {
             None
         }
+    }
+
+    /// Forwards a received request, keeping its tag and stamp extension.
+    pub fn relay(&mut self, request: &PathRequest, on_iface: Option<AddressHash>) -> Option<Packet> {
+        if !self.allow_recursive(&request.destination, on_iface) {
+            return None;
+        }
+        log::trace!("tp({}): relaying path request for {}", self.name, request.destination);
+        let extension = self.stamps.relayed_extension(request.extension);
+        Some(self.build(&request.destination, &request.tag_bytes, extension))
     }
 
     pub fn set_request_timeout_lower_bound(&mut self, timeout: Duration) {

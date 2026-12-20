@@ -18,6 +18,7 @@
 //! the callers (#768 WP1).
 
 mod announce;
+mod path_request;
 mod search;
 mod table;
 #[cfg(test)]
@@ -31,6 +32,11 @@ use sha2::{Digest, Sha256};
 pub use announce::{
     check_announce_stamp, AnnounceStamp, AnnounceStampExtension, AnnounceStampPolicy,
     ANNOUNCE_EXTENSION_LENGTH, ANNOUNCE_EXTENSION_MARKER,
+};
+pub use path_request::{
+    check_path_request_stamp, path_request_extension, PathRequestStamp, PathRequestStampPolicy,
+    PATH_REQUEST_EXTENSION_LENGTH, PATH_REQUEST_LENGTH, PATH_REQUEST_RELAYED_FLAG,
+    PATH_REQUEST_STAMPED_FLAG, PATH_REQUEST_STAMPED_LENGTH, RELAYED_PATH_REQUEST_EXTENSION,
 };
 pub use search::{generate_stamp, generate_stamped_key, StampSearch, StampedKey};
 use table::TAB;
