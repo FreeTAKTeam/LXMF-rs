@@ -1,4 +1,5 @@
 use super::*;
+use crate::destination_stamp::AnnounceStampEmission;
 use crate::resource::{DEFAULT_RESOURCE_MAX_RETRIES, DEFAULT_RESOURCE_RETRY_INTERVAL_SECS};
 
 impl TransportConfig {
@@ -21,6 +22,7 @@ impl TransportConfig {
             resource_retry_interval_secs: DEFAULT_RESOURCE_RETRY_INTERVAL_SECS,
             resource_retry_limit: DEFAULT_RESOURCE_MAX_RETRIES,
             ratchet_store_path: None,
+            announce_stamps: Default::default(),
         }
     }
 
@@ -101,6 +103,32 @@ impl TransportConfig {
     pub fn set_ratchet_store_path(&mut self, path: PathBuf) {
         self.ratchet_store_path = Some(path);
     }
+
+    /// Required announce stamp cost and whether it is enforced (RNS 1.6
+    /// `destination_cost` and `STAMPS_ENFORCED`). By default stamps are
+    /// judged against 23.5 and reported on [`AnnounceEvent::stamp`], and
+    /// announces without a valid stamp are still accepted, as in RNS 1.6.1.
+    pub fn set_announce_stamp_policy(&mut self, policy: AnnounceStampPolicy) {
+        self.announce_stamps.policy = policy;
+    }
+
+    pub fn announce_stamp_policy(&self) -> AnnounceStampPolicy {
+        self.announce_stamps.policy
+    }
+
+    /// Stamps this node's own announces (RNS 1.6 `STAMP_DESTINATIONS`).
+    /// `None`, the default here, announces without a stamp. With a value,
+    /// `Transport::send_announce` first loads or mines each destination's
+    /// stamp once (see `destination_stamp::ensure_destination_stamp`).
+    pub fn set_announce_stamp_emission(&mut self, emission: Option<AnnounceStampEmission>) {
+        self.announce_stamps.emission = emission;
+    }
+
+    /// Directory for mined destination stamps (`<storage>/stamps` upstream).
+    /// Without one, stamps are mined again after every restart.
+    pub fn set_destination_stamp_store_path(&mut self, path: Option<PathBuf>) {
+        self.announce_stamps.store_path = path;
+    }
 }
 
 impl Default for TransportConfig {
@@ -123,6 +151,7 @@ impl Default for TransportConfig {
             resource_retry_interval_secs: DEFAULT_RESOURCE_RETRY_INTERVAL_SECS,
             resource_retry_limit: DEFAULT_RESOURCE_MAX_RETRIES,
             ratchet_store_path: None,
+            announce_stamps: Default::default(),
         }
     }
 }

@@ -42,8 +42,10 @@ pub(super) async fn admit_announce_before_queue(
     iface: AddressHash,
     source: IfaceSource,
 ) -> bool {
-    let announce = match DestinationAnnounce::validate(packet) {
-        Ok(result) => result,
+    let policy = handler_arc.lock().await.stamp_policy();
+    let announce = match announce_stamps::validate_stamped(packet, policy) {
+        Ok(Some(result)) => result,
+        Ok(None) => return false,
         Err(err) => {
             let iface_manager = handler_arc.lock().await.iface_manager.clone();
             iface_manager
@@ -340,6 +342,7 @@ async fn process_announce<'a>(
                 name_hash,
                 hops: packet.header.hops,
                 interface,
+                stamp: announce.stamp,
             })
             .is_err()
     {
@@ -358,8 +361,9 @@ pub(super) async fn handle_announce<'a>(
     iface: AddressHash,
     source: IfaceSource,
 ) {
-    let announce = match DestinationAnnounce::validate(packet) {
-        Ok(result) => result,
+    let announce = match announce_stamps::validate_stamped(packet, handler.stamp_policy()) {
+        Ok(Some(result)) => result,
+        Ok(None) => return,
         Err(err) => {
             log::trace!(
                 "[transport] announce validate failed dst={} err={:?}",
@@ -391,8 +395,9 @@ pub(super) async fn handle_ingress_limited_announce<'a>(
     iface: AddressHash,
     source: IfaceSource,
 ) {
-    let announce = match DestinationAnnounce::validate(packet) {
-        Ok(result) => result,
+    let announce = match announce_stamps::validate_stamped(packet, handler.stamp_policy()) {
+        Ok(Some(result)) => result,
+        Ok(None) => return,
         Err(err) => {
             log::warn!(
                 "dropping ingress-limited announce for {} after revalidate failure: {:?}",

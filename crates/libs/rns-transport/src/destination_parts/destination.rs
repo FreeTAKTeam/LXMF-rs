@@ -15,7 +15,30 @@ impl Destination<PrivateIdentity, Input, Single> {
             deferred_proofs: false,
             proof_strategy: ProofStrategy::default(),
             proof_requested_callback: None,
+            announce_stamp: None,
         }
+    }
+
+    /// The RNS 1.6 stamp trailer appended to this destination's announces,
+    /// if one has been mined or loaded (see `destination_stamp`).
+    pub fn announce_stamp(&self) -> Option<&AnnounceStampExtension> {
+        self.announce_stamp.as_ref()
+    }
+
+    pub fn set_announce_stamp(&mut self, stamp: Option<AnnounceStampExtension>) {
+        self.announce_stamp = stamp;
+    }
+
+    /// `Destination.stamp_material()`: hash, 64-byte public key, name hash.
+    pub fn announce_stamp_material(&self) -> Vec<u8> {
+        let identity = self.identity.as_identity();
+        [
+            self.desc.address_hash.as_slice(),
+            identity.public_key_bytes(),
+            identity.verifying_key_bytes(),
+            self.desc.name.as_name_hash_slice(),
+        ]
+        .concat()
     }
 
     /// Sets whether this destination automatically proves a plain
@@ -139,6 +162,12 @@ impl Destination<PrivateIdentity, Input, Single> {
 
         let pub_key = self.identity.as_identity().public_key_bytes();
         let verifying_key = self.identity.as_identity().verifying_key_bytes();
+
+        // RNS 1.6: the stamp trailer is part of the signed app_data.
+        let stamped = self.announce_stamp.map(|stamp| {
+            [app_data.unwrap_or_default(), stamp.to_bytes().as_slice()].concat()
+        });
+        let app_data = stamped.as_deref().or(app_data);
 
         let ratchet = if self.ratchet_state.enabled {
             let now = now_secs();
@@ -281,6 +310,7 @@ impl Destination<Identity, Output, Single> {
             deferred_proofs: false,
             proof_strategy: ProofStrategy::default(),
             proof_requested_callback: None,
+            announce_stamp: None,
         }
     }
 }
@@ -300,6 +330,7 @@ impl<D: Direction> Destination<EmptyIdentity, D, Plain> {
             deferred_proofs: false,
             proof_strategy: ProofStrategy::default(),
             proof_requested_callback: None,
+            announce_stamp: None,
         }
     }
 }

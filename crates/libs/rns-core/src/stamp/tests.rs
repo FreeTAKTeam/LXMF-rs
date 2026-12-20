@@ -115,3 +115,51 @@ fn stamped_keys_are_consistent_x25519_pairs_that_validate() {
     assert_eq!(stamp_value(material, &key.public_key), value);
     assert!(!alloc::format!("{key:?}").contains("secret"));
 }
+
+#[test]
+fn announce_extension_round_trips_with_link_cost_bytes_swapped() {
+    use super::{AnnounceStampExtension, ANNOUNCE_EXTENSION_LENGTH, ANNOUNCE_EXTENSION_MARKER};
+    let extension = AnnounceStampExtension {
+        flags: 0,
+        stamp: [7; 14],
+        link_cost: StampCost::from_cost(7.75).expect("cost"),
+    };
+    let bytes = extension.to_bytes();
+    assert_eq!(bytes.len(), ANNOUNCE_EXTENSION_LENGTH);
+    assert_eq!((bytes[0], bytes[16], bytes[17]), (ANNOUNCE_EXTENSION_MARKER, 0xC0, 7));
+    let mut app_data = alloc::vec![0x91, 0xA1, 0x78];
+    app_data.extend_from_slice(&bytes);
+    assert_eq!(AnnounceStampExtension::from_app_data(&app_data), Some(extension));
+    assert_eq!(AnnounceStampExtension::from_app_data(&bytes[1..]), None);
+}
+
+#[test]
+fn announce_extension_rejects_reserved_bit_and_costs_above_cap() {
+    use super::AnnounceStampExtension;
+    let mut bytes =
+        AnnounceStampExtension { flags: 0x55, stamp: [1; 14], link_cost: StampCost::MAX }
+            .to_bytes();
+    assert!(AnnounceStampExtension::from_app_data(&bytes).is_some());
+    bytes[16] = 1; // 100 + 1/256
+    assert_eq!(AnnounceStampExtension::from_app_data(&bytes), None);
+    bytes[16] = 0;
+    bytes[17] |= 0x80;
+    assert_eq!(AnnounceStampExtension::from_app_data(&bytes), None);
+}
+
+#[test]
+fn announce_policy_only_filters_when_enforced() {
+    use super::{AnnounceStamp, AnnounceStampPolicy};
+    let unstamped = AnnounceStamp::Unstamped;
+    let default = AnnounceStampPolicy::default();
+    assert_eq!(default.required, StampCost::DESTINATION_COST);
+    assert!(default.admits(&unstamped));
+    let enforced = AnnounceStampPolicy { enforced: true, ..default };
+    assert!(!enforced.admits(&unstamped));
+    let valid = AnnounceStamp::Valid {
+        stamp: [0; 14],
+        value: value_from_digest(&[0; 32]),
+        link_cost: StampCost::LINK_REQUEST_COST,
+    };
+    assert!(enforced.admits(&valid));
+}

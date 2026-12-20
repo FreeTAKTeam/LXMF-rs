@@ -1,0 +1,152 @@
+{
+ "reference": "cff4d03fdbd6bfb63b765280cd944756ac5cce8d",
+ "reference_version": "1.6.1",
+ "mined_value": 6.0,
+ "cases": [
+  {
+   "name": "stamped_with_app_data",
+   "packet": "0100eb99fdf6ec8039cf6600b2aca4d214aa00651adf89e94d15c0d736df0774cabde4dc29d5b939bae25b231d88728bb9271d4419c741c84bb766debc0ed4d66b5ef0595648ed8925c7cd8f2d8588a62c8b0188c1e65882da4b88523f53df7f0eae006b26c6c49faba7659fe8466bf1c6b55a78495ea2bb4c4c15551e386185fa3d1e5552e93faa5e87f003f2c0ae656b45ab8c2839592a037c5b390ca1acef6ec0064750690f91a474657374c1001df3e26a71158c50989a7e6eeefec007",
+   "outcomes": [
+    {
+     "required_fp": 6016,
+     "app_data": "91a474657374c1001df3e26a71158c50989a7e6eeefec007",
+     "stamped": true,
+     "value_fp": 1875,
+     "link_cost_fp": null
+    },
+    {
+     "required_fp": 1536,
+     "app_data": "91a474657374",
+     "stamped": true,
+     "value_fp": 1875,
+     "link_cost_fp": 1984
+    },
+    {
+     "required_fp": 1280,
+     "app_data": "91a474657374",
+     "stamped": true,
+     "value_fp": 1875,
+     "link_cost_fp": 1984
+    }
+   ]
+  },
+  {
+   "name": "stamped_without_app_data",
+   "packet": "010065831742ce06857216e8e88641abef5600c00a7391559b4fb4f5e446ca377be2d6ec4a212d0480e210e816037c7abf814f1ace5bf5e298ce73afabfe3cf064dab55a5ee6e5b89d8cf589650535f10ed77ba9b4db2817910d5ca2daeab3b84f0a006b26c6c4513679266f21939d7590505dca45c12b59358863aded015d649e022ee598db8bdf52a0e70ba33a71bcf6f332a88f74af56b035107dd992e61d7afa62fba5b409c100f033723cd43111c5c2ed25a56920800c",
+   "outcomes": [
+    {
+     "required_fp": 6016,
+     "app_data": "c100f033723cd43111c5c2ed25a56920800c",
+     "stamped": true,
+     "value_fp": 1717,
+     "link_cost_fp": null
+    },
+    {
+     "required_fp": 1536,
+     "app_data": "",
+     "stamped": true,
+     "value_fp": 1717,
+     "link_cost_fp": 3200
+    }
+   ]
+  },
+  {
+   "name": "unstamped_with_app_data",
+   "packet": "010027da2915d27bf31b55fbfff297ea5f4500dff3e00231610d479cccb7f9c13752f3b062d3820703b3df24cc9ec473a5bb3efec8fc8697b6ee290a745480b0a6096e7928e571846d4d0a3ba953138b2cd7fdeaa7a9e0745ea01ef3ea2adf5c28e1006b26c6c45acd2e5527b421d6a6c18d7405284bbbf02a55dd00deb3e5d2611aa123e148a163e9e5a3eeb1ddd53b2a53951b12ccf92b4c66731d5634769ec026d7e4e0bb0e920102",
+   "outcomes": [
+    {
+     "required_fp": 6016,
+     "app_data": "920102",
+     "stamped": false,
+     "value_fp": null,
+     "link_cost_fp": null
+    }
+   ]
+  },
+  {
+   "name": "unstamped_without_app_data",
+   "packet": "0100459bbcc21c6bcb8e7c1ec59b5dd7183b00e35a5ebf1c13733b8bae060de18e7685008b1ffb2840c7ef3cdfc4cff9586254d5cfff4902ad654fa92d7e447fc6f1ca2b135ae69963eb4e35f6c89e45d925481a66b1fe279cf5937a58f067edd1eb006b26c6c4741174473c5e46ab68b13c7c61a0819b482f85ef4c76097af440ff00a4b4525aef526a1a77096cb18de3f2cf5344d24d023470f89ef50945868a9434def0ab05",
+   "outcomes": [
+    {
+     "required_fp": 6016,
+     "app_data": "",
+     "stamped": false,
+     "value_fp": null,
+     "link_cost_fp": null
+    }
+   ]
+  },
+  {
+   "name": "marker_with_reserved_bit",
+   "packet": "0100e5360b53ca15336061fedaa6f7b24d0200570535531621ccf71f8b301da04368b804b3f3fa80e54991d36c280d5192e90b7494225c8fd54b743afe51b70faa7b61e0eea85f9fb4b77c5258b3fb8d29900ee5151d1ef46106df805f070b0b4094006b26c6c40473e57c0ebf351c5023dd8def03adbd6ae2654efe86306cd85cb680fd16facaf86322b9937ebce7447b9d98f19392d87c37d9680e697c64786913093e39660778c1000102030405060708090a0b0c0d0e0085",
+   "outcomes": [
+    {
+     "required_fp": 0,
+     "app_data": "78c1000102030405060708090a0b0c0d0e0085",
+     "stamped": false,
+     "value_fp": null,
+     "link_cost_fp": null
+    }
+   ]
+  },
+  {
+   "name": "marker_with_cost_above_cap",
+   "packet": "0100f217e31552ca03958adf89a9f1229f0e001bba0f76a193af28a54b88ec1810b3e45036ab7ee095160843227bfeb1858f3a93307663b833e8c9d9def3df352c9b63309d91d6684be49c751b95e8b967bf5af90cdc5a025301ba8a2f625a05ecdb006b26c6c49070ed6ae02b7086d7414c593b02495ec2fae47b9f18bd0c4adcbfa81eca6cf1921749724ecd7f5abb5d40dde0567b95a3dbc1875b25da5a81affaa77133ed0678c1000102030405060708090a0b0c0d0e0164",
+   "outcomes": [
+    {
+     "required_fp": 0,
+     "app_data": "78c1000102030405060708090a0b0c0d0e0164",
+     "stamped": false,
+     "value_fp": null,
+     "link_cost_fp": null
+    }
+   ]
+  },
+  {
+   "name": "marker_with_cost_at_cap",
+   "packet": "0100983b618871005e85066f490474c8425300c7aaaf2e5544873a38acbf8dfc5798a4f5b300e18db69dd9f1ec5c22c25720641847320f0ee6236d9eb3e4c5eb54fe9163735a59667f62fea0e91e05f0ad1769ec0ef193b4b3505a5a32fda0d60c9f006b26c6c4b42464ab410dbcee957b1038016003854e63c60c8aa04f422acefc158bef6e56ac0f95314c449d814269848144dfc308024fccbc2b8ad143058ef57b7eb8740b78c1000102030405060708090a0b0c0d0e0064",
+   "outcomes": [
+    {
+     "required_fp": 0,
+     "app_data": "78",
+     "stamped": true,
+     "value_fp": 471,
+     "link_cost_fp": 25600
+    },
+    {
+     "required_fp": 6016,
+     "app_data": "78c1000102030405060708090a0b0c0d0e0064",
+     "stamped": true,
+     "value_fp": 471,
+     "link_cost_fp": null
+    }
+   ]
+  },
+  {
+   "name": "forged_stamp",
+   "packet": "0100d65db1a47c49f076faaeeec4af0c370c005a585ceb66e77ac0c588c639c204044695fb378865e3338855e665888cb48a25569cce2ca651a2ee59ecc65f09b6f86899a5af34388529625077e480edb4859ceab5b41f89468d21d0bfdfb24db548006b26c6c4c2456c5434f776be0c19f5564609a6c114900454d6d6aaf552a129f96c9b91f383cfc04fdc5d0c20c6eba11f9a37d93ede709d359810458387a3593e8a50180679c1070102030405060708090a0b0c0d0e8003",
+   "outcomes": [
+    {
+     "required_fp": 6016,
+     "app_data": "79c1070102030405060708090a0b0c0d0e8003",
+     "stamped": true,
+     "value_fp": 40,
+     "link_cost_fp": null
+    }
+   ]
+  },
+  {
+   "name": "short_app_data",
+   "packet": "0100904186d3a23c6491e506d256fc7b546b00d00c91f2b91ef9339afc05f17f1424fe6eb5fed5d15cd7d180166d9138f0ea293ec738cc3640d76f5d64f9fc67a8e140358ad58ae1e6569ca46a54688e31985e6e9a614b26a0f3b67b6bd3678ecf17006b26c6c4004a942adf0ba725ee906acdcfb52dc1996aef3f2df2a18905934c5f98c972ab2c765ee2147188b47b43059b4f7171a2c123a88eec6cc4007fdbfce1c2979f01c1000102030405060708090a0b0c0d0e00",
+   "outcomes": [
+    {
+     "required_fp": 0,
+     "app_data": "c1000102030405060708090a0b0c0d0e00",
+     "stamped": false,
+     "value_fp": null,
+     "link_cost_fp": null
+    }
+   ]
+  }
+ ]
+}

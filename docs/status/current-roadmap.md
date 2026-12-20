@@ -3847,3 +3847,30 @@ keys; Rust-mined stamps were checked back against the reference. Nothing on
 the wire changes yet: announce, path request and Link request stamping and
 enforcement follow in the pieces listed in
 [the plan](../goals/upstream-2026-11-parity/PLAN.md). No parity row changes.
+
+## RNS 1.6.1 announce stamps on ingest (#768 WP1, 2026-12-19)
+
+Both announce validators (`reticulum-rs-core` and `reticulum-rs-transport`)
+now read the RNS 1.6 stamp trailer after the signature check. As in Python
+`Identity.validate_announce`, a stamp that meets the required cost (23.5 by
+default) is removed from `app_data` and its value and announced Link request
+cost are reported; an insufficient or missing stamp leaves `app_data` whole.
+Python 1.6.1 peers append the trailer by default, so their announce
+`app_data` no longer reaches LXMF and other consumers with 18 extra bytes.
+Enforcement is optional and off by default. Nine announces built and judged by
+the pinned Python reference, at several required costs, are reproduced
+exactly; a Rust-stamped announce was checked back with Python. Fabric does not
+yet stamp its own announces. No parity row changes.
+
+## RNS 1.6.1 stamps on own announces (#768 WP1, 2026-12-19)
+
+`reticulumd` now stamps its own announces by default, as Python RNS 1.6.1
+does (`TransportConfig::set_announce_stamp_emission`; the bare library config
+leaves it off). Each destination mines one stamp (25.0 with Link cost 12.5 by
+default) on half the cores at niceness 16, one destination at a time, so links and
+keepalives stay on time while it mines (upstream uses every core), keeps it in `<storage>/stamps/<hash>.dstamp`,
+a file Python RNS 1.6.1 also reads and writes, and appends the 18-byte
+trailer. A destination's first-ever announce goes out unstamped at once and a
+stamped one follows when mining ends; restarts reuse the stored stamp. Stamped
+announces validate in Python 1.6.1 and in both Rust validators. No parity row
+changes.
