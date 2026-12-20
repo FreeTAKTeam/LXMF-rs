@@ -459,6 +459,25 @@ def run_case(
     return result
 
 
+FAILURE_TAIL_LINES = 60
+
+
+def print_failure_tail(result: dict[str, Any]) -> None:
+    """Echo the end of a failed case's output, so CI logs show why it failed."""
+    for stream in ("stderr", "stdout"):
+        path = ROOT / result[stream] if result.get(stream) else None
+        if path is None or not path.is_file():
+            continue
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+        tail = lines[-FAILURE_TAIL_LINES:]
+        print(
+            f"--- {result['case_id']} {stream} (last {len(tail)} of {len(lines)} lines) ---",
+            flush=True,
+        )
+        for line in tail:
+            print(line, flush=True)
+
+
 def overall_status(
     selected_cases: list[str], results: list[dict[str, Any]], preflight_errors: list[str], allow_subset: bool
 ) -> tuple[str, int]:
@@ -560,6 +579,8 @@ def main(argv: list[str] | None = None) -> int:
                 f"({results[-1]['reason']})",
                 flush=True,
             )
+            if results[-1]["status"] == "fail":
+                print_failure_tail(results[-1])
     status, exit_code = overall_status(args.selected_cases, results, preflight_errors, args.allow_subset)
     report = {
         "schema_version": SCHEMA_VERSION,
