@@ -35,6 +35,8 @@ use crate::rns::{public_identity, run_pull, Clock, PublisherService};
 use crate::store::{FsStore, PackageSource};
 use crate::REQUEST_PATH;
 
+mod announcements;
+
 const PACKAGE_TYPE: &str = "https://freetakteam.github.io/rpp/ontology#Package";
 /// Chunk size for shared files: small enough for constrained links.
 pub const SHARE_CHUNK_BYTES: usize = 64 * 1024;
@@ -95,6 +97,8 @@ fn random_16() -> [u8; 16] {
 
 /// Publishing, serving and fetching for one node identity on one transport.
 pub struct ShareNode {
+    inbox: announcements::Endpoint,
+    packages: StdMutex<HashMap<Destination, announcements::Endpoint>>,
     transport: Arc<Transport>,
     identity: PrivateIdentity,
     signer: SigningIdentity,
@@ -143,13 +147,21 @@ impl ShareNode {
             Arc::new(AllowedReaders(allowed.clone())),
             clock,
         ));
-        let node =
-            Arc::new(Self { transport, identity, signer, publisher, owners, allowed, clock });
-        let inbox = node
-            .transport
-            .add_destination(node.identity.clone(), DestinationName::new("rpp", "receive"))
+        let inbox = transport
+            .add_destination(identity.clone(), DestinationName::new("rpp", "receive"))
             .await;
         let inbox_destination = inbox.lock().await.desc.address_hash;
+        let node = Arc::new(Self {
+            inbox,
+            packages: StdMutex::default(),
+            transport,
+            identity,
+            signer,
+            publisher,
+            owners,
+            allowed,
+            clock,
+        });
         let publisher = node.publisher.clone();
         tokio::spawn(async move { publisher.run().await });
         let owners = node.owners.clone();
@@ -252,9 +264,8 @@ impl ShareNode {
         lock(&self.publisher.engine()).publish(manifest.clone(), FileSource(path));
         let destination =
             register_object(&self.transport, &self.identity, &shared.package_token).await;
-        self.transport
-            .send_announce(&destination, Some(&lookup::announce_app_data(&shared.package_token)))
-            .await;
+        lock(&self.packages).insert(package_destination, destination);
+        self.announce_package(shared).await?;
         Ok(manifest)
     }
 
