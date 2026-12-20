@@ -3889,3 +3889,15 @@ and marks unstamped requests with `0xFF` while it stamps its own. Nine
 requests built and judged by the pinned Python reference are reproduced
 exactly, and Rust-stamped requests validate in Python 1.6.1. No parity row
 changes.
+
+## RNS 1.6.1 Link request stamps (#768 WP1, 2026-12-20)
+
+Link requests now follow RNS 1.6.1. The transport remembers the Link cost each
+destination's latest validated announce carries and, when
+`TransportConfig::set_link_request_stamps` turns stamping on, as `reticulumd`
+does, draws X25519 keys off the runtime until the request key meets that
+cost, for up to 15 seconds; a search that runs out sends an ordinary request.
+A responder values every request key against its own Link cost and refuses
+misses only when enforcement is on, which is off by default. Six keys judged
+by the pinned Python reference are reproduced exactly, and Rust-stamped keys
+validate in Python 1.6.1. No parity row changes.

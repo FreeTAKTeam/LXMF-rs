@@ -117,6 +117,7 @@ async fn process_announce<'a>(
             return handler;
         }
     }
+    handler.record_link_cost(packet.destination, announce.stamp.link_cost());
     let ratchet = announce.ratchet;
     if let Some(ratchet_bytes) = ratchet {
         if let Some(store) = handler.ratchet_store.as_mut() {

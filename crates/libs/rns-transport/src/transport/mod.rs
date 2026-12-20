@@ -14,20 +14,16 @@ use std::time::Duration;
 use tokio::time;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
-use tunnels::create_tunnel_synthesize_destination;
-use tunnels::TunnelTable;
+use tunnels::{create_tunnel_synthesize_destination, TunnelTable};
 
 use tokio::sync::broadcast;
 use tokio::sync::Mutex;
 use tokio::sync::MutexGuard;
 use x25519_dalek::PublicKey;
 
-use crate::destination::link::Link;
-use crate::destination::link::LinkEvent;
-use crate::destination::link::LinkEventData;
-use crate::destination::link::LinkHandleResult;
-use crate::destination::link::LinkId;
-use crate::destination::link::LinkStatus;
+use crate::destination::link::{
+    Link, LinkEvent, LinkEventData, LinkHandleResult, LinkId, LinkStatus,
+};
 use crate::destination::DestinationAnnounce;
 use crate::destination::DestinationDesc;
 use crate::destination::DestinationHandleStatus;
@@ -64,6 +60,8 @@ pub use path_timing::PathTimingSnapshot;
 
 mod announce_limits;
 mod announce_stamps;
+mod link_request_stamps;
+pub use link_request_stamps::LinkRequestStampSettings;
 mod announce_table;
 mod diag;
 mod inbound_processing;
@@ -213,6 +211,7 @@ pub struct TransportConfig {
     ratchet_store_path: Option<PathBuf>,
     announce_stamps: announce_stamps::AnnounceStampSettings,
     path_request_stamps: path_requests::PathRequestStampSettings,
+    link_request_stamps: link_request_stamps::LinkRequestStampSettings,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -264,6 +263,7 @@ pub(crate) struct TransportHandler {
     single_in_destinations: HashMap<AddressHash, Arc<Mutex<SingleInputDestination>>>,
     single_in_destination_app_data: HashMap<AddressHash, Vec<u8>>,
     single_out_destinations: HashMap<AddressHash, Arc<Mutex<SingleOutputDestination>>>,
+    announced_link_costs: HashMap<AddressHash, rns_core::stamp::StampCost>,
     single_out_destinations_removed_total: u64,
     blackholed_identities: HashMap<AddressHash, Option<f64>>,
 

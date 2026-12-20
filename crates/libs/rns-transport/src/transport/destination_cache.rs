@@ -25,6 +25,8 @@ impl TransportHandler {
                 || self.single_in_destinations.contains_key(address)
                 || referenced.contains(address)
         });
+        let cached = &self.single_out_destinations;
+        self.announced_link_costs.retain(|address, _| cached.contains_key(address));
         self.single_out_destinations_removed_total +=
             (before - self.single_out_destinations.len()) as u64;
     }

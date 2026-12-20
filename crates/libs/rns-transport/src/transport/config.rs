@@ -25,6 +25,7 @@ impl TransportConfig {
             ratchet_store_path: None,
             announce_stamps: Default::default(),
             path_request_stamps: Default::default(),
+            link_request_stamps: Default::default(),
         }
     }
 
@@ -140,6 +141,13 @@ impl TransportConfig {
         self.path_request_stamps.emission = value;
     }
 
+    /// Link request stamping and enforcement (RNS 1.6 `STAMP_LRS`,
+    /// `ALWAYS_STAMP_LRS`, `LR_STAMPS_ENFORCED`, `LINK_STAMP_TIMEOUT`). All
+    /// off by default here.
+    pub fn set_link_request_stamps(&mut self, settings: LinkRequestStampSettings) {
+        self.link_request_stamps = settings;
+    }
+
     /// Directory for mined destination stamps (`<storage>/stamps` upstream).
     /// Without one, stamps are mined again after every restart.
     pub fn set_destination_stamp_store_path(&mut self, path: Option<PathBuf>) {
@@ -169,6 +177,7 @@ impl Default for TransportConfig {
             ratchet_store_path: None,
             announce_stamps: Default::default(),
             path_request_stamps: Default::default(),
+            link_request_stamps: Default::default(),
         }
     }
 }

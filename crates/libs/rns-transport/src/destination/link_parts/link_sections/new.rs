@@ -53,6 +53,12 @@ impl Link {
         }
     }
 
+    /// Uses `identity` for the next request, as a stamped Link request uses
+    /// the X25519 key found for it. Later restarts draw ordinary keys.
+    pub(crate) fn set_request_identity(&mut self, identity: PrivateIdentity) {
+        self.priv_identity = identity;
+    }
+
     pub fn request(&mut self) -> Packet {
         self.request_with_mtu_limit(None)
     }

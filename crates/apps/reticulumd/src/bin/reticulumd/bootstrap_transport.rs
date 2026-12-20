@@ -55,7 +55,8 @@ use rns_transport::destination::SingleInputDestination;
 use rns_transport::destination_stamp::AnnounceStampEmission;
 use rns_transport::hash::AddressHash;
 use rns_transport::transport::{
-    InboundQueueLimits, RestoredReticulumPathIdentity, Transport, TransportConfig,
+    InboundQueueLimits, LinkRequestStampSettings, RestoredReticulumPathIdentity, Transport,
+    TransportConfig,
 };
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -175,6 +176,12 @@ pub(super) async fn start_transport_and_interfaces(
         config.set_destination_stamp_store_path(Some(reticulum_storage_path.join("stamps")));
         // RNS 1.6 STAMP_PRS: stamp own path requests to PR_VALUE.
         config.set_path_request_stamp_emission(Some(StampCost::PATH_REQUEST_VALUE));
+        // RNS 1.6 STAMP_LRS: stamp Link requests to destinations that
+        // announce a Link cost.
+        config.set_link_request_stamps(LinkRequestStampSettings {
+            stamp_requests: true,
+            ..Default::default()
+        });
         let mut transport_instance = Transport::new(config);
         match transport_instance.restore_packet_hashlist(reticulum_storage_path).await {
             Ok(restored) if restored > 0 => {

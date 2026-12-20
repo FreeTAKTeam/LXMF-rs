@@ -1,0 +1,61 @@
+{
+ "reference": "cff4d03fdbd6bfb63b765280cd944756ac5cce8d",
+ "reference_version": "1.6.1",
+ "mined_value": 8.0,
+ "cases": [
+  {
+   "name": "stamped",
+   "destination": "58e733fdb0fe08fd3fe5d36d6da93517",
+   "public_key": "ffd424b8be8d00d009923e14a876c998f7bd2e0e06020bfecdfc1fc3242f1136",
+   "verifying_key": "e951bb709b66f9373f9ffb2e9fa143594f99612a974d136a4f240a7157132b02",
+   "outcomes": [
+    {
+     "required_fp": 3200,
+     "value_fp": 2048,
+     "valid": false
+    },
+    {
+     "required_fp": 2048,
+     "value_fp": 2048,
+     "valid": true
+    },
+    {
+     "required_fp": 1280,
+     "value_fp": 2048,
+     "valid": true
+    }
+   ]
+  },
+  {
+   "name": "other_destination",
+   "destination": "2794d607efaf52b730f7046149500b99",
+   "public_key": "ffd424b8be8d00d009923e14a876c998f7bd2e0e06020bfecdfc1fc3242f1136",
+   "verifying_key": "e951bb709b66f9373f9ffb2e9fa143594f99612a974d136a4f240a7157132b02",
+   "outcomes": [
+    {
+     "required_fp": 2048,
+     "value_fp": 203,
+     "valid": false
+    }
+   ]
+  },
+  {
+   "name": "unstamped",
+   "destination": "58e733fdb0fe08fd3fe5d36d6da93517",
+   "public_key": "57910c98379873dae0b88700785b9a4e4be5380f86075172752f1808d10d3349",
+   "verifying_key": "c3d72660d7732e731549784bfa0d3152c5afb8ac77b82e9373a0a4f5a05273ed",
+   "outcomes": [
+    {
+     "required_fp": 3200,
+     "value_fp": 125,
+     "valid": false
+    },
+    {
+     "required_fp": 0,
+     "value_fp": 125,
+     "valid": true
+    }
+   ]
+  }
+ ]
+}
