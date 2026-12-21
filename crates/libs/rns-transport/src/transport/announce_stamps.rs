@@ -49,32 +49,50 @@ impl TransportHandler {
 }
 
 impl Transport {
-    /// RNS 1.6 `STAMP_DESTINATIONS` for `send_announce`. A stamp already in
-    /// memory or in the store is attached at once. A destination with none
-    /// yet announces unstamped now, so peers that don't enforce stamps hear it
-    /// without delay, and a background search keeps the stamp for its next
-    /// announce. Upstream holds the announce until the stamp is found; this
-    /// sends no extra announce when the search ends, so a node never
-    /// announces at a time its own schedule did not choose.
+    /// RNS 1.6 `STAMP_DESTINATIONS` for `send_announce`. Returns whether the
+    /// announce can go out now: stamping is off, or a stamp is already in
+    /// memory or in the store.
+    ///
+    /// A destination with no stamp yet is held, as `Destination._await_stamp`
+    /// holds it upstream: RNS 1.6.2 peers enforce announce stamps by default
+    /// and drop an unstamped announce (#818). A background search mines the
+    /// stamp and sends this announce once it is found. An announce asked for
+    /// while that search runs is dropped, as upstream drops it.
     pub(super) async fn stamp_own_announce(
         &self,
         destination: &Arc<Mutex<SingleInputDestination>>,
-    ) {
+        app_data: Option<&[u8]>,
+    ) -> bool {
         let hash = destination.lock().await.desc.address_hash;
         let Some((emission, store)) = self.handler.lock().await.stamp_emission(&hash) else {
-            return;
+            return true;
         };
         if prepare_destination_stamp(destination, emission, store.as_deref()).await.is_some() {
-            return;
+            return true;
         }
         let (destination, cancel) = (destination.clone(), self.cancel.clone());
+        let handler = self.handler.clone();
+        let app_data = app_data.map(<[u8]>::to_vec);
         tokio::spawn(async move {
             match ensure_destination_stamp(&destination, emission, store.as_deref(), &cancel).await
             {
-                Ok(_) | Err(StampMiningError::Pending | StampMiningError::Cancelled) => {}
+                Ok(_) => {
+                    let packet = destination.lock().await.announce(OsRng, app_data.as_deref());
+                    match packet {
+                        Ok(packet) => handler.lock().await.send_packet(packet).await,
+                        Err(error) => {
+                            log::warn!("[tp] held announce for {hash} not sent: {error:?}")
+                        }
+                    }
+                }
+                Err(StampMiningError::Pending) => {
+                    log::debug!("[tp] announce for {hash} dropped while its stamp is mined")
+                }
+                Err(StampMiningError::Cancelled) => {}
                 Err(StampMiningError::Failed) => log::warn!("[tp] announce stamp mining failed"),
             }
         });
+        false
     }
 }
 

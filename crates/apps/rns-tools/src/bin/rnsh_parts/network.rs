@@ -56,6 +56,8 @@ pub(crate) async fn run(cli: &Cli) -> io::Result<i64> {
     config.set_path_request_timeout_secs(timeout_secs);
     config.set_link_proof_timeout_secs(timeout_secs.max(30));
     config.set_resource_retry_interval_secs(1);
+    // RNS 1.6.2 peers enforce announce, path request and Link request stamps.
+    config.enable_network_stamp_emission(None);
     let transport = Arc::new(Transport::new(config));
     let destination =
         transport.add_destination(identity.clone(), DestinationName::new_app("rnsh")).await;

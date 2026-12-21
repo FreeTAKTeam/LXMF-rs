@@ -56,7 +56,10 @@ async fn run_async(cli: &Cli) -> io::Result<()> {
     let root = cli.root.canonicalize()?;
     let identity = load_identity(cli)?;
     let identity_hash = *identity.address_hash();
-    let transport = Arc::new(Transport::new(TransportConfig::new("rngit", &identity, true)));
+    let mut config = TransportConfig::new("rngit", &identity, true);
+    // RNS 1.6.2 peers enforce announce, path request and Link request stamps.
+    config.enable_network_stamp_emission(None);
+    let transport = Arc::new(Transport::new(config));
     let destination = transport
         .add_destination(identity.clone(), DestinationName::new("nomadnetwork", "node"))
         .await;
