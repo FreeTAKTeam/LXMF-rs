@@ -1,9 +1,12 @@
 # Current Roadmap Status
 
-Fabric v0.18.0 is being prepared from merged fixes; its release remains gated
-on passing required checks. Current Python parity is planned for v0.19.0. See
-the [v0.18.0 candidate notes](../release-notes-v0.18.0.md) for qualification
-limits and unresolved interoperability evidence.
+Fabric v0.19.0 is being prepared from merged changes; its release remains
+gated on passing required checks. It adds RNS 1.6.1 network stamps (#768 WP1)
+toward current Python parity, without claiming full parity. See the
+[v0.19.0 candidate notes](../release-notes-v0.19.0.md) for qualification limits.
+
+The 2026-12-17 Fabric v0.18.0 release aligns packages on `0.18.0`; see the
+[v0.18.0 release notes](../release-notes-v0.18.0.md).
 
 The 2026-11-22 Fabric v0.17.0 release aligns the daemon, SDK and public
 packages on `0.17.0` and is the first release under the Fabric project name
