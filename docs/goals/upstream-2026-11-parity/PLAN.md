@@ -105,6 +105,11 @@ unexpanded workblock before trying the expanded one.
    fractional target announced by a peer is rounded up, which the stamp then
    exceeds), and its announces carry whole costs without the transitional
    exact slots, which LXMF 1.3.1 readers fall back from. RPC status still
-   shows the whole costs of slots 1 and 5.
+   shows the whole costs of slots 1 and 5. The same branch adds the first
+   strict-peer evidence for piece 5: a Verify step runs the six Direct,
+   Opportunistic and Propagated messaging cases against Python RNS 1.6.1 /
+   LXMF 1.3.1 with `[stamps] enforce_stamps = yes`
+   (`LXMF_COMPAT_ENFORCE_STAMPS=1` in `python-lxmd-rust-lxmd-smoke.sh`, which
+   checks the setting with the reference's own config parser).
 
 Pieces 2 to 4 depend only on piece 1; 2b and 4 also need the Link cost that 2 records.

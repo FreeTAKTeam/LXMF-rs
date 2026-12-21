@@ -3936,5 +3936,9 @@ one up, which a stamp then always meets. `reticulumd` announces a 3.25 Link
 request cost on its LXMF delivery and propagation destinations, as
 `LXMRouter` does, through the new `Transport::set_destination_link_cost`.
 Rust still mines against the expanded workblock and announces whole costs
-without the transitional exact slots. No parity row changes; the strict
-Python 1.6.1 / LXMF 1.3.1 peer test (piece 5) is still open.
+without the transitional exact slots. Verify now also runs the Direct,
+Opportunistic and Propagated messaging cases in both directions against the
+pinned Python RNS 1.6.1 and LXMF 1.3.1 with `[stamps] enforce_stamps = yes`,
+so every announce, path request and Link request Rust sends must carry a
+valid stamp; all six pass. No parity row changes; the rest of piece 5
+(daemon options, RPC fields, the full matrix) is still open.
