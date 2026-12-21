@@ -1,7 +1,7 @@
 use super::delivery_events::{
-    annotate_inbound_signature_status, emit_inbound_drop_event,
+    annotate_inbound_signature_status, drop_if_source_blackholed, emit_inbound_drop_event,
     emit_propagation_duplicate_drop_event, emit_propagation_predecode_drop_event,
-    InboundDeliveryKind, InboundDropEvent,
+    InboundDeliveryKind, InboundDropEvent, InboundSourceCheck,
 };
 use super::*;
 use lxmf::inbound_decode::InboundPayloadMode;
@@ -285,7 +285,18 @@ async fn try_accept_local_propagated_message(
         (destination_hash, wire)
     };
     let raw_destination_hex = hex::encode(destination_hash);
-
+    let source_check = InboundSourceCheck {
+        delivery_kind: InboundDeliveryKind::Propagation,
+        raw_destination_hex: raw_destination_hex.as_str(),
+        destination: destination_hash,
+        payload: &wire,
+        payload_mode: InboundPayloadMode::FullWire,
+    };
+    if drop_if_source_blackholed(daemon, signature_transport, source_check).await {
+        // Python still records the transient as locally delivered.
+        daemon.mark_local_propagation_processed(transient_id)?;
+        return Ok(LocalPropagationOutcome::Accepted { counted: true });
+    }
     let stamp_status = match evaluate_inbound_stamp_policy(
         daemon,
         destination_hash,

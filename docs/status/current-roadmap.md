@@ -165,8 +165,10 @@ with its existing explicit divergences (79 pass, three peer failures and two
 dependency-blocked cases), not an 84-case pass. Workspace tests and all-feature Clippy pass. The
 release-check reaches the pre-existing published ZeroMQ/UUID dependency conflict;
 it does not pass and no release readiness is claimed. The
-[accumulated delta ledger](lxmf-1.2.0-delta.md) preserves file-export,
-source-blackhole and autonomous-peer gaps. See the
+[accumulated delta ledger](lxmf-1.2.0-delta.md) preserves the default-size,
+persistence and autonomous-peer gaps. Atomic per-message file export and the
+inbound source-identity blackhole drop are now implemented locally with focused
+Rust tests; no Python interop is claimed for them. See the
 [LXMF target-work boundary](lxmf-parity-matrix.md#lxmf-120-software-qualification-issue-648).
 
 Item 4 checkpoint stabilization on 2026-10-23 also corrects generated Type 1
