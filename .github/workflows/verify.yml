@@ -21,6 +21,9 @@ env:
   PYTHON_RETICULUM_FEATURE_REF: 7f2b3b9b524c9386316379af1313b43a5e4f7a5d
   PYTHON_LXMF_REF: 727830cefda83d9c6e3982b48675425f3f988f9c
   PYTHON_LXMF_FEATURE_REF: c3ff2d6dc2f256daab896dadc044dd5a913ecbb7
+  # RNS 1.6.1 / LXMF 1.3.1 network stamp target (#768, R3AKT #3).
+  PYTHON_RETICULUM_STAMPS_REF: cff4d03fdbd6bfb63b765280cd944756ac5cce8d
+  PYTHON_LXMF_STAMPS_REF: 7dfc8353541f46e1c5aceab4849136dc28bb7855
 
 jobs:
   python-compat:
@@ -175,6 +178,22 @@ jobs:
           cargo test -p rns-tools --test rngit_python_interop \
             rns_1_5_5_markdown_download::python_1_5_5_link_receives_converted_markdown_download \
             -- --ignored --exact --nocapture
+
+      - name: Checkout pinned Python Reticulum 1.6.1 stamp target
+        if: ${{ matrix.suite == 'compatibility' }}
+        uses: actions/checkout@v4
+        with:
+          repository: markqvist/Reticulum
+          ref: ${{ env.PYTHON_RETICULUM_STAMPS_REF }}
+          path: Reticulum-stamps
+
+      - name: Checkout pinned Python LXMF 1.3.1 stamp target
+        if: ${{ matrix.suite == 'compatibility' }}
+        uses: actions/checkout@v4
+        with:
+          repository: markqvist/LXMF
+          ref: ${{ env.PYTHON_LXMF_STAMPS_REF }}
+          path: LXMF-stamps
 
       - name: Checkout pinned Python LXMF 1.2 feature target
         uses: actions/checkout@v4
@@ -441,6 +460,8 @@ jobs:
           /Reticulum/
           /Reticulum-feature/
           /Reticulum-parity/
+          /Reticulum-stamps/
+          /LXMF-stamps/
           /reticulum-conformance/
           EOF
           git status --short
@@ -460,6 +481,35 @@ jobs:
             --all \
             --output target/interop/python-compat-matrix/verify-${{ github.run_id }}/matrix.json \
             --timeout 420
+
+      - name: Run messaging cases against strict-stamp Python RNS 1.6.1 / LXMF 1.3.1
+        if: ${{ matrix.suite == 'compatibility' }}
+        env:
+          RETICULUM_PY_REPO: ${{ github.workspace }}/Reticulum-stamps
+          LXMF_PY_REPO: ${{ github.workspace }}/LXMF-stamps
+          LXMF_PY_COMPAT_HARNESS: ${{ github.workspace }}/tools/scripts/python_compat_harness.py
+          LXMF_PYTHON_BIN: python
+          LXMF_COMPAT_ENFORCE_STAMPS: "1"
+        run: |
+          test "$(git -C "$RETICULUM_PY_REPO" rev-parse HEAD)" = "$PYTHON_RETICULUM_STAMPS_REF"
+          test "$(git -C "$LXMF_PY_REPO" rev-parse HEAD)" = "$PYTHON_LXMF_STAMPS_REF"
+          failed=()
+          for case in direct_rust_to_python direct_python_to_rust \
+            opportunistic_rust_to_python opportunistic_python_to_rust \
+            propagated_rust_to_python propagated_python_to_rust; do
+            echo "::group::strict-stamp ${case}"
+            if python3 tools/scripts/python_compat_harness.py "${case}"; then
+              echo "[strict-stamps] ${case}: pass"
+            else
+              echo "[strict-stamps] ${case}: fail"
+              failed+=("${case}")
+            fi
+            echo "::endgroup::"
+          done
+          if (( ${#failed[@]} )); then
+            echo "::error::strict-stamp cases failed: ${failed[*]}"
+            exit 1
+          fi
 
       - name: Run pinned Python rngit pages and media interoperability
         if: ${{ matrix.suite == 'tools' }}

@@ -1157,10 +1157,19 @@ chmod +x "${PY_DIR}/on_inbound.sh"
 
 RUST_CONTROL_IDENTITY_HASH=""
 
+# LXMF_COMPAT_ENFORCE_STAMPS=1 runs the Python nodes with RNS 1.6.1
+# `enforce_stamps = yes` (STAMPS_ENFORCED and LR_STAMPS_ENFORCED), so every
+# announce, path request and Link request Rust sends must carry a valid stamp.
+PY_ENFORCE_STAMPS_LINE=""
+if [[ "${LXMF_COMPAT_ENFORCE_STAMPS:-0}" == "1" ]]; then
+  PY_ENFORCE_STAMPS_LINE="  enforce_stamps = yes"
+fi
+
 cat > "${PY_RNS_DIR}/config" <<EOF
 [reticulum]
   enable_transport = true
   share_instance = yes
+${PY_ENFORCE_STAMPS_LINE}
   # Use the per-case ports below on platforms whose default is a shared Unix socket.
   shared_instance_type = tcp
   shared_instance_port = ${PY_SHARED_INSTANCE_PORT}
@@ -1183,6 +1192,7 @@ cat > "${PY_SENDER_RNS_DIR}/config" <<EOF
 [reticulum]
   enable_transport = true
   share_instance = no
+${PY_ENFORCE_STAMPS_LINE}
   discover_interfaces = false
   autoconnect_discovered_interfaces = 0
 
