@@ -96,3 +96,45 @@ the discovery/IFAC, lifecycle, and Link changes above. Documentation/editorial
 changes and Python-specific implementation details are not independent Rust
 features. #608–#614 remain visible parity follow-ups; #616 physical, client,
 and public-network acceptance stays outside this feature update.
+
+## #649 residual
+
+This section closes out the unticked
+[#649](https://github.com/FreeTAKTeam/LXMF-rs/issues/649) checkboxes against
+the same exact 1.5.5 tag. Each row is judged from the current code and tests,
+not from search misses. "Here" means the `corvo/rns-1.5.5-residual` change.
+
+| #649 checkbox | Disposition | Evidence or reason |
+| --- | --- | --- |
+| 1. Test attach, repeated detach, reload, unknown interface, failed configuration, reconnection; cleanup, unrelated traffic, monitoring | Done (implemented here for the gaps) | Existing: `named_management_attaches_reloads_and_detaches_real_tcp_listener`, `named_management_failed_reload_restores_previous_listener`, `named_management_failed_startup_leaves_interface_detached`, `named_management_rejects_missing_and_unsupported_names`, and `native_owner_detach_suppresses_wakeups_until_successful_configured_attach` (discovery observations and a failed configured attach cannot resurrect an operator-detached interface). Here: `named_management_repeated_detach_unknown_names_and_reattach_leave_bystander_running` (second detach and reload after detach return NotFound, unknown names for all three operations, an unparsable config file starts nothing, an unrelated listener and its accepted child keep accepting, reattach accepts again, child workers drop with their parent) and `named_management_detached_reconnecting_client_never_dials_again` (the 1.5.5 TCP client detached-reconnect fix). Bounded to the four live-managed kinds. |
+| 1. Configuration inheritance, including `internal_forced`, across reload and spawned interfaces | Done (implemented here) | `internal_forced` is not configuration: it lets Discovery call detach/attach/reload while `enable_interface_management` is off. Rust keeps that switch only at the operator entry (`named_management::dispatch`); native discovery admission, bootstrap disable and automatic teardown call the owner directly. Here: `disabled_interface_management_refuses_operators_but_not_native_discovery`. Inheritance across reload: `named_management_reload_publishes_new_inherited_policy_to_accepted_children`. |
+| 2. Discovery decoding, persisted metadata, CLI display, admission policy, versions, stale, duplicates, override | Done before this change | `rns_1_5_5` discovery tests and the item-4 78-case qualification, endpoint and collision comparison recorded above and in [DISCOVERY.md](../goals/open-issues-2026-10/DISCOVERY.md). |
+| 2. Both discovery directions with a Python 1.5.5 peer | Done before this change | The three exact-target Python process cases above (both default policies and the explicit override, honest LXMF-rs metadata). |
+| 2. Windows/macOS carrier selection, manual detach, IFAC fields, `"None"`, I2P suffix | Partly done; platform part remains | IFAC empty/`None` sanitation, legacy record and `.b32.i2p` are covered above; manual detach coordination is the monitoring row. Windows/macOS auto-connect carrier selection needs those hosts and stays under #616. |
+| 3. Request timeout/rejection before and after delivery acknowledgement, pending removal, one terminal callback | Done before this change | Item-4 receipt book: `frozen_1_5_5_request_pending_guards_ack_and_resource_delivery`, `signed_request_packet_ack_keeps_sent_stops_timer_and_cannot_reopen_rejection`, `oversized_response_cannot_reopen_the_same_request_with_a_later_valid_packet`, `existing_link_maintenance_expires_sent_packet_and_delivered_resource_requests`, `receiving_request_ignores_pending_timeout_and_size_rejection_callbacks`; see [REQUESTS.md](../goals/open-issues-2026-10/REQUESTS.md). |
+| 3. Boundary tests: ingress-control watermarks, announce-cap fraction, inherited child properties | Done (implemented here); watermark not applicable | The 1.5.5 watermark change fixes Backbone's epoll data-plane ingress throttle (`DP_IC_MID_WM` producer selection excluding local clients). Rust has no Backbone producer throttle; its per-class bounded inbound queues are covered by the `rns_1_5_inbound_queues_*` tests, so there is no equivalent boundary to test. Here: `rns_1_5_5_announce_cap_percentage_is_normalized_to_a_fraction` (cap 1/2/50/100% gives `tx_time / fraction`), `rns_1_5_5_spawned_children_inherit_path_and_announce_properties`, `rns_1_5_5_live_parent_update_reaches_existing_and_later_children`, `rns_1_5_5_configured_child_properties_reach_spawned_children`. |
+| 3. Immediate incoming traffic during shared/local-client initialization and reconnect | Partly done; remains | Rust registers the local client channel (owner, forced bitrate) before the stream worker runs, as recorded above, and `local_unix_connect_client_retries_initial_connect_and_reconnects_after_close` covers reconnect. A test that injects traffic in the first poll of a fresh and a reconnected shared-instance client is still open. |
+| 4. rngit converted downloads, filter counts, empty/error cases | Done before this change | Release evidence above (exact-tag Python Link download in Verify CI, readable workdoc counts). |
+| Completion: release commit, owner, disposition, evidence per delta | Done | The table at the top of this ledger and this table. |
+| Completion: exact-reference Python to Rust request, discovery, interface lifecycle and LXMF delivery checks | Partly done; remains | Request and discovery have exact-target Python process evidence. Live interface management has only Rust-side tests; no Python `rnstatus --attach/--detach/--reload` against a Rust daemon trace exists yet. |
+| Completion: update delta/parity documentation | Done | This section, the parity matrix and the roadmap. |
+
+### New behavior in this change
+
+`recursive_prs` was the one inherited 1.5.5 child property Rust did not have
+at all. It is now a per-interface `InterfaceSharedConfig` field parsed on the
+startup and hot-apply routes, copied onto virtual and accepted children, and
+read through one `UnknownPathSearch` policy shared by inbound admission and the
+path-request handler. As in `Transport.path_request`, it is checked before the
+mode gates, so a boundary interface with `recursive_prs` searches without the
+boundary-only filter. Regressions:
+`rns_1_5_5_recursive_prs_searches_from_full_and_accepted_children`,
+`rns_1_5_5_recursive_prs_on_boundary_drops_the_boundary_mode_filter` and
+`rns_1_5_5_unknown_path_search_follows_reference_precedence`. Python copies
+child attributes once at spawn; Rust also republishes a later hot-applied
+parent policy onto registered children, as it already does for mode, gravity
+and pacing.
+
+The announce cap stays an integer percentage (1 to 100) in Rust configuration.
+Python accepts any float above 0 up to 100, so a fractional cap such as 0.5
+is still rejected by the Rust config parser; this is recorded, not changed.

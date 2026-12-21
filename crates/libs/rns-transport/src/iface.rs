@@ -77,3 +77,7 @@ mod live_child_policy;
 #[cfg(test)]
 #[path = "iface/tests/announce_queue_capacity.rs"]
 mod announce_queue_capacity;
+
+#[cfg(test)]
+#[path = "iface/tests/rns_1_5_5_child_properties.rs"]
+mod rns_1_5_5_child_properties;

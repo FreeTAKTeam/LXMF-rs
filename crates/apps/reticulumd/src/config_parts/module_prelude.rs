@@ -199,6 +199,8 @@ pub struct InterfaceConfig {
     #[serde(default)]
     pub announces_to_internal: Option<bool>,
     #[serde(default)]
+    pub recursive_prs: Option<bool>,
+    #[serde(default)]
     pub ignore_config_warnings: Option<bool>,
     #[serde(default, deserialize_with = "deserialize_ifac_size")]
     pub ifac_size: Option<u64>,

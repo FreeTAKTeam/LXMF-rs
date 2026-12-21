@@ -255,3 +255,48 @@ async fn configured_bitrate_and_cap_override_the_kind_default() {
     .expect("configured root");
     assert_eq!(manager.announce_pacing(&address), Some((100_000_000, 7)));
 }
+
+/// Issue #649: RNS 1.5.5 copies `recursive_prs`, both internal-announce
+/// flags and the announce cap onto spawned children. The whole operator path
+/// (TOML, settings map, configured root, spawned child) carries them.
+#[tokio::test]
+async fn rns_1_5_5_configured_child_properties_reach_spawned_children() {
+    let config = reticulum_daemon::config::DaemonConfig::from_toml(
+        r#"
+interfaces = [
+  { type = "tcp_server", enabled = true, name = "spawner", host = "127.0.0.1", port = 4242, recursive_prs = true, announces_from_internal = false, announces_to_internal = true, announce_cap = 7 },
+  { type = "tcp_server", enabled = true, name = "default", host = "127.0.0.1", port = 4243 }
+]
+"#,
+    )
+    .expect("parse inherited child properties");
+    let spawner = &config.interfaces[0];
+    assert_eq!(spawner.recursive_prs, Some(true));
+    let settings = spawner.settings_json().expect("settings");
+    assert_eq!(settings["recursive_prs"], true);
+    assert_eq!(config.interfaces[1].recursive_prs, None, "unset means the reference default");
+    assert!(config.interfaces[1].settings_json().expect("settings").get("recursive_prs").is_none());
+
+    let mut manager = InterfaceManager::new(8);
+    let root = spawn_configured(
+        &mut manager,
+        ConfiguredCarrier(0),
+        |_| async {},
+        IfaceRole::Unicast,
+        spawner,
+    )
+    .expect("configured root");
+    let child =
+        manager.spawn_inheriting(root, ConfiguredCarrier(1), |_| async {}).expect("spawned child");
+    for address in [root, child] {
+        let shared = manager.shared_config(&address).expect("registered");
+        assert_eq!(shared.recursive_prs, Some(true));
+        assert_eq!(shared.announces_from_internal, Some(false));
+        assert_eq!(shared.announces_to_internal, Some(true));
+        assert_eq!(manager.announce_pacing(&address), Some((10_000_000, 7)));
+        assert_eq!(
+            manager.unknown_path_search(&address),
+            Some(rns_transport::iface::UnknownPathSearch::AllInterfaces)
+        );
+    }
+}

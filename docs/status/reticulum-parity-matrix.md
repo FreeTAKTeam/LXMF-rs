@@ -1015,6 +1015,12 @@ this node over a boundary unless that boundary sets `announces_to_internal`.
 Applying shared config to a live interface reaches the virtual children already
 registered on it, so a discovered peer carries the new policy without being
 recreated.
+Per-interface `recursive_prs` now parses on the same two routes, is inherited
+by virtual and accepted children as RNS 1.5.5 copies it onto spawned
+interfaces, and makes an unknown path request search from any mode ahead of the
+boundary-only filter, as in `Transport.path_request` (#649 residual,
+[delta ledger](rns-1.5.5-delta.md#649-residual)). Fractional `announce_cap`
+percentages below 1 remain unsupported by the Rust config parser.
 Duplicate filtering now matches two additional pinned-reference cases: attached
 shared-instance clients defer duplicate rejection to their owner, while a
 standalone transport suppresses an exact repeated `LinkRequest`. Both have

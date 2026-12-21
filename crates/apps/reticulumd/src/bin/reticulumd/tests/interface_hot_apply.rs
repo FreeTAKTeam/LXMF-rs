@@ -29,6 +29,8 @@ mod issue_608_record_publication;
 mod issue_608_udp_bind_retry;
 #[path = "interface_hot_apply/named_management.rs"]
 mod named_management;
+#[path = "interface_hot_apply/named_management_residual.rs"]
+mod named_management_residual;
 #[path = "interface_hot_apply/tcp_runtime_settings.rs"]
 mod tcp_runtime_settings;
 
