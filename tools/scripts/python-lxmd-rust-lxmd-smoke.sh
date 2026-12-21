@@ -417,9 +417,12 @@ records = json.loads((root / "rust-announces.json").read_text())["announces"]
 record = next((row for row in records if row["peer"] == peer), None)
 if record is None or not record.get("app_data_hex"):
     raise SystemExit(75)
-target = os.environ.get("LXMF_COMPAT_REFERENCE_PROFILE", "baseline") == "lxmf-1.2.0"
+# The lxmd version each LXMF reference profile announces in its metadata;
+# the baseline pin announces none.
+target = {"lxmf-1.2.0": "1.2.0", "lxmf-1.3.1": "1.3.1"}.get(
+    os.environ.get("LXMF_COMPAT_REFERENCE_PROFILE", "baseline"))
 proof = propagation_metadata(bytes.fromhex(record["app_data_hex"]),
-                             "lxmd" if target else None, "1.2.0" if target else None)
+                             "lxmd" if target else None, target)
 for key, value in zip(("stamp_cost", "stamp_cost_flexibility", "peering_cost"), proof["stamp_costs"]):
     assert record[key] == value, record
 if target:
@@ -427,7 +430,7 @@ if target:
     if observed is None:
         raise SystemExit(75)
     assert observed["metadata"]["254"] == "lxmd", observed
-    assert observed["metadata"]["0"] == "1.2.0", observed
+    assert observed["metadata"]["0"] == target, observed
 proof["peer"] = peer
 print(json.dumps(proof))
 PY
@@ -1158,18 +1161,18 @@ chmod +x "${PY_DIR}/on_inbound.sh"
 RUST_CONTROL_IDENTITY_HASH=""
 
 # LXMF_COMPAT_ENFORCE_STAMPS=1 runs the Python nodes with RNS 1.6.1
-# `enforce_stamps = yes` (STAMPS_ENFORCED and LR_STAMPS_ENFORCED), so every
-# announce, path request and Link request Rust sends must carry a valid stamp.
-PY_ENFORCE_STAMPS_LINE=""
+# `[stamps] enforce_stamps = yes` (STAMPS_ENFORCED and LR_STAMPS_ENFORCED), so
+# every announce, path request and Link request Rust sends must carry a valid
+# stamp.
+PY_STAMPS_SECTION=""
 if [[ "${LXMF_COMPAT_ENFORCE_STAMPS:-0}" == "1" ]]; then
-  PY_ENFORCE_STAMPS_LINE="  enforce_stamps = yes"
+  PY_STAMPS_SECTION=$'[stamps]\n  enforce_stamps = yes\n'
 fi
 
 cat > "${PY_RNS_DIR}/config" <<EOF
 [reticulum]
   enable_transport = true
   share_instance = yes
-${PY_ENFORCE_STAMPS_LINE}
   # Use the per-case ports below on platforms whose default is a shared Unix socket.
   shared_instance_type = tcp
   shared_instance_port = ${PY_SHARED_INSTANCE_PORT}
@@ -1177,6 +1180,7 @@ ${PY_ENFORCE_STAMPS_LINE}
   discover_interfaces = false
   autoconnect_discovered_interfaces = 0
 
+${PY_STAMPS_SECTION}
 [logging]
   loglevel = 4
 
@@ -1192,10 +1196,10 @@ cat > "${PY_SENDER_RNS_DIR}/config" <<EOF
 [reticulum]
   enable_transport = true
   share_instance = no
-${PY_ENFORCE_STAMPS_LINE}
   discover_interfaces = false
   autoconnect_discovered_interfaces = 0
 
+${PY_STAMPS_SECTION}
 [logging]
   loglevel = 4
 
@@ -1206,6 +1210,19 @@ ${PY_ENFORCE_STAMPS_LINE}
     target_host = ${RUST_TRANSPORT_HOST}
     target_port = ${RUST_TRANSPORT_PORT}
 EOF
+
+if [[ -n "${PY_STAMPS_SECTION}" ]]; then
+  # Read both configs with the reference's own parser, as Reticulum.py does,
+  # so a misplaced option cannot leave enforcement silently off.
+  "${PYTHON_BIN}" - "${PY_RNS_DIR}/config" "${PY_SENDER_RNS_DIR}/config" <<'PY'
+import sys
+from RNS.vendor.configobj import ConfigObj
+for path in sys.argv[1:]:
+    config = ConfigObj(path)
+    assert config["stamps"].as_bool("enforce_stamps"), path
+print("[python-lxmd-rust-lxmd-smoke] Python stamp enforcement configured")
+PY
+fi
 
 cargo build "${RUST_DAEMON_PROFILE[@]}" -p reticulumd --bin reticulumd --quiet
 cargo build "${RUST_DAEMON_PROFILE[@]}" -p lxmf-cli --bin lxmd --quiet
