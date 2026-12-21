@@ -60,8 +60,7 @@ pub fn canonical_propagation_transient_bytes(
     let stamp = &transient_data[split_at..];
 
     let transient_hash = Sha256::digest(lxm_data);
-    let workblock = propagation_stamp_workblock(transient_hash.as_slice());
-    if !propagation_stamp_valid(stamp, target_cost, workblock.as_slice()) {
+    if !propagation_stamp_meets(transient_hash.as_slice(), stamp, target_cost) {
         return Err(std::io::Error::new(
             std::io::ErrorKind::PermissionDenied,
             "invalid propagation stamp",
@@ -100,8 +99,7 @@ pub fn propagation_payload_hash_input(
     })?;
 
     let transient_hash = Sha256::digest(lxm_data);
-    let workblock = propagation_stamp_workblock(transient_hash.as_slice());
-    if !propagation_stamp_valid(stamp, target_cost, workblock.as_slice()) {
+    if !propagation_stamp_meets(transient_hash.as_slice(), stamp, target_cost) {
         return Err(std::io::Error::new(
             std::io::ErrorKind::PermissionDenied,
             "invalid propagation stamp",
@@ -118,6 +116,19 @@ pub fn split_propagation_stamp(transient_data: &[u8]) -> Option<(&[u8], &[u8])> 
 
     let split_at = transient_data.len() - PROPAGATION_STAMP_SIZE;
     Some((&transient_data[..split_at], &transient_data[split_at..]))
+}
+
+/// LXMF 1.3.1 `validate_pn_stamp`: the non-expanded workblock (the transient
+/// hash itself) first, then the propagation workblock, at the RNS 1.6.1
+/// target for `target_cost`.
+fn propagation_stamp_meets(transient_hash: &[u8], stamp: &[u8], target_cost: u32) -> bool {
+    lxmf_core::stamp::validate_against_workblocks(
+        transient_hash,
+        PROPAGATION_STAMP_WORKBLOCK_ROUNDS,
+        stamp,
+        lxmf_core::stamp::cost_from_integer(target_cost),
+    )
+    .is_some()
 }
 
 pub fn propagation_stamp_workblock(material: &[u8]) -> Vec<u8> {
