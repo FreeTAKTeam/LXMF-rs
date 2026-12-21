@@ -12,13 +12,13 @@
 //! target 16, flexibility 3, i.e. minimum accepted 13) reject such messages
 //! with `ERROR_INVALID_STAMP`.
 //!
-//! LXMF 1.3.2 mines every stamp kind over the non-expanded workblock (the
-//! stamp material itself) at the exact fractional cost; see [`mining`]. Each
-//! kind also has a legacy expanded workblock — delivery stamps
+//! Each stamp kind has an expanded workblock — delivery stamps
 //! ([`WORKBLOCK_EXPAND_ROUNDS`]), propagation stamps
 //! ([`PROPAGATION_WORKBLOCK_EXPAND_ROUNDS`]) and peering keys
-//! ([`PEERING_WORKBLOCK_EXPAND_ROUNDS`]) — that validators still accept
-//! during the upstream transition, built by [`stamp_workblock`].
+//! ([`PEERING_WORKBLOCK_EXPAND_ROUNDS`]) — built by [`stamp_workblock`].
+//! Validation accepts the non-expanded workblock LXMF 1.3.2 mines over and
+//! then the expanded one; Rust mines over the expanded one at the exact
+//! fractional cost so older peers accept its stamps too (see `mining`).
 
 mod delivery;
 mod mining;
@@ -49,7 +49,7 @@ use hkdf::Hkdf;
 pub use rns_core::stamp::{StampCost, StampValue};
 use sha2::{Digest, Sha256};
 
-use mining::{mine_non_expanded, mineable_cost};
+use mining::{mine, mineable_cost};
 
 /// Size in bytes of an LXMF propagation stamp
 /// (`RNS.Identity.HASHLENGTH // 8`).
@@ -61,8 +61,8 @@ pub const PROPAGATION_STAMP_SIZE: usize = 32;
 /// (`PROPAGATION_COST - PROPAGATION_COST_FLEX` = 13).
 pub const DEFAULT_PROPAGATION_STAMP_COST: u32 = 16;
 
-/// `LXStamper.WORKBLOCK_EXPAND_ROUNDS_PN_LEGACY`: the legacy expanded
-/// propagation-stamp workblock, still accepted on ingest but no longer mined.
+/// `LXStamper.WORKBLOCK_EXPAND_ROUNDS_PN_LEGACY`: the expanded
+/// propagation-stamp workblock, which Rust mines over.
 pub const PROPAGATION_WORKBLOCK_EXPAND_ROUNDS: usize = 1000;
 
 /// Maximum stamp cost a value can carry: the stamp value is the number of
@@ -82,9 +82,8 @@ pub const MAX_MINEABLE_STAMP_COST: u32 = MAX_STAMP_COST - 1;
 /// + msgpack struct overhead.
 const LXMF_OVERHEAD: usize = (2 * 16) + 64 + 8 + 8;
 
-/// Generates a propagation stamp reaching `stamp_cost` for the given
-/// transient id, mirroring LXMF 1.3.2 `LXStamper.generate_stamp` (non-expanded
-/// workblock, 32-byte stamp). Returns `None` when `stamp_cost` exceeds
+/// Generates a 32-byte propagation stamp reaching `stamp_cost` for the given
+/// transient id over the expanded propagation workblock. Returns `None` when `stamp_cost` exceeds
 /// [`MAX_MINEABLE_STAMP_COST`] or if the nonce space is exhausted, which is
 /// unreachable for realistic costs.
 pub fn generate_propagation_stamp(transient_id: &[u8; 32], stamp_cost: u32) -> Option<Vec<u8>> {
@@ -116,15 +115,14 @@ pub fn generate_propagation_stamp_with_value_until_cancelled(
         .map(|(stamp, value)| (stamp, value.integer()))
 }
 
-/// LXMF 1.3.2 propagation stamp at a fractional cost, such as the 22.5 a
-/// Python propagation node announces: mined over the non-expanded workblock
-/// until `SHA-256(transient_id ‖ stamp)` meets the cost's target.
+/// Propagation stamp at a fractional cost, such as the 22.5 a Python LXMF
+/// 1.3.2 propagation node announces.
 pub fn generate_propagation_stamp_for_cost(
     transient_id: &[u8; 32],
     cost: StampCost,
     cancelled: impl FnMut() -> bool,
 ) -> Option<(Vec<u8>, StampValue)> {
-    mine_non_expanded(transient_id, cost, PROPAGATION_STAMP_SIZE, cancelled)
+    mine(transient_id, PROPAGATION_WORKBLOCK_EXPAND_ROUNDS, cost, PROPAGATION_STAMP_SIZE, cancelled)
 }
 
 /// Validates the propagation stamp trailing a transient payload, mirroring

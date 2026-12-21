@@ -96,7 +96,7 @@ fn peering_key_over_the_non_expanded_workblock_is_accepted_first() {
 
 #[test]
 #[cfg_attr(miri, ignore = "proof-of-work expansion is prohibitively slow under Miri")]
-fn legacy_expanded_stamps_are_still_accepted() {
+fn expanded_stamps_are_accepted_and_mined() {
     // LXMF 1.3.1 and earlier mined over the expanded workblock; 1.3.2 still
     // accepts those stamps after the non-expanded check fails.
     let message_id: [u8; 32] = Sha256::digest(b"expanded delivery").into();
@@ -113,11 +113,12 @@ fn legacy_expanded_stamps_are_still_accepted() {
     assert!(validated.integer_value() >= 8);
     assert!(validate_stamp(Some(&stamp), &message_id, 8, &[]).is_some());
 
-    // Rust now mines like LXMF 1.3.2: over the material itself.
+    // Rust mines over the expanded workblock, which LXMF 1.2.x and 0.9.x
+    // validators require and LXMF 1.3.x still accepts.
     let mined = generate_stamp(&message_id, 8).expect("stamp");
-    let validated = validate_against_workblocks(&message_id, WORKBLOCK_EXPAND_ROUNDS, &mined, cost)
+    assert!(stamp_valid(&mined, cost, &expanded));
+    validate_against_workblocks(&message_id, WORKBLOCK_EXPAND_ROUNDS, &mined, cost)
         .expect("mined stamp accepted");
-    assert_eq!(validated.workblock, StampWorkblock::NonExpanded);
 
     let peering_id = [0x31u8; 32];
     let key = generate_peering_key(&peering_id, 8).expect("key");

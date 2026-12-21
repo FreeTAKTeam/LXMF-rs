@@ -122,10 +122,12 @@ non-expanded workblock. LXMF 1.3.2 (`15ca16f`) mines every LXMF stamp kind
 over the non-expanded workblock and keeps the expanded ones only on ingest.
 The strict-stamp CI matrix now pins these two releases.
 
-- LXMF: Rust mines non-expanded at the exact fractional cost; the
-  propagation-node ingest path in `lxmf-propagation` validates both
-  workblocks (it checked only the 1000-round one, so LXMF 1.3.2 clients and
-  peers were refused); `lxmf-runtime` mines to the relay's announced cost.
+- LXMF: the propagation-node ingest path in `lxmf-propagation` validates
+  both workblocks (it checked only the 1000-round one, so LXMF 1.3.2 clients
+  and peers were refused); `lxmf-runtime` mines to the relay's announced
+  cost; Rust mines to exact fractional costs but keeps the expanded
+  workblocks, which LXMF 1.3.2 still accepts and 1.2.x/0.9.6 require, until
+  upstream drops the legacy check.
 - RNS: the first announce of a destination is held until its stamp is
   mined (piece 2b's unstamped first announce is dropped by 1.6.2 peers);
   `TransportConfig::enable_network_stamp_emission` turns on all emission

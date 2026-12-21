@@ -1,5 +1,6 @@
-//! LXMF 1.3.2 stamp mining: non-expanded workblock at the exact fractional
-//! cost, and stamps mined by the Python 1.3.2 reference.
+//! Stamp mining at exact fractional costs over the expanded workblocks every
+//! LXMF validator accepts, and stamps mined by the Python 1.3.2 reference
+//! (non-expanded workblock).
 //!
 //! Vectors from `tools/scripts/generate_lxmf_1_3_2_stamp_vectors.py`
 //! (RNS 1.6.2 `88bbf939`, LXMF 1.3.2 `15ca16f`).
@@ -11,9 +12,10 @@ use sha2::{Digest, Sha256};
 
 use super::{
     generate_peering_key, generate_peering_key_for_cost, generate_propagation_stamp,
-    generate_propagation_stamp_for_cost, generate_stamp, generate_stamp_for_cost,
+    generate_propagation_stamp_for_cost, generate_stamp, generate_stamp_for_cost, stamp_workblock,
     validate_peering_key_value, validate_propagation_stamp, validate_propagation_stamp_value,
-    validate_stamp_value, StampWorkblock,
+    validate_stamp_value, StampWorkblock, PEERING_WORKBLOCK_EXPAND_ROUNDS,
+    PROPAGATION_WORKBLOCK_EXPAND_ROUNDS, WORKBLOCK_EXPAND_ROUNDS,
 };
 
 // DELIVERY: cost 8.5, value 15.56640625
@@ -66,19 +68,23 @@ fn python_1_3_2_peering_key_is_accepted_over_the_non_expanded_workblock() {
 }
 
 #[test]
-fn mined_stamps_meet_the_cost_over_the_material_itself() {
+fn mined_stamps_meet_the_cost_over_the_expanded_workblock() {
+    // LXMF 1.2.x and 0.9.x validate only the expanded workblock.
     let message_id = message_id();
     let stamp = generate_stamp(&message_id, 9).expect("delivery stamp");
-    assert!(cost(9.0).target().is_met_by(&stamp_digest(&message_id, &stamp)));
+    let workblock = stamp_workblock(&message_id, WORKBLOCK_EXPAND_ROUNDS);
+    assert!(cost(9.0).target().is_met_by(&stamp_digest(&workblock, &stamp)));
 
     let transient_id: [u8; 32] = Sha256::digest(b"mined propagation").into();
     let stamp = generate_propagation_stamp(&transient_id, 9).expect("propagation stamp");
     assert_eq!(stamp.len(), super::PROPAGATION_STAMP_SIZE);
-    assert!(cost(9.0).target().is_met_by(&stamp_digest(&transient_id, &stamp)));
+    let workblock = stamp_workblock(&transient_id, PROPAGATION_WORKBLOCK_EXPAND_ROUNDS);
+    assert!(cost(9.0).target().is_met_by(&stamp_digest(&workblock, &stamp)));
 
     let peering_id = peering_id();
     let key = generate_peering_key(&peering_id, 9).expect("peering key");
-    assert!(cost(9.0).target().is_met_by(&stamp_digest(&peering_id, &key)));
+    let workblock = stamp_workblock(&peering_id, PEERING_WORKBLOCK_EXPAND_ROUNDS);
+    assert!(cost(9.0).target().is_met_by(&stamp_digest(&workblock, &key)));
 }
 
 #[test]
@@ -89,18 +95,17 @@ fn fractional_costs_are_mined_exactly_not_rounded() {
     let transient_id: [u8; 32] = Sha256::digest(b"fractional propagation").into();
     let (stamp, value) =
         generate_propagation_stamp_for_cost(&transient_id, target, || false).expect("stamp");
-    assert!(target.target().is_met_by(&stamp_digest(&transient_id, &stamp)));
+    let workblock = stamp_workblock(&transient_id, PROPAGATION_WORKBLOCK_EXPAND_ROUNDS);
+    assert!(target.target().is_met_by(&stamp_digest(&workblock, &stamp)));
     assert!(value.as_f64() >= 9.5);
 
     let message_id = message_id();
-    let (stamp, value) = generate_stamp_for_cost(&message_id, target, || false).expect("stamp");
-    let validated = validate_stamp_value(Some(&stamp), &message_id, target, &[]).expect("valid");
-    assert_eq!(validated, value);
+    let (stamp, _value) = generate_stamp_for_cost(&message_id, target, || false).expect("stamp");
+    validate_stamp_value(Some(&stamp), &message_id, target, &[]).expect("valid");
 
     let peering_id = peering_id();
     let (key, _value) = generate_peering_key_for_cost(&peering_id, target).expect("key");
-    let validated = validate_peering_key_value(&peering_id, &key, target).expect("valid");
-    assert_eq!(validated.workblock, StampWorkblock::NonExpanded);
+    validate_peering_key_value(&peering_id, &key, target).expect("valid");
 }
 
 #[test]

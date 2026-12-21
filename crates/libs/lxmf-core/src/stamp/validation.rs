@@ -12,8 +12,8 @@
 //! both non-expanded and expanded workblock stamps") every validator first
 //! tries the non-expanded workblock, which is the stamp material itself, and
 //! only then the expanded one. LXMF 1.3.2 (`cabeb74`) mines over the
-//! non-expanded workblock, and so does Rust (see `mining`); the expanded
-//! check stays for stamps from LXMF 1.3.1 and earlier.
+//! non-expanded workblock; Rust mines over the expanded one, which every
+//! LXMF validator accepts (see `mining`).
 
 use rns_core::stamp::{stamp_digest, value_from_digest, StampCost, StampValue, COST_FP};
 

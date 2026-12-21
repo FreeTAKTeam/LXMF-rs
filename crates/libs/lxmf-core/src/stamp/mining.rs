@@ -1,12 +1,12 @@
-//! LXMF 1.3.2 stamp mining.
+//! LXMF stamp mining at fractional costs.
 //!
-//! LXMF 1.3.2 (`cabeb74`, "Activated stamp generation with non-expanded
-//! workblocks") mines delivery stamps, propagation stamps and peering keys
-//! over the non-expanded workblock, which is the stamp material itself
-//! (`LXStamper.WORKBLOCK_EXPAND_ROUNDS*` = 0), at the exact fractional cost
-//! (`RNS.Stamps.generate_stamp` compares against `target_from_fp`). The
-//! expanded workblocks are still accepted on ingest during the transition
-//! (see [`super::validate_against_workblocks`]) but are no longer mined.
+//! LXMF 1.3.2 (`cabeb74`) mines over the non-expanded workblock, but every
+//! LXMF validator from 1.3.1 on still accepts the expanded workblocks
+//! (`*_LEGACY`), and LXMF 1.2.x and 0.9.x accept only those. Rust therefore
+//! keeps mining over the expanded workblock of each stamp kind, so its stamps
+//! pass both the current reference and older peers, and mines to the exact
+//! fractional target (`RNS.Stamps.target_from_fp`) a peer announces. Switch
+//! to the non-expanded workblock once upstream drops the legacy check.
 
 use alloc::vec::Vec;
 
@@ -14,7 +14,7 @@ use rns_core::stamp::{value_from_digest, StampCost, StampValue};
 use sha2::{Digest, Sha256};
 
 use super::validation::cost_from_integer;
-use super::MAX_MINEABLE_STAMP_COST;
+use super::{stamp_workblock, MAX_MINEABLE_STAMP_COST};
 
 /// How many nonces are tried between two cancellation checks.
 const CANCEL_CHECK_MASK: u64 = 0x3ff;
@@ -29,19 +29,22 @@ pub(super) fn mineable_cost(stamp_cost: u32) -> Option<StampCost> {
     (stamp_cost <= MAX_MINEABLE_STAMP_COST).then(|| cost_from_integer(stamp_cost))
 }
 
-/// Searches for a `size`-byte stamp whose `SHA-256(material ‖ stamp)` meets
-/// `cost`: an 8-byte little-endian nonce, counted up, followed by zero bytes.
-/// Returns the stamp and its value, or `None` when cancelled or when the
-/// nonce space runs out, which is unreachable for costs up to the cap.
-pub(super) fn mine_non_expanded(
+/// Searches for a `size`-byte stamp whose `SHA-256(workblock ‖ stamp)` meets
+/// `cost`, where the workblock is `material` expanded by `expand_rounds`: an
+/// 8-byte little-endian nonce, counted up, followed by zero bytes. Returns the
+/// stamp and its value, or `None` when cancelled or when the nonce space runs
+/// out, which is unreachable for costs up to the cap.
+pub(super) fn mine(
     material: &[u8],
+    expand_rounds: usize,
     cost: StampCost,
     size: usize,
     mut cancelled: impl FnMut() -> bool,
 ) -> Option<(Vec<u8>, StampValue)> {
     let size = size.max(NONCE_LENGTH);
     let target = cost.target();
-    let prefix = Sha256::new_with_prefix(material);
+    let workblock = stamp_workblock(material, expand_rounds);
+    let prefix = Sha256::new_with_prefix(&workblock);
     let mut stamp = alloc::vec![0u8; size];
     let mut nonce = 0u64;
     loop {

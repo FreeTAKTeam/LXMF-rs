@@ -7,16 +7,16 @@ use sha2::{Digest, Sha256};
 
 use rns_core::stamp::{StampCost, StampValue, COST_FP};
 
-use super::mining::{mine_non_expanded, mineable_cost};
+use super::mining::{mine, mineable_cost};
 use super::validation::{cost_from_integer, validate_against_workblocks, ValidatedStamp};
-use super::{stamp_value, MAX_STAMP_COST};
+use super::{stamp_value, stamp_workblock, MAX_STAMP_COST};
 
-/// `LXStamper.WORKBLOCK_EXPAND_ROUNDS_LEGACY`: the legacy expanded
-/// delivery-stamp workblock, still accepted on ingest but no longer mined.
+/// `LXStamper.WORKBLOCK_EXPAND_ROUNDS_LEGACY`: the expanded delivery-stamp
+/// workblock, which Rust mines over.
 pub const WORKBLOCK_EXPAND_ROUNDS: usize = 3000;
 
-/// `LXStamper.WORKBLOCK_EXPAND_ROUNDS_PEERING_LEGACY`: the legacy expanded
-/// peering-key workblock, still accepted on ingest but no longer mined.
+/// `LXStamper.WORKBLOCK_EXPAND_ROUNDS_PEERING_LEGACY`: the expanded
+/// peering-key workblock, which Rust mines over.
 pub const PEERING_WORKBLOCK_EXPAND_ROUNDS: usize = 25;
 
 /// `LXMessage.TICKET_LENGTH` (`RNS.Identity.TRUNCATED_HASHLENGTH // 8`).
@@ -57,8 +57,8 @@ pub fn ticket_stamp(ticket: &[u8], message_id: &[u8; 32]) -> Vec<u8> {
     Sha256::digest(&material)[..TICKET_LENGTH].to_vec()
 }
 
-/// Generates a delivery stamp reaching `stamp_cost` for `message_id`,
-/// mirroring LXMF 1.3.2 `LXStamper.generate_stamp` (non-expanded workblock).
+/// Generates a delivery stamp reaching `stamp_cost` for `message_id` over
+/// the expanded delivery workblock.
 /// Returns `None` when `stamp_cost` is unmineable or the nonce space is
 /// exhausted.
 pub fn generate_stamp(message_id: &[u8; 32], stamp_cost: u32) -> Option<Vec<u8>> {
@@ -88,14 +88,14 @@ pub fn generate_stamp_with_value_until_cancelled(
         .map(|(stamp, value)| (stamp, value.integer()))
 }
 
-/// LXMF 1.3.2 delivery stamp at a fractional cost, such as an exact cost a
-/// recipient announces: mined over the non-expanded workblock.
+/// Delivery stamp at a fractional cost, such as an exact cost a recipient
+/// announces.
 pub fn generate_stamp_for_cost(
     message_id: &[u8; 32],
     cost: StampCost,
     cancelled: impl FnMut() -> bool,
 ) -> Option<(Vec<u8>, StampValue)> {
-    mine_non_expanded(message_id, cost, MINED_STAMP_LENGTH, cancelled)
+    mine(message_id, WORKBLOCK_EXPAND_ROUNDS, cost, MINED_STAMP_LENGTH, cancelled)
 }
 
 /// `LXMessage.validate_stamp`: tickets first, then the workblock. A stamp
@@ -152,16 +152,15 @@ fn ticket_value() -> StampValue {
 }
 
 /// The work value of a stamp that failed [`validate_stamp`], for reporting
-/// how far short of the target it fell: its value over the non-expanded
-/// workblock LXMF 1.3.2 mines against.
+/// how far short of the target it fell.
 pub fn invalid_stamp_value(stamp: Option<&[u8]>, message_id: &[u8; 32]) -> Option<u32> {
     let stamp = stamp?;
-    Some(stamp_value(message_id, stamp))
+    let workblock = stamp_workblock(message_id, WORKBLOCK_EXPAND_ROUNDS);
+    Some(stamp_value(&workblock, stamp))
 }
 
-/// LXMF 1.3.2 `LXStamper.generate_stamp` for a peering id: the key a
-/// propagation node presents to peer with another, mined over the
-/// non-expanded workblock.
+/// `LXStamper.generate_stamp` for a peering id: the key a propagation node
+/// presents to peer with another, mined over the expanded peering workblock.
 pub fn generate_peering_key(peering_id: &[u8], target_cost: u32) -> Option<Vec<u8>> {
     let cost = mineable_cost(target_cost)?;
     generate_peering_key_for_cost(peering_id, cost).map(|(key, _value)| key)
@@ -173,7 +172,7 @@ pub fn generate_peering_key_for_cost(
     peering_id: &[u8],
     cost: StampCost,
 ) -> Option<(Vec<u8>, StampValue)> {
-    mine_non_expanded(peering_id, cost, MINED_STAMP_LENGTH, || false)
+    mine(peering_id, PEERING_WORKBLOCK_EXPAND_ROUNDS, cost, MINED_STAMP_LENGTH, || false)
 }
 
 /// `LXStamper.validate_peering_key`: the integer part of the key's value

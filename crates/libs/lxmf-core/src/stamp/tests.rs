@@ -5,8 +5,8 @@ use sha2::{Digest, Sha256};
 use super::{
     generate_peering_key, generate_propagation_stamp, generate_propagation_stamp_until_cancelled,
     generate_propagation_stamp_with_value_until_cancelled, generate_stamp,
-    generate_stamp_until_cancelled, invalid_stamp_value, stamp_value, ticket_stamp,
-    validate_peering_key, validate_propagation_stamp, validate_stamp, COST_TICKET,
+    generate_stamp_until_cancelled, invalid_stamp_value, stamp_value, stamp_workblock,
+    ticket_stamp, validate_peering_key, validate_propagation_stamp, validate_stamp, COST_TICKET,
     DEFAULT_PROPAGATION_STAMP_COST, MAX_STAMP_COST, PEERING_WORKBLOCK_EXPAND_ROUNDS,
     PROPAGATION_STAMP_SIZE, PROPAGATION_WORKBLOCK_EXPAND_ROUNDS, TICKET_LENGTH,
     WORKBLOCK_EXPAND_ROUNDS,
@@ -149,8 +149,8 @@ fn propagation_stamp_generation_reports_value() {
         generate_propagation_stamp_with_value_until_cancelled(&transient_id, 1, || false)
             .expect("stamp");
 
-    // LXMF 1.3.2 mines over the non-expanded workblock: the transient id.
-    assert_eq!(value, stamp_value(&transient_id, &stamp));
+    let workblock = stamp_workblock(&transient_id, PROPAGATION_WORKBLOCK_EXPAND_ROUNDS);
+    assert_eq!(value, stamp_value(&workblock, &stamp));
     assert!(value >= 1);
 }
 
@@ -180,8 +180,9 @@ fn invalid_stamp_value_reports_pow_value_below_policy() {
     let message_id = [0x66u8; 32];
     let stamp = alloc::vec![0u8; 8];
     let value = invalid_stamp_value(Some(&stamp), &message_id).expect("value");
+    let workblock = stamp_workblock(&message_id, WORKBLOCK_EXPAND_ROUNDS);
 
-    assert_eq!(value, stamp_value(&message_id, &stamp));
+    assert_eq!(value, stamp_value(&workblock, &stamp));
     assert!(invalid_stamp_value(None, &message_id).is_none());
 }
 
