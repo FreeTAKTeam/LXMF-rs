@@ -34,8 +34,6 @@ pub async fn run(cli: Cli) -> Result<(), String> {
     config.set_path_request_timeout_secs(5);
     config.set_link_proof_timeout_secs(30);
     config.set_resource_retry_interval_secs(1);
-    // RNS 1.6.2 peers enforce announce, path request and Link request stamps.
-    config.enable_network_stamp_emission(None);
     let transport = Transport::new(config);
     let destination =
         transport.add_destination(identity.clone(), DestinationName::new("interop", "probe")).await;
