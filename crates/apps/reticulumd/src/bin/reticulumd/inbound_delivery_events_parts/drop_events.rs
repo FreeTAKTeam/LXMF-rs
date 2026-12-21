@@ -94,6 +94,18 @@ pub(crate) fn emit_propagation_duplicate_drop_event(
     daemon.publish_event(RpcEvent { event_type: "inbound_dropped".to_string(), payload });
 }
 
+/// A drop for a blackholed source carries the LXMF source hash as the
+/// structured (redactable) `source_hash` key, never in free-text detail.
+pub(crate) fn emit_source_blackholed_drop_event(
+    daemon: &RpcDaemon,
+    event: InboundDropEvent<'_>,
+    source: [u8; 16],
+) {
+    let mut payload = inbound_drop_event_payload(event);
+    payload["source_hash"] = Value::String(hex::encode(source));
+    daemon.publish_event(RpcEvent { event_type: "inbound_dropped".to_string(), payload });
+}
+
 fn propagated_transient_raw_destination_hex(
     destination: [u8; 16],
     transient_payload: &[u8],

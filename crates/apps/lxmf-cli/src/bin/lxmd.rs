@@ -1,5 +1,8 @@
 include!("lxmd_parts/module_prelude.rs");
 
+#[path = "lxmd/atomic_file.rs"]
+mod atomic_file;
+
 #[path = "lxmd/config.rs"]
 mod config;
 
