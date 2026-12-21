@@ -1241,6 +1241,20 @@ RUST_PROPAGATION_HASH="$(destination_hash_from_identity "${RUST_DIR}/identity" "
 RUST_CONTROL_HASH="$(destination_hash_from_identity "${RUST_DIR}/identity" "lxmf" "propagation" "control")"
 RUST_CONTROL_IDENTITY_HASH="$(identity_hash_from_file "${RUST_DIR}/identity")"
 
+if [[ -n "${PY_STAMPS_SECTION}" ]]; then
+  # An enforcing peer drops Rust's first, unstamped announce and only hears the
+  # delivery destination once its 25.0 stamp exists: from the next scheduled
+  # announce or a path response. Both nodes mine 25.0 stamps on the same
+  # runner cores at startup, and Rust mines at niceness 16, so wait for the
+  # stamp here and report how long it took instead of racing it.
+  STAMP_WAIT_START="$(date +%s)"
+  if ! wait_for_file_pattern "${RUST_LXMD_LOG}" "mined announce stamp for /${RUST_DELIVERY_HASH}/" "${STAMP_MINING_TIMEOUT_SECS:-300}"; then
+    echo "Rust did not mine the delivery announce stamp for ${RUST_DELIVERY_HASH}" >&2
+    exit 1
+  fi
+  echo "[python-lxmd-rust-lxmd-smoke] Rust delivery announce stamp mined after $(( $(date +%s) - STAMP_WAIT_START ))s"
+fi
+
 run_link_case() {
   local py_endpoint_storage="${PY_DIR}/endpoint-storage"
   local py_status_json=""
