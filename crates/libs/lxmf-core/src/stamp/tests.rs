@@ -119,14 +119,18 @@ fn propagation_stamp_validator_rejects_short_or_modified_payloads() {
     let short = alloc::vec![0u8; 64 + PROPAGATION_STAMP_SIZE];
     assert!(validate_propagation_stamp(&short, 1).is_none());
 
+    // At cost 1 a changed payload still meets the target by chance half the
+    // time per workblock, and LXMF 1.3.1 tries two; cost 12 makes that 1 in
+    // 2048.
     let lxm_data = alloc::vec![0x33u8; 160];
     let transient_id = sha256_array(&lxm_data);
-    let stamp = generate_propagation_stamp(&transient_id, 1).expect("stamp");
+    let stamp = generate_propagation_stamp(&transient_id, 12).expect("stamp");
     let mut transient = lxm_data;
     transient.extend_from_slice(&stamp);
+    assert!(validate_propagation_stamp(&transient, 12).is_some());
     transient[0] ^= 0x01;
 
-    assert!(validate_propagation_stamp(&transient, 1).is_none());
+    assert!(validate_propagation_stamp(&transient, 12).is_none());
 }
 
 #[test]

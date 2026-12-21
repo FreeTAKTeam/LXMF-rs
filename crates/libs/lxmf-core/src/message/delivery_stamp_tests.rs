@@ -67,7 +67,9 @@ fn a_ticket_of_the_wrong_length_is_ignored_and_the_stamp_is_mined() {
 
     let id = message.message_id().expect("id");
     assert!(value.is_some_and(|value| value >= 2));
-    assert_eq!(validate_stamp(message.stamp.as_deref(), &id, 2, &[]), value);
+    // LXMF 1.3.1 tries the non-expanded workblock first, so the validator may
+    // report that workblock's value rather than the one the search found.
+    assert!(validate_stamp(message.stamp.as_deref(), &id, 2, &[]).is_some_and(|value| value >= 2));
 }
 
 #[test]

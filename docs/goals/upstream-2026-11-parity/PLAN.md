@@ -88,6 +88,23 @@ unexpanded workblock before trying the expanded one.
    and strict modes, plus legacy-peer regression.
 6. **LXMF 1.3.1 stamp values** (WP2) — move `lxmf-wire` stamp values onto the
    shared fractional primitive and add the transitional unexpanded check for
-   propagation stamps and peering keys.
+   propagation stamps and peering keys. *Status: branch
+   `corvo/lxmf-1.3.1-stamp-values`.* Delivery stamps, propagation stamps and
+   peering keys are judged by `stamp::validate_against_workblocks`:
+   non-expanded workblock first, then the kind's expanded one, at a
+   fractional `StampCost` (`validate_stamp_value`,
+   `validate_propagation_stamp_value`, `validate_peering_key_value`; the
+   `u32` functions wrap them and return the integer part). Announce parsing
+   reads delivery slot 3 and propagation slot 7 (`stamp_cost_value_from_app_data`,
+   `pn_stamp_costs_value_from_app_data`) and accepts float costs in slots 1
+   and 5. `reticulumd` sets LXMF 1.3.1's 3.25 Link cost
+   (`DELIVERY_LINK_COST`, `PROPAGATION_LINK_COST`) on its delivery and
+   propagation destinations via `Transport::set_destination_link_cost`,
+   which both the announce trailer and the responder check use.
+   Differences: Rust mines whole costs over the expanded workblock (a
+   fractional target announced by a peer is rounded up, which the stamp then
+   exceeds), and its announces carry whole costs without the transitional
+   exact slots, which LXMF 1.3.1 readers fall back from. RPC status still
+   shows the whole costs of slots 1 and 5.
 
 Pieces 2 to 4 depend only on piece 1; 2b and 4 also need the Link cost that 2 records.
