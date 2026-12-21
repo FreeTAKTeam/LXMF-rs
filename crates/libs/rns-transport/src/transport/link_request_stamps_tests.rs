@@ -136,3 +136,65 @@ async fn outbound_link_requests_carry_a_stamped_key() {
     );
     assert!(stamp.valid, "the request key meets the announced Link cost");
 }
+
+/// LXMF 1.3.1 `DELIVERY_LINK_COST`.
+fn lxmf_link_cost() -> StampCost {
+    StampCost::from_cost(3.25).expect("cost")
+}
+
+#[tokio::test]
+async fn a_destination_link_cost_replaces_the_default_for_that_destination() {
+    let lxmf = AddressHash::new([3; 16]);
+    let other = AddressHash::new([4; 16]);
+    let value = |destination: AddressHash, identity: &PrivateIdentity, cost: StampCost| {
+        let public = identity.as_identity();
+        check_link_request_stamp(
+            destination.as_slice().try_into().expect("16 bytes"),
+            public.public_key.as_bytes(),
+            public.verifying_key.as_bytes(),
+            cost,
+        )
+        .valid
+    };
+    // A key that meets 3.25 for the LXMF destination but misses 12.5 for both.
+    let identity = std::iter::repeat_with(|| PrivateIdentity::new_from_rand(OsRng))
+        .find(|identity| {
+            value(lxmf, identity, lxmf_link_cost())
+                && !value(lxmf, identity, StampCost::LINK_REQUEST_COST)
+                && !value(other, identity, StampCost::LINK_REQUEST_COST)
+        })
+        .expect("one key in about ten meets 3.25");
+
+    let strict = transport(LinkRequestStampSettings { enforced: true, ..Default::default() });
+    assert!(!strict.handler.lock().await.admits_link_request(&request_for(lxmf, &identity)));
+
+    strict.set_destination_link_cost(lxmf, Some(lxmf_link_cost())).await;
+    {
+        let handler = strict.handler.lock().await;
+        assert!(handler.admits_link_request(&request_for(lxmf, &identity)));
+        assert!(!handler.admits_link_request(&request_for(other, &identity)));
+    }
+
+    strict.set_destination_link_cost(lxmf, None).await;
+    assert!(!strict.handler.lock().await.admits_link_request(&request_for(lxmf, &identity)));
+}
+
+#[tokio::test]
+async fn a_destination_link_cost_is_what_its_stamped_announce_carries() {
+    use crate::destination_stamp::AnnounceStampEmission;
+
+    let lxmf = AddressHash::new([5; 16]);
+    let other = AddressHash::new([6; 16]);
+    let mut config =
+        TransportConfig::new("lr-cost-emission", &PrivateIdentity::new_from_rand(OsRng), true);
+    config.set_announce_stamp_emission(Some(AnnounceStampEmission::default()));
+    let transport = Transport::new(config);
+    transport.set_destination_link_cost(lxmf, Some(lxmf_link_cost())).await;
+
+    let handler = transport.handler.lock().await;
+    let (emission, _) = handler.stamp_emission(&lxmf).expect("stamping on");
+    assert_eq!(emission.link_cost, lxmf_link_cost());
+    assert_eq!(emission.value, StampCost::DESTINATION_VALUE);
+    let (emission, _) = handler.stamp_emission(&other).expect("stamping on");
+    assert_eq!(emission.link_cost, StampCost::LINK_REQUEST_COST);
+}

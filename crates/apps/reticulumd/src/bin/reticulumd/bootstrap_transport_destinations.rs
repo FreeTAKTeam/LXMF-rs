@@ -39,6 +39,9 @@ pub(super) async fn register_transport_destinations(
         .await;
     let (delivery_source_hash, delivery_destination_hash_hex) =
         destination_hash("delivery", &delivery).await;
+    // LXMF 1.3.1 announces a 3.25 Link request cost on its delivery and
+    // propagation destinations, far cheaper than RNS's 12.5 default.
+    set_link_cost(transport, &delivery, lxmf::constants::DELIVERY_LINK_COST).await;
     transport
         .set_destination_announce_app_data(
             &delivery,
@@ -81,6 +84,8 @@ pub(super) async fn register_transport_destinations(
             .await;
         let (_, hash_hex) = destination_hash("propagation", &propagation_destination).await;
         propagation_destination_hash_hex = Some(hash_hex);
+        set_link_cost(transport, &propagation_destination, lxmf::constants::PROPAGATION_LINK_COST)
+            .await;
         transport
             .set_destination_announce_app_data(
                 &propagation_destination,
@@ -196,4 +201,13 @@ mod tests {
 
         assert!(destinations.probe.is_none());
     }
+}
+
+async fn set_link_cost(
+    transport: &Transport,
+    destination: &Arc<tokio::sync::Mutex<SingleInputDestination>>,
+    cost: rns_core::stamp::StampCost,
+) {
+    let hash = destination.lock().await.desc.address_hash;
+    transport.set_destination_link_cost(hash, Some(cost)).await;
 }

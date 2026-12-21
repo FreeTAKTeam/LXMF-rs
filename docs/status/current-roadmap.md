@@ -3923,3 +3923,24 @@ A responder values every request key against its own Link cost and refuses
 misses only when enforcement is on, which is off by default. Six keys judged
 by the pinned Python reference are reproduced exactly, and Rust-stamped keys
 validate in Python 1.6.1. No parity row changes.
+
+## LXMF 1.3.1 stamp values and Link costs (#768 WP2, 2026-12-21)
+
+LXMF stamps now follow LXMF 1.3.1. Delivery stamps, propagation stamps and
+peering keys are judged with the shared RNS 1.6.1 fractional target, and,
+as upstream does during its transition (`fbcb642`), the non-expanded
+workblock is tried before the expanded one. Whole-number costs keep their
+meaning (the target is still `2^(256 - cost)`) and costs above 100 clamp to
+100 like `cost_to_fp`. Announce parsing reads the exact costs LXMF 1.3.1
+adds (delivery slot 3, propagation slot 7) and accepts floats where Python's
+`float()` does; the daemon keeps whole-number costs and rounds a fractional
+one up, which a stamp then always meets. `reticulumd` announces a 3.25 Link
+request cost on its LXMF delivery and propagation destinations, as
+`LXMRouter` does, through the new `Transport::set_destination_link_cost`.
+Rust still mines against the expanded workblock and announces whole costs
+without the transitional exact slots. Verify now also runs the Direct,
+Opportunistic and Propagated messaging cases in both directions against the
+pinned Python RNS 1.6.1 and LXMF 1.3.1 with `[stamps] enforce_stamps = yes`,
+so every announce, path request and Link request Rust sends must carry a
+valid stamp; all six pass. No parity row changes; the rest of piece 5
+(daemon options, RPC fields, the full matrix) is still open.

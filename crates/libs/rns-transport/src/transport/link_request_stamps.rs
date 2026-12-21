@@ -72,11 +72,7 @@ impl TransportHandler {
         if data.len() < 64 {
             return true; // Malformed; `Link::new_from_request` refuses it.
         }
-        let required = self
-            .config
-            .announce_stamps
-            .emission
-            .map_or(StampCost::LINK_REQUEST_COST, |emission| emission.capped_link_cost());
+        let required = self.config.announce_stamps.link_cost(&packet.destination);
         let key = |range: std::ops::Range<usize>| -> [u8; 32] {
             data[range].try_into().expect("32-byte key")
         };

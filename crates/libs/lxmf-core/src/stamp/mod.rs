@@ -21,18 +21,25 @@
 mod delivery;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod transitional_tests;
+mod validation;
 
 pub use delivery::{
     generate_peering_key, generate_stamp, generate_stamp_until_cancelled,
     generate_stamp_with_value_until_cancelled, invalid_stamp_value, ticket_stamp,
-    validate_peering_key, validate_stamp, COST_TICKET, PEERING_WORKBLOCK_EXPAND_ROUNDS,
-    TICKET_EXPIRY_SECS, TICKET_GRACE_SECS, TICKET_INTERVAL_SECS, TICKET_LENGTH, TICKET_RENEW_SECS,
-    WORKBLOCK_EXPAND_ROUNDS,
+    validate_peering_key, validate_peering_key_value, validate_stamp, validate_stamp_value,
+    COST_TICKET, PEERING_WORKBLOCK_EXPAND_ROUNDS, TICKET_EXPIRY_SECS, TICKET_GRACE_SECS,
+    TICKET_INTERVAL_SECS, TICKET_LENGTH, TICKET_RENEW_SECS, WORKBLOCK_EXPAND_ROUNDS,
+};
+pub use validation::{
+    cost_from_integer, validate_against_workblocks, StampWorkblock, ValidatedStamp,
 };
 
 use alloc::vec::Vec;
 
 use hkdf::Hkdf;
+use rns_core::stamp::StampCost;
 use sha2::{Digest, Sha256};
 
 /// Size in bytes of an LXMF propagation stamp
@@ -125,25 +132,35 @@ pub fn generate_propagation_stamp_with_value_until_cancelled(
 
 /// Validates the propagation stamp trailing a transient payload, mirroring
 /// `LXStamper.validate_pn_stamp`: the last 32 bytes are the stamp and the
-/// transient id is the full hash of the preceding data. Returns the
-/// stamp's work value when it reaches `target_cost`.
+/// transient id is the full hash of the preceding data. Returns the integer
+/// part of the stamp's value when it reaches `target_cost`. See
+/// [`validate_propagation_stamp_value`] for the LXMF 1.3.1 rules.
 pub fn validate_propagation_stamp(transient_data: &[u8], target_cost: u32) -> Option<u32> {
     if target_cost > MAX_STAMP_COST {
         return None;
     }
+    validate_propagation_stamp_value(transient_data, cost_from_integer(target_cost))
+        .map(|validated| validated.integer_value())
+}
 
+/// LXMF 1.3.1 `validate_pn_stamp` at a fractional cost: the non-expanded
+/// workblock first, then the propagation workblock.
+pub fn validate_propagation_stamp_value(
+    transient_data: &[u8],
+    target: StampCost,
+) -> Option<ValidatedStamp> {
     if transient_data.len() <= LXMF_OVERHEAD + PROPAGATION_STAMP_SIZE {
         return None;
     }
 
     let (lxm_data, stamp) = transient_data.split_at(transient_data.len() - PROPAGATION_STAMP_SIZE);
     let transient_id = Sha256::digest(lxm_data);
-    let workblock = stamp_workblock(transient_id.as_slice(), PROPAGATION_WORKBLOCK_EXPAND_ROUNDS);
-    if stamp_valid(stamp, target_cost, &workblock) {
-        Some(stamp_value(&workblock, stamp))
-    } else {
-        None
-    }
+    validate_against_workblocks(
+        transient_id.as_slice(),
+        PROPAGATION_WORKBLOCK_EXPAND_ROUNDS,
+        stamp,
+        target,
+    )
 }
 
 /// `LXStamper.stamp_workblock`: `expand_rounds` HKDF expansions of 256
