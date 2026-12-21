@@ -216,13 +216,13 @@ async fn network_stamp_emission_stamps_requests_without_an_announced_cost() {
 }
 
 /// #818: RNS 1.6.2 drops unstamped announces, so a destination without a
-/// stamp yet is announced only once its stamp is mined, as
-/// `Destination._await_stamp` does, never unstamped first.
+/// stamp yet announces at once and then again, stamped, as soon as its stamp
+/// is mined, rather than only at its next scheduled announce.
 #[tokio::test]
-async fn the_first_announce_waits_for_its_stamp() {
+async fn a_stamped_announce_follows_once_the_stamp_is_mined() {
     use crate::destination_stamp::AnnounceStampEmission;
     let mut config =
-        TransportConfig::new("announce-held", &PrivateIdentity::new_from_rand(OsRng), true);
+        TransportConfig::new("announce-restamp", &PrivateIdentity::new_from_rand(OsRng), true);
     let value = StampCost::from_cost(8.0).expect("cost");
     config.set_announce_stamp_emission(Some(AnnounceStampEmission {
         value,
@@ -237,17 +237,24 @@ async fn the_first_announce_waits_for_its_stamp() {
     let destination = transport
         .add_destination(
             PrivateIdentity::new_from_rand(OsRng),
-            DestinationName::new("lxmf", "held"),
+            DestinationName::new("lxmf", "restamp"),
         )
         .await;
 
-    transport.send_announce(&destination, Some(b"held".as_slice())).await;
-    let announce = tokio::time::timeout(Duration::from_secs(30), channel.tx_channel.recv())
-        .await
-        .expect("announced once the stamp is mined")
-        .expect("announce")
-        .packet;
-    let info = DestinationAnnounce::validate_with_stamp_cost(&announce, value).expect("valid");
-    assert!(info.stamp.is_valid(), "the only announce carries a valid stamp");
-    assert_eq!(info.app_data, b"held");
+    transport.send_announce(&destination, Some(b"restamp".as_slice())).await;
+    let mut stamped = None;
+    for _ in 0..2 {
+        let announce = tokio::time::timeout(Duration::from_secs(30), channel.tx_channel.recv())
+            .await
+            .expect("announce sent")
+            .expect("announce")
+            .packet;
+        let info = DestinationAnnounce::validate_with_stamp_cost(&announce, value).expect("valid");
+        assert_eq!(info.app_data, b"restamp");
+        if info.stamp.is_valid() {
+            stamped = Some(());
+            break;
+        }
+    }
+    assert!(stamped.is_some(), "a stamped announce follows the unstamped first one");
 }

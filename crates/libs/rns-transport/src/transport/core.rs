@@ -389,9 +389,7 @@ impl Transport {
         destination: &Arc<Mutex<SingleInputDestination>>,
         app_data: Option<&[u8]>,
     ) {
-        if !self.stamp_own_announce(destination, app_data).await {
-            return;
-        }
+        self.stamp_own_announce(destination, app_data).await;
         let mut destination = destination.lock().await;
         log::trace!(
             "[tp] announce_tx dst={} app_data_len={}",

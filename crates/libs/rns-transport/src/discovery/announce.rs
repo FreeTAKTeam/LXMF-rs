@@ -5,11 +5,12 @@ use sha2::{Digest, Sha256};
 use std::io;
 
 pub const DEFAULT_STAMP_VALUE: u32 = 16;
-/// RNS 1.6.2 `InterfaceAnnouncer.WORKBLOCK_EXPAND_ROUNDS`: discovery stamps
-/// use the non-expanded workblock, the same format as network stamps (#818).
+/// RNS 1.6.2 `InterfaceAnnouncer.WORKBLOCK_EXPAND_ROUNDS`: Python discovery
+/// stamps use the non-expanded workblock, which ingest checks first (#818).
 pub const WORKBLOCK_EXPAND_ROUNDS: u32 = 0;
 /// `InterfaceAnnouncer.WORKBLOCK_EXPAND_ROUNDS_LEGACY`: the 20-round workblock
-/// RNS 1.6.1 and earlier mined over, still accepted on ingest.
+/// RNS 1.6.1 and earlier mined over. Rust mines over it, since RNS 1.6.2
+/// accepts it and older releases need it.
 pub const WORKBLOCK_EXPAND_ROUNDS_LEGACY: u32 = 20;
 pub const STAMP_SIZE: usize = 32;
 pub const FLAG_SIGNED: u8 = 0b0000_0001;
@@ -98,7 +99,9 @@ where
 {
     let packed = encode_interface(interface)?;
     let info_hash = Sha256::digest(&packed);
-    let workblock = stamp_workblock(info_hash.as_slice(), WORKBLOCK_EXPAND_ROUNDS);
+    // Mined over the legacy 20-round workblock: RNS 1.6.2 still accepts it,
+    // and RNS 1.5.x accepts nothing else (#818).
+    let workblock = stamp_workblock(info_hash.as_slice(), WORKBLOCK_EXPAND_ROUNDS_LEGACY);
     let stamp = generate_stamp(info_hash.as_slice(), &workblock, stamp_value, 1 << 24)?;
     let mut body = packed;
     body.extend_from_slice(&stamp);

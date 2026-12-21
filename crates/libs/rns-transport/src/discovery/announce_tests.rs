@@ -34,15 +34,28 @@ fn stamp_workblock_matches_pinned_python_lxstamper_vector() {
 }
 
 #[test]
-fn rns_1_6_2_discovery_stamps_use_the_non_expanded_workblock() {
+fn rns_1_6_2_non_expanded_discovery_stamps_are_accepted() {
     // RNS 1.6.2 `Stamps._stamp_workblock`: no rounds means the material itself.
     assert_eq!(stamp_workblock(b"discovery-vector", WORKBLOCK_EXPAND_ROUNDS), b"discovery-vector");
 
-    let payload = encode_plain_announce(&backbone(), 8).expect("encode");
-    let body = &payload[1..];
-    let (packed, stamp) = body.split_at(body.len() - STAMP_SIZE);
-    let info_hash = Sha256::digest(packed);
-    assert!(stamp_value(info_hash.as_slice(), stamp) >= 8, "mined over the info hash itself");
+    let packed = encode_interface(&backbone()).expect("encode interface");
+    let info_hash = Sha256::digest(&packed);
+    let legacy = stamp_workblock(info_hash.as_slice(), WORKBLOCK_EXPAND_ROUNDS_LEGACY);
+    let stamp = (0u64..)
+        .map(|nonce| {
+            let mut stamp = [0u8; STAMP_SIZE];
+            stamp[..8].copy_from_slice(&nonce.to_le_bytes());
+            stamp
+        })
+        .find(|stamp| {
+            stamp_value(info_hash.as_slice(), stamp) >= 6 && stamp_value(&legacy, stamp) < 6
+        })
+        .expect("a non-expanded-only stamp exists at a low cost");
+    let mut payload = vec![0u8];
+    payload.extend_from_slice(&packed);
+    payload.extend_from_slice(&stamp);
+    let decoded = decode_plain_announce(&payload, "22", &[], 1, 1.0, 6).expect("accepted");
+    assert!(decoded.value >= 6);
 }
 
 #[test]
