@@ -491,6 +491,10 @@ jobs:
           LXMF_PYTHON_BIN: python
           LXMF_COMPAT_ENFORCE_STAMPS: "1"
           LXMF_COMPAT_REFERENCE_PROFILE: lxmf-1.3.1
+          # Python RNS 1.6.1 holds a new destination's first announce until its
+          # 25.0 stamp is mined (Destination._await_stamp), which takes a
+          # variable time on runner cores; the 45 s default wait is too short.
+          TIMEOUT_SECS: "150"
         run: |
           test "$(git -C "$RETICULUM_PY_REPO" rev-parse HEAD)" = "$PYTHON_RETICULUM_STAMPS_REF"
           test "$(git -C "$LXMF_PY_REPO" rev-parse HEAD)" = "$PYTHON_LXMF_STAMPS_REF"
