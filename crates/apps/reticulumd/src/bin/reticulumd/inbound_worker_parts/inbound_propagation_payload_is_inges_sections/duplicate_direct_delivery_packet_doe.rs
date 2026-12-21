@@ -442,7 +442,14 @@
                     break;
                 }
             }
-            if value >= min_value && value < max_value {
+            // LXMF 1.3.1 tries the non-expanded workblock (the transient id)
+            // first; keep that one below any cost of 1 or more so the value
+            // reported is the expanded one this helper chose.
+            let mut non_expanded = Vec::with_capacity(transient_id.len() + stamp.len());
+            non_expanded.extend_from_slice(transient_id.as_slice());
+            non_expanded.extend_from_slice(&stamp);
+            let misses_non_expanded = Sha256::digest(&non_expanded)[0] & 0x80 != 0;
+            if value >= min_value && value < max_value && misses_non_expanded {
                 break;
             }
             nonce = nonce.wrapping_add(1);

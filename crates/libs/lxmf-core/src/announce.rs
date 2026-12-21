@@ -6,10 +6,16 @@ use core::fmt;
 use crate::constants::{PN_META_NAME, SF_COMPRESSION};
 
 mod delivery_metadata;
+mod stamp_costs;
 
 pub use delivery_metadata::{
     capabilities_from_delivery_app_data, encode_delivery_announce_app_data_with_capabilities,
     normalize_announce_capabilities,
+};
+pub use stamp_costs::{
+    pn_announce_data_is_valid, pn_stamp_cost_from_app_data, pn_stamp_costs_value_from_app_data,
+    stamp_cost_from_app_data, stamp_cost_value_from_app_data, validate_pn_announce_data,
+    PnStampCosts,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -230,18 +236,6 @@ pub fn display_name_from_app_data(app_data: Option<&[u8]>) -> Option<String> {
     }
 }
 
-pub fn stamp_cost_from_app_data(app_data: Option<&[u8]>) -> Option<i64> {
-    let data = non_empty_app_data(app_data)?;
-    if !app_data_uses_current_format(data) {
-        return None;
-    }
-    let peer_data: rmpv::Value = decode_msgpack(data).ok()?;
-    let rmpv::Value::Array(values) = peer_data else {
-        return None;
-    };
-    values.get(1).and_then(value_to_i64)
-}
-
 pub fn compression_support_from_app_data(app_data: Option<&[u8]>) -> Option<bool> {
     let data = non_empty_app_data(app_data)?;
     if !app_data_uses_current_format(data) {
@@ -272,56 +266,6 @@ pub fn pn_name_from_app_data(app_data: Option<&[u8]>) -> Option<String> {
         return None;
     };
     metadata_value(metadata, PN_META_NAME).and_then(value_to_utf8)
-}
-
-pub fn pn_stamp_cost_from_app_data(app_data: Option<&[u8]>) -> Option<i64> {
-    let data = app_data?;
-    if !pn_announce_data_is_valid(data) {
-        return None;
-    }
-    let rmpv::Value::Array(values) = decode_msgpack::<rmpv::Value>(data).ok()? else {
-        return None;
-    };
-    let rmpv::Value::Array(stamp_costs) = values.get(5)? else {
-        return None;
-    };
-    stamp_costs.first().and_then(value_to_i64)
-}
-
-pub fn pn_announce_data_is_valid(data: &[u8]) -> bool {
-    validate_pn_announce_data(data).is_ok()
-}
-
-pub fn validate_pn_announce_data(data: &[u8]) -> Result<(), PnAnnounceParseError> {
-    let decoded = rmp_serde::from_slice::<rmpv::Value>(data)
-        .map_err(|_| PnAnnounceParseError::InvalidMsgpack)?;
-    let rmpv::Value::Array(values) = decoded else {
-        return Err(PnAnnounceParseError::NotArray);
-    };
-    if values.len() < 7 {
-        return Err(PnAnnounceParseError::InsufficientPeerData);
-    }
-    if value_to_i64(&values[1]).is_none() {
-        return Err(PnAnnounceParseError::InvalidTimebase);
-    }
-    if !matches!(values[2], rmpv::Value::Boolean(_)) {
-        return Err(PnAnnounceParseError::IndeterminatePropagationNodeStatus);
-    }
-    if value_to_i64(&values[3]).is_none() || value_to_i64(&values[4]).is_none() {
-        return Err(PnAnnounceParseError::InvalidTransferOrSyncLimit);
-    }
-    let rmpv::Value::Array(stamp_costs) = &values[5] else {
-        return Err(PnAnnounceParseError::InvalidStampCosts);
-    };
-    if stamp_costs.len() < 3
-        || stamp_costs.iter().take(3).any(|value| value_to_i64(value).is_none())
-    {
-        return Err(PnAnnounceParseError::InvalidStampCostValues);
-    }
-    if !matches!(values[6], rmpv::Value::Map(_)) {
-        return Err(PnAnnounceParseError::InvalidMetadata);
-    }
-    Ok(())
 }
 
 fn non_empty_app_data(app_data: Option<&[u8]>) -> Option<&[u8]> {

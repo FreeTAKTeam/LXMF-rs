@@ -109,3 +109,14 @@ pub const PLAIN_PACKET_MAX_CONTENT: usize = PLAIN_MDU - LXMF_OVERHEAD + DESTINAT
 pub const QR_MAX_STORAGE: usize = 2953;
 pub const URI_SCHEMA_LENGTH: usize = 3;
 pub const PAPER_MDU: usize = ((QR_MAX_STORAGE - (URI_SCHEMA_LENGTH + 3)) * 6) / 8;
+
+/// `LXMRouter.DELIVERY_LINK_COST` (LXMF 1.3.1, `a0793f6`): the RNS 1.6 Link
+/// request cost an LXMF delivery destination announces, 3.25 on the `1/256`
+/// fixed-point grid.
+pub const DELIVERY_LINK_COST: rns_core::stamp::StampCost =
+    rns_core::stamp::StampCost::from_fp_saturating(832);
+
+/// `LXMRouter.PROPAGATION_LINK_COST` (LXMF 1.3.1): the Link request cost a
+/// propagation node destination announces, 3.25.
+pub const PROPAGATION_LINK_COST: rns_core::stamp::StampCost =
+    rns_core::stamp::StampCost::from_fp_saturating(832);

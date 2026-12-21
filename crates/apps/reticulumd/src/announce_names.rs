@@ -207,7 +207,7 @@ pub fn delivery_stamp_cost_from_app_data(
             ))
         }
     };
-    let Some(cost_value) = entries.get(1) else {
+    let Some(cost_value) = costs::delivery_cost_slot(&entries) else {
         return Err(AnnounceNamesDecodeError::Malformed(
             "no stamp cost slot in delivery app_data array",
         ));
@@ -216,7 +216,7 @@ pub fn delivery_stamp_cost_from_app_data(
     if matches!(cost_value, rmpv::Value::Nil) {
         return Ok(None);
     }
-    let cost = rmp_value_to_u32(cost_value)?;
+    let cost = costs::rmp_cost_to_u32(cost_value)?;
     Ok((1..255).contains(&cost).then_some(cost))
 }
 
@@ -381,12 +381,12 @@ fn parse_announce_cost_from_app_data(
         _ => return Err(AnnounceNamesDecodeError::Malformed("PN announce data is not an array")),
     };
 
-    let Some(cost_entry) = entries.get(5) else {
+    let Some(cost_entry) = costs::pn_costs_slot(&entries) else {
         return Err(AnnounceNamesDecodeError::Malformed("no costs element in PN announce data"));
     };
 
     match cost_entry {
-        rmpv::Value::Array(costs) => costs.get(index).map(rmp_value_to_u32).transpose(),
+        rmpv::Value::Array(costs) => costs.get(index).map(costs::rmp_cost_to_u32).transpose(),
         rmpv::Value::Map(costs) => parse_announce_cost_from_map(costs, index),
         _ => Err(AnnounceNamesDecodeError::Malformed("unexpected type for PN announce costs")),
     }
@@ -408,7 +408,7 @@ fn parse_announce_cost_from_map(
             continue;
         };
         if target_key.contains(&cost_key.as_str()) {
-            return rmp_value_to_u32(value).map(Some);
+            return costs::rmp_cost_to_u32(value).map(Some);
         }
     }
     Ok(None)
@@ -493,5 +493,6 @@ where
         .map_err(AnnounceNamesDecodeError::Msgpack)
 }
 
+mod costs;
 #[cfg(test)]
 mod tests;
