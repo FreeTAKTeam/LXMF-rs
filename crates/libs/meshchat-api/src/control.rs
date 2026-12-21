@@ -1,4 +1,4 @@
-use crate::{chat, ApiError, ApiResult, AppState};
+use crate::{chat, rch, ApiError, ApiResult, AppState};
 use axum::{
     extract::{
         ws::{Message, WebSocket, WebSocketUpgrade},
@@ -56,6 +56,7 @@ pub(super) async fn full_config(state: &AppState) -> Result<Value, ApiError> {
         "lxmf_preferred_propagation_node_destination_hash":null,
         "lxmf_preferred_propagation_node_auto_sync_interval_seconds":0,
         "lxmf_preferred_propagation_node_last_synced_at":null,
+        "rch_hub_destination_hash":null,
         "lxmf_user_icon_name":null,"lxmf_user_icon_foreground_colour":null,
         "lxmf_user_icon_background_colour":null
     });
@@ -105,12 +106,20 @@ async fn update_config(state: &AppState, body: Value) -> Result<(), ApiError> {
     if let Some(key) = patch.keys().find(|key| {
         !LOCAL_FIELDS.contains(&key.as_str())
             && key.as_str() != "lxmf_preferred_propagation_node_destination_hash"
+            && key.as_str() != rch::HUB_KEY
     }) {
         return Err(ApiError::bad(format!("Unknown configuration key {key}")));
     }
     let preferred = patch
         .get("lxmf_preferred_propagation_node_destination_hash")
         .map(preferred_propagation_node)
+        .transpose()?;
+    let hub = patch
+        .get(rch::HUB_KEY)
+        .map(|value| {
+            preferred_propagation_node(value)
+                .map_err(|_| ApiError::bad("Topic hub destination hash must be 32 hex characters"))
+        })
         .transpose()?;
     if let Some(peer) = &preferred {
         state.rpc("set_outbound_propagation_node", Some(json!({"peer":peer}))).await?;
@@ -130,6 +139,8 @@ async fn update_config(state: &AppState, body: Value) -> Result<(), ApiError> {
             local
                 .config
                 .insert(key.clone(), json!(preferred.as_ref().expect("validated preference")));
+        } else if key == rch::HUB_KEY {
+            local.config.insert(key.clone(), json!(hub.as_ref().expect("validated hub")));
         } else if LOCAL_FIELDS.contains(&key.as_str()) {
             local.config.insert(key.clone(), value.clone());
         }

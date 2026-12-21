@@ -65,6 +65,27 @@ network visualiser reads it; interface names match the interface snapshot's. Sav
 the API does not claim to hot-apply them. Without `--config`, saved-config
 operations return HTTP 503 rather than reporting a successful write.
 
+### Reticulum Community Hub topics (extension)
+
+These routes are not part of the MeshChat contract. They let a client use the
+topics of a Reticulum Community Hub (RCH) as channels:
+
+- `GET /api/v1/rch/hubs` lists announced destinations with the `topic_broker`
+  capability, newest announce first.
+- `GET /api/v1/rch/{hub}/topics` sends the hub a field 9 `topic.list` command
+  and waits up to 60 seconds for its reply (field 10 result, field 13 event),
+  matched by `command_id`. Each topic has `topic_id`, `name`, `path`,
+  `description`, `subscriber_count`, and `subscribed`.
+- `POST /api/v1/rch/{hub}/topics/{topic}/subscribe` and `/unsubscribe` send
+  `topic.subscribe` or `topic.unsubscribe`. The API saves this node's
+  subscriptions per hub in its local state, under `rch_subscribed_topics`.
+
+A hub refusal returns HTTP 403 with the hub's reason, and no answer within the
+timeout returns 504. Sends accept `fields.topic_id`, sent on the wire as
+`TopicID`. Message reads expose `topic_id`, `sender_id` (from a relay's
+`SenderID`), `command_result` (field 10) and `event` (field 13). The config
+key `rch_hub_destination_hash` stores the hub the client chose.
+
 This is a **partial implementation** of the 2.4.0 contract. Every declared
 route is registered, but operations without a matching daemon capability
 return HTTP 501 with a JSON `message`. These include audio call actions and

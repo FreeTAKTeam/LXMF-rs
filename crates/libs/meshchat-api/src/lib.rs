@@ -4,6 +4,7 @@ mod chat;
 pub mod connectors;
 mod control;
 mod interface_control;
+mod rch;
 mod request_policy;
 mod server;
 pub use server::{serve, serve_with_connectors};
@@ -166,6 +167,10 @@ fn build_router(
             get(chat::history).delete(chat::delete_conversation),
         )
         .route("/api/v1/lxmf/conversations", get(chat::conversations))
+        .route("/api/v1/rch/hubs", get(rch::hubs))
+        .route("/api/v1/rch/{hub}/topics", get(rch::topics))
+        .route("/api/v1/rch/{hub}/topics/{topic}/subscribe", post(rch::subscribe))
+        .route("/api/v1/rch/{hub}/topics/{topic}/unsubscribe", post(rch::unsubscribe))
         .route("/api/v1/lxmf/conversations/{destination_hash}/mark-as-read", get(chat::mark_read))
         .route("/api/v1/destination/{destination_hash}/path", get(path_status))
         .route("/api/v1/destination/{destination_hash}/drop-path", post(drop_path))
