@@ -143,7 +143,7 @@ async fn direct_and_propagated_discovery_fail_at_exact_reference_budget() {
             }
             owner.await.expect("owner");
             let terminal = receipts.recv().await.expect("terminal publication");
-            assert!(terminal.status.starts_with("failed: Link delivery attempts exhausted"));
+            assert_eq!(terminal.status, "failed: Recipient identity unknown (no announce received)");
         }
     }
 }

@@ -285,7 +285,7 @@ async fn canonical_sdk_delivers_after_real_failed_sends_and_callback_error_and_p
     for id in &failed_ids {
         assert_eq!(
             daemon.message_receipt_status(&id.0).expect("failed status").as_deref(),
-            Some("failed: Link delivery attempts exhausted")
+            Some("failed: Recipient identity unknown (no announce received)")
         );
     }
     assert_eq!(
