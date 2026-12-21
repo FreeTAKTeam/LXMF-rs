@@ -171,9 +171,13 @@ after independent final review/verifier approval. Final head `609edf12` has
 20 successful hosted checks and one deliberate publication skip. Hosted baseline
 compatibility passes 30/30; PR HIL passes 23/23 on first attempts. The independent
 peer gate passes its unchanged divergence policy, with 79 passes, three known
-peer failures and two dependency-blocked cases. The accumulated file-export,
-source-blackhole, persistence and autonomous-peer boundaries remain in the delta
-ledger. Release-check reaches the existing published ZeroMQ/UUID conflict after
+peer failures and two dependency-blocked cases. The accumulated default-size,
+persistence and autonomous-peer boundaries remain in the delta ledger. Atomic
+per-message file export (`WireMessage::pack_to_file`/`pack_storage_to_file` and
+the lxmd inbound file sink) and the inbound source-identity blackhole drop on
+packet, Resource and locally decrypted, fetched or downloaded propagated paths
+are now implemented with focused Rust tests listed in the ledger; they are not
+covered by the Python matrices. Release-check reaches the existing published ZeroMQ/UUID conflict after
 passing its software test stages; later release stages remain unperformed.
 No parity row or reference baseline is promoted. See
 [LINK-OWNER.md](../goals/open-issues-2026-10/LINK-OWNER.md) and
