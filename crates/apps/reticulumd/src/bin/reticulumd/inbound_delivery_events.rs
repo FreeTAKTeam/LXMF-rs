@@ -18,6 +18,14 @@ pub(crate) use drop_events::{
     emit_propagation_predecode_drop_event, InboundDeliveryKind, InboundDropEvent,
 };
 
+#[path = "inbound_delivery_events_parts/source_blackhole.rs"]
+mod source_blackhole;
+pub(crate) use source_blackhole::{drop_if_source_blackholed, InboundSourceCheck};
+
+#[cfg(test)]
+#[path = "inbound_delivery_events_parts/source_blackhole_tests.rs"]
+pub(crate) mod source_blackhole_tests;
+
 pub(super) async fn accept_delivery_resource(
     daemon: &RpcDaemon,
     transport: &Transport,
@@ -69,6 +77,16 @@ pub(super) async fn accept_delivery_resource(
         );
         return;
     };
+    let source_check = InboundSourceCheck {
+        delivery_kind: InboundDeliveryKind::Resource,
+        raw_destination_hex: raw_destination_hex.as_str(),
+        destination,
+        payload: data,
+        payload_mode: InboundPayloadMode::FullWire,
+    };
+    if drop_if_source_blackholed(daemon, Some(transport), source_check).await {
+        return;
+    }
     let stamp_status = match evaluate_inbound_stamp_policy(
         daemon,
         destination,
@@ -178,6 +196,16 @@ pub(super) async fn accept_delivery_packet(
         return false;
     }
     let mut record = record.expect("decode success checked before policy evaluation");
+    let source_check = InboundSourceCheck {
+        delivery_kind: InboundDeliveryKind::Packet,
+        raw_destination_hex,
+        destination,
+        payload: data,
+        payload_mode,
+    };
+    if drop_if_source_blackholed(daemon, Some(transport), source_check).await {
+        return false;
+    }
     let stamp_status = match evaluate_inbound_stamp_policy(daemon, destination, data, payload_mode)
     {
         Ok(status) => status,

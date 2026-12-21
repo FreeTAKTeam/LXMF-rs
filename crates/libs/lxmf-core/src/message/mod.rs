@@ -4,6 +4,8 @@ mod delivery_stamp;
 #[cfg(test)]
 mod delivery_stamp_tests;
 mod delivery_timing;
+#[cfg(feature = "std")]
+mod file_export;
 mod payload;
 mod state;
 mod types;

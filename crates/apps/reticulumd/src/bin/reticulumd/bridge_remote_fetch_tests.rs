@@ -420,6 +420,30 @@
         assert_eq!(ack_id, Sha256::digest(transient_payload).to_vec());
     }
 
+    #[tokio::test]
+    async fn fetched_payload_from_blackholed_source_is_rejected_before_storage() {
+        use crate::inbound_worker::delivery_events::source_blackhole_tests::{
+            assert_source_blackholed_drop, Context,
+        };
+        let daemon = RpcDaemon::test_instance();
+        let context = Context::new().await;
+        let transient = context.propagation_transient("fetched blackholed").await;
+        context.blackhole_source().await;
+        while daemon.take_event().is_some() {}
+
+        let outcome = accept_local_propagated_payload_inner(
+            &daemon,
+            context.delivery_destination.clone(),
+            &transient,
+            Some(&context.transport),
+        )
+        .await
+        .expect("accept fetched payload");
+
+        assert_eq!(outcome, LocalPropagationImportOutcome::Rejected);
+        assert_source_blackholed_drop(&daemon, &context, "propagation");
+    }
+
     fn encrypted_fetched_transient(
         destination: &SingleInputDestination,
         plaintext: &[u8],

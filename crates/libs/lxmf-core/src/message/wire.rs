@@ -186,16 +186,22 @@ impl WireMessage {
         Self::unpack_storage(&bytes)
     }
 
+    /// Writes the packed wire message to `path` atomically: a unique
+    /// temporary file in the same directory is written, flushed, fsynced
+    /// best-effort and renamed over the target. On error the target is left
+    /// untouched and the temporary file is removed.
     #[cfg(feature = "std")]
     pub fn pack_to_file(&self, path: impl AsRef<std::path::Path>) -> Result<(), LxmfError> {
         let bytes = self.pack()?;
-        std::fs::write(path, bytes).map_err(|e| LxmfError::Io(e.to_string()))
+        write_message_file(path.as_ref(), &bytes)
     }
 
+    /// Writes the storage container to `path` with the same atomic
+    /// replacement guarantee as [`WireMessage::pack_to_file`].
     #[cfg(feature = "std")]
     pub fn pack_storage_to_file(&self, path: impl AsRef<std::path::Path>) -> Result<(), LxmfError> {
         let bytes = self.pack_storage()?;
-        std::fs::write(path, bytes).map_err(|e| LxmfError::Io(e.to_string()))
+        write_message_file(path.as_ref(), &bytes)
     }
 
     pub fn pack_propagation_with_rng<R: CryptoRngCore + Copy>(
@@ -355,6 +361,12 @@ fn encrypt_for_identity<R: CryptoRngCore + Copy>(
     let total = PUBLIC_KEY_LENGTH + token.len();
     out.truncate(total);
     Ok(out)
+}
+
+#[cfg(feature = "std")]
+fn write_message_file(path: &std::path::Path, bytes: &[u8]) -> Result<(), LxmfError> {
+    super::file_export::write_file_atomically(path, bytes)
+        .map_err(|e| LxmfError::Io(format!("{}: {e}", path.display())))
 }
 
 #[cfg(test)]
