@@ -495,8 +495,10 @@ jobs:
           # Python RNS 1.6.x holds a new destination's first announce until its
           # 25.0 stamp is mined (Destination._await_stamp), while Rust mines its
           # own on the same cores; one destination took 171 s on a runner, so
-          # the 45 s default wait is too short.
-          TIMEOUT_SECS: "300"
+          # the 45 s default wait is too short. Against LXMF 1.3.2 the Rust
+          # delivery stamp missed 300 s once in propagated_python_to_rust
+          # (#818): proof of work has a long tail on a two-core runner.
+          TIMEOUT_SECS: "600"
         run: |
           test "$(git -C "$RETICULUM_PY_REPO" rev-parse HEAD)" = "$PYTHON_RETICULUM_STAMPS_REF"
           test "$(git -C "$LXMF_PY_REPO" rev-parse HEAD)" = "$PYTHON_LXMF_STAMPS_REF"
