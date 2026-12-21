@@ -7,15 +7,16 @@ use sha2::{Digest, Sha256};
 
 use rns_core::stamp::{StampCost, StampValue, COST_FP};
 
+use super::mining::{mine_non_expanded, mineable_cost};
 use super::validation::{cost_from_integer, validate_against_workblocks, ValidatedStamp};
-use super::{
-    stamp_value, stamp_value_with_prefix, stamp_workblock, MAX_MINEABLE_STAMP_COST, MAX_STAMP_COST,
-};
+use super::{stamp_value, MAX_STAMP_COST};
 
-/// `LXStamper.WORKBLOCK_EXPAND_ROUNDS`: the delivery-stamp workblock.
+/// `LXStamper.WORKBLOCK_EXPAND_ROUNDS_LEGACY`: the legacy expanded
+/// delivery-stamp workblock, still accepted on ingest but no longer mined.
 pub const WORKBLOCK_EXPAND_ROUNDS: usize = 3000;
 
-/// `LXStamper.WORKBLOCK_EXPAND_ROUNDS_PEERING`: the peering-key workblock.
+/// `LXStamper.WORKBLOCK_EXPAND_ROUNDS_PEERING_LEGACY`: the legacy expanded
+/// peering-key workblock, still accepted on ingest but no longer mined.
 pub const PEERING_WORKBLOCK_EXPAND_ROUNDS: usize = 25;
 
 /// `LXMessage.TICKET_LENGTH` (`RNS.Identity.TRUNCATED_HASHLENGTH // 8`).
@@ -41,8 +42,10 @@ pub const TICKET_RENEW_SECS: u64 = 14 * 24 * 60 * 60;
 /// peer at most this often, in seconds.
 pub const TICKET_INTERVAL_SECS: u64 = 24 * 60 * 60;
 
-/// How many nonces are tried between two cancellation checks.
-const CANCEL_CHECK_MASK: u64 = 0x3ff;
+/// Length of a mined delivery stamp or peering key. Python mines 32 bytes
+/// (`LXStamper.STAMP_SIZE`) and accepts any length; Rust keeps its 8-byte
+/// nonce so messages do not grow.
+const MINED_STAMP_LENGTH: usize = 8;
 
 /// The stamp a ticket derives for a message: `truncated_hash(ticket +
 /// message_id)` — `LXMessage.get_stamp` when an outbound ticket is held, and
@@ -55,8 +58,9 @@ pub fn ticket_stamp(ticket: &[u8], message_id: &[u8; 32]) -> Vec<u8> {
 }
 
 /// Generates a delivery stamp reaching `stamp_cost` for `message_id`,
-/// mirroring `LXStamper.generate_stamp`. Returns `None` when `stamp_cost`
-/// is unmineable or the nonce space is exhausted.
+/// mirroring LXMF 1.3.2 `LXStamper.generate_stamp` (non-expanded workblock).
+/// Returns `None` when `stamp_cost` is unmineable or the nonce space is
+/// exhausted.
 pub fn generate_stamp(message_id: &[u8; 32], stamp_cost: u32) -> Option<Vec<u8>> {
     generate_stamp_until_cancelled(message_id, stamp_cost, || false)
 }
@@ -71,14 +75,27 @@ pub fn generate_stamp_until_cancelled(
         .map(|(stamp, _value)| stamp)
 }
 
-/// [`generate_stamp_until_cancelled`] that also returns the stamp's work
-/// value, which `LXStamper.generate_stamp` reports alongside the stamp.
+/// [`generate_stamp_until_cancelled`] that also returns the integer part of
+/// the stamp's work value, which `LXStamper.generate_stamp` reports alongside
+/// the stamp.
 pub fn generate_stamp_with_value_until_cancelled(
     message_id: &[u8; 32],
     stamp_cost: u32,
     cancelled: impl FnMut() -> bool,
 ) -> Option<(Vec<u8>, u32)> {
-    mine(message_id, WORKBLOCK_EXPAND_ROUNDS, stamp_cost, cancelled)
+    let cost = mineable_cost(stamp_cost)?;
+    generate_stamp_for_cost(message_id, cost, cancelled)
+        .map(|(stamp, value)| (stamp, value.integer()))
+}
+
+/// LXMF 1.3.2 delivery stamp at a fractional cost, such as an exact cost a
+/// recipient announces: mined over the non-expanded workblock.
+pub fn generate_stamp_for_cost(
+    message_id: &[u8; 32],
+    cost: StampCost,
+    cancelled: impl FnMut() -> bool,
+) -> Option<(Vec<u8>, StampValue)> {
+    mine_non_expanded(message_id, cost, MINED_STAMP_LENGTH, cancelled)
 }
 
 /// `LXMessage.validate_stamp`: tickets first, then the workblock. A stamp
@@ -135,18 +152,28 @@ fn ticket_value() -> StampValue {
 }
 
 /// The work value of a stamp that failed [`validate_stamp`], for reporting
-/// how far short of the target it fell.
+/// how far short of the target it fell: its value over the non-expanded
+/// workblock LXMF 1.3.2 mines against.
 pub fn invalid_stamp_value(stamp: Option<&[u8]>, message_id: &[u8; 32]) -> Option<u32> {
     let stamp = stamp?;
-    let workblock = stamp_workblock(message_id, WORKBLOCK_EXPAND_ROUNDS);
-    Some(stamp_value(&workblock, stamp))
+    Some(stamp_value(message_id, stamp))
 }
 
-/// `LXStamper.generate_stamp` with `WORKBLOCK_EXPAND_ROUNDS_PEERING`: the
-/// key a propagation node presents to peer with another.
+/// LXMF 1.3.2 `LXStamper.generate_stamp` for a peering id: the key a
+/// propagation node presents to peer with another, mined over the
+/// non-expanded workblock.
 pub fn generate_peering_key(peering_id: &[u8], target_cost: u32) -> Option<Vec<u8>> {
-    mine(peering_id, PEERING_WORKBLOCK_EXPAND_ROUNDS, target_cost, || false)
-        .map(|(key, _value)| key)
+    let cost = mineable_cost(target_cost)?;
+    generate_peering_key_for_cost(peering_id, cost).map(|(key, _value)| key)
+}
+
+/// [`generate_peering_key`] at a fractional cost, such as the 23.2 a Python
+/// propagation node announces.
+pub fn generate_peering_key_for_cost(
+    peering_id: &[u8],
+    cost: StampCost,
+) -> Option<(Vec<u8>, StampValue)> {
+    mine_non_expanded(peering_id, cost, MINED_STAMP_LENGTH, || false)
 }
 
 /// `LXStamper.validate_peering_key`: the integer part of the key's value
@@ -171,41 +198,4 @@ pub fn validate_peering_key_value(
     target: StampCost,
 ) -> Option<ValidatedStamp> {
     validate_against_workblocks(peering_id, PEERING_WORKBLOCK_EXPAND_ROUNDS, peering_key, target)
-}
-
-/// The search every kind shares: an 8-byte little-endian nonce, counted up
-/// until `sha256(workblock + nonce)` has `stamp_cost` leading zero bits.
-/// Returns the stamp and its value.
-fn mine(
-    material: &[u8],
-    expand_rounds: usize,
-    stamp_cost: u32,
-    mut cancelled: impl FnMut() -> bool,
-) -> Option<(Vec<u8>, u32)> {
-    // `COST_TICKET` is `MAX_STAMP_COST`, and a caller reaches this with a cost
-    // a peer announced. Admitting it would spend the whole nonce space looking
-    // for an all-zero digest, so the sentinel and everything above it fail
-    // fast rather than being mined for.
-    if stamp_cost > MAX_MINEABLE_STAMP_COST {
-        return None;
-    }
-
-    let workblock = stamp_workblock(material, expand_rounds);
-    let mut workblock_hasher = Sha256::new();
-    workblock_hasher.update(&workblock);
-    let mut nonce = 0u64;
-    loop {
-        if nonce & CANCEL_CHECK_MASK == 0 && cancelled() {
-            return None;
-        }
-        let stamp = nonce.to_le_bytes();
-        let value = stamp_value_with_prefix(&workblock_hasher, &stamp);
-        if value >= stamp_cost {
-            return Some((stamp.to_vec(), value));
-        }
-        nonce = nonce.wrapping_add(1);
-        if nonce == 0 {
-            return None;
-        }
-    }
 }

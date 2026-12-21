@@ -12,13 +12,18 @@
 //! target 16, flexibility 3, i.e. minimum accepted 13) reject such messages
 //! with `ERROR_INVALID_STAMP`.
 //!
-//! Three workblock sizes exist, one per stamp kind — delivery stamps
+//! LXMF 1.3.2 mines every stamp kind over the non-expanded workblock (the
+//! stamp material itself) at the exact fractional cost; see [`mining`]. Each
+//! kind also has a legacy expanded workblock — delivery stamps
 //! ([`WORKBLOCK_EXPAND_ROUNDS`]), propagation stamps
 //! ([`PROPAGATION_WORKBLOCK_EXPAND_ROUNDS`]) and peering keys
-//! ([`PEERING_WORKBLOCK_EXPAND_ROUNDS`]) — over the same [`stamp_workblock`],
-//! [`stamp_valid`] and [`stamp_value`] primitives.
+//! ([`PEERING_WORKBLOCK_EXPAND_ROUNDS`]) — that validators still accept
+//! during the upstream transition, built by [`stamp_workblock`].
 
 mod delivery;
+mod mining;
+#[cfg(test)]
+mod mining_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -26,11 +31,12 @@ mod transitional_tests;
 mod validation;
 
 pub use delivery::{
-    generate_peering_key, generate_stamp, generate_stamp_until_cancelled,
-    generate_stamp_with_value_until_cancelled, invalid_stamp_value, ticket_stamp,
-    validate_peering_key, validate_peering_key_value, validate_stamp, validate_stamp_value,
-    COST_TICKET, PEERING_WORKBLOCK_EXPAND_ROUNDS, TICKET_EXPIRY_SECS, TICKET_GRACE_SECS,
-    TICKET_INTERVAL_SECS, TICKET_LENGTH, TICKET_RENEW_SECS, WORKBLOCK_EXPAND_ROUNDS,
+    generate_peering_key, generate_peering_key_for_cost, generate_stamp, generate_stamp_for_cost,
+    generate_stamp_until_cancelled, generate_stamp_with_value_until_cancelled, invalid_stamp_value,
+    ticket_stamp, validate_peering_key, validate_peering_key_value, validate_stamp,
+    validate_stamp_value, COST_TICKET, PEERING_WORKBLOCK_EXPAND_ROUNDS, TICKET_EXPIRY_SECS,
+    TICKET_GRACE_SECS, TICKET_INTERVAL_SECS, TICKET_LENGTH, TICKET_RENEW_SECS,
+    WORKBLOCK_EXPAND_ROUNDS,
 };
 pub use validation::{
     cost_from_integer, validate_against_workblocks, StampWorkblock, ValidatedStamp,
@@ -39,8 +45,11 @@ pub use validation::{
 use alloc::vec::Vec;
 
 use hkdf::Hkdf;
-use rns_core::stamp::StampCost;
+/// The RNS fixed-point cost and value types the fractional APIs take.
+pub use rns_core::stamp::{StampCost, StampValue};
 use sha2::{Digest, Sha256};
+
+use mining::{mine_non_expanded, mineable_cost};
 
 /// Size in bytes of an LXMF propagation stamp
 /// (`RNS.Identity.HASHLENGTH // 8`).
@@ -52,7 +61,8 @@ pub const PROPAGATION_STAMP_SIZE: usize = 32;
 /// (`PROPAGATION_COST - PROPAGATION_COST_FLEX` = 13).
 pub const DEFAULT_PROPAGATION_STAMP_COST: u32 = 16;
 
-/// `LXStamper.WORKBLOCK_EXPAND_ROUNDS_PN`: the propagation-stamp workblock.
+/// `LXStamper.WORKBLOCK_EXPAND_ROUNDS_PN_LEGACY`: the legacy expanded
+/// propagation-stamp workblock, still accepted on ingest but no longer mined.
 pub const PROPAGATION_WORKBLOCK_EXPAND_ROUNDS: usize = 1000;
 
 /// Maximum stamp cost a value can carry: the stamp value is the number of
@@ -72,14 +82,11 @@ pub const MAX_MINEABLE_STAMP_COST: u32 = MAX_STAMP_COST - 1;
 /// + msgpack struct overhead.
 const LXMF_OVERHEAD: usize = (2 * 16) + 64 + 8 + 8;
 
-/// How many nonces are tried between two cancellation checks.
-const CANCEL_CHECK_MASK: u64 = 0x3ff;
-
 /// Generates a propagation stamp reaching `stamp_cost` for the given
-/// transient id, mirroring `LXStamper.generate_stamp` with
-/// `WORKBLOCK_EXPAND_ROUNDS_PN`. Returns `None` when `stamp_cost` exceeds
-/// [`MAX_MINEABLE_STAMP_COST`] (unattainable, would otherwise mine forever) or
-/// if the nonce space is exhausted, which is unreachable for realistic costs.
+/// transient id, mirroring LXMF 1.3.2 `LXStamper.generate_stamp` (non-expanded
+/// workblock, 32-byte stamp). Returns `None` when `stamp_cost` exceeds
+/// [`MAX_MINEABLE_STAMP_COST`] or if the nonce space is exhausted, which is
+/// unreachable for realistic costs.
 pub fn generate_propagation_stamp(transient_id: &[u8; 32], stamp_cost: u32) -> Option<Vec<u8>> {
     generate_propagation_stamp_until_cancelled(transient_id, stamp_cost, || false)
 }
@@ -97,37 +104,27 @@ pub fn generate_propagation_stamp_until_cancelled(
 }
 
 /// [`generate_propagation_stamp_until_cancelled`] that also returns the
-/// stamp's work value, which `LXStamper.generate_stamp` reports alongside
-/// the stamp.
+/// integer part of the stamp's work value, which `LXStamper.generate_stamp`
+/// reports alongside the stamp.
 pub fn generate_propagation_stamp_with_value_until_cancelled(
     transient_id: &[u8; 32],
     stamp_cost: u32,
-    mut cancelled: impl FnMut() -> bool,
+    cancelled: impl FnMut() -> bool,
 ) -> Option<(Vec<u8>, u32)> {
-    if stamp_cost > MAX_MINEABLE_STAMP_COST {
-        return None;
-    }
+    let cost = mineable_cost(stamp_cost)?;
+    generate_propagation_stamp_for_cost(transient_id, cost, cancelled)
+        .map(|(stamp, value)| (stamp, value.integer()))
+}
 
-    let workblock = stamp_workblock(transient_id, PROPAGATION_WORKBLOCK_EXPAND_ROUNDS);
-    let mut workblock_hasher = Sha256::new();
-    workblock_hasher.update(&workblock);
-    let mut stamp = alloc::vec![0u8; PROPAGATION_STAMP_SIZE];
-    let mut nonce = 0u64;
-
-    loop {
-        if nonce & CANCEL_CHECK_MASK == 0 && cancelled() {
-            return None;
-        }
-        stamp[..8].copy_from_slice(&nonce.to_le_bytes());
-        let value = stamp_value_with_prefix(&workblock_hasher, &stamp);
-        if value >= stamp_cost {
-            return Some((stamp, value));
-        }
-        nonce = nonce.wrapping_add(1);
-        if nonce == 0 {
-            return None;
-        }
-    }
+/// LXMF 1.3.2 propagation stamp at a fractional cost, such as the 22.5 a
+/// Python propagation node announces: mined over the non-expanded workblock
+/// until `SHA-256(transient_id ‖ stamp)` meets the cost's target.
+pub fn generate_propagation_stamp_for_cost(
+    transient_id: &[u8; 32],
+    cost: StampCost,
+    cancelled: impl FnMut() -> bool,
+) -> Option<(Vec<u8>, StampValue)> {
+    mine_non_expanded(transient_id, cost, PROPAGATION_STAMP_SIZE, cancelled)
 }
 
 /// Validates the propagation stamp trailing a transient payload, mirroring
@@ -143,8 +140,9 @@ pub fn validate_propagation_stamp(transient_data: &[u8], target_cost: u32) -> Op
         .map(|validated| validated.integer_value())
 }
 
-/// LXMF 1.3.1 `validate_pn_stamp` at a fractional cost: the non-expanded
-/// workblock first, then the propagation workblock.
+/// LXMF 1.3.1+ `validate_pn_stamp` at a fractional cost: the non-expanded
+/// workblock first (what LXMF 1.3.2 mines), then the legacy propagation
+/// workblock.
 pub fn validate_propagation_stamp_value(
     transient_data: &[u8],
     target: StampCost,
@@ -191,14 +189,6 @@ pub fn stamp_valid(stamp: &[u8], target_cost: u32, workblock: &[u8]) -> bool {
 pub fn stamp_value(workblock: &[u8], stamp: &[u8]) -> u32 {
     let mut hasher = Sha256::new();
     hasher.update(workblock);
-    hasher.update(stamp);
-    stamp_value_from_hash(hasher.finalize().as_slice())
-}
-
-/// [`stamp_value`] against a hasher that has already absorbed the workblock,
-/// so a search does not re-read the workblock per candidate.
-pub(super) fn stamp_value_with_prefix(workblock_hasher: &Sha256, stamp: &[u8]) -> u32 {
-    let mut hasher = workblock_hasher.clone();
     hasher.update(stamp);
     stamp_value_from_hash(hasher.finalize().as_slice())
 }

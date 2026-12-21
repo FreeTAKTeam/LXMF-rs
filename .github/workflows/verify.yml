@@ -21,9 +21,10 @@ env:
   PYTHON_RETICULUM_FEATURE_REF: 7f2b3b9b524c9386316379af1313b43a5e4f7a5d
   PYTHON_LXMF_REF: 727830cefda83d9c6e3982b48675425f3f988f9c
   PYTHON_LXMF_FEATURE_REF: c3ff2d6dc2f256daab896dadc044dd5a913ecbb7
-  # RNS 1.6.1 / LXMF 1.3.1 network stamp target (#768, R3AKT #3).
-  PYTHON_RETICULUM_STAMPS_REF: cff4d03fdbd6bfb63b765280cd944756ac5cce8d
-  PYTHON_LXMF_STAMPS_REF: 7dfc8353541f46e1c5aceab4849136dc28bb7855
+  # RNS 1.6.2 / LXMF 1.3.2 stamp target: stamps enforced by default and
+  # LXMF stamps mined over the non-expanded workblock (#818, after #768).
+  PYTHON_RETICULUM_STAMPS_REF: 88bbf939a8e2a3b61f2504d011cfd685c9de290c
+  PYTHON_LXMF_STAMPS_REF: 15ca16fc37e7992cbc6c18cc936479befebad91c
 
 jobs:
   python-compat:
@@ -179,7 +180,7 @@ jobs:
             rns_1_5_5_markdown_download::python_1_5_5_link_receives_converted_markdown_download \
             -- --ignored --exact --nocapture
 
-      - name: Checkout pinned Python Reticulum 1.6.1 stamp target
+      - name: Checkout pinned Python Reticulum 1.6.2 stamp target
         if: ${{ matrix.suite == 'compatibility' }}
         uses: actions/checkout@v4
         with:
@@ -187,7 +188,7 @@ jobs:
           ref: ${{ env.PYTHON_RETICULUM_STAMPS_REF }}
           path: Reticulum-stamps
 
-      - name: Checkout pinned Python LXMF 1.3.1 stamp target
+      - name: Checkout pinned Python LXMF 1.3.2 stamp target
         if: ${{ matrix.suite == 'compatibility' }}
         uses: actions/checkout@v4
         with:
@@ -482,7 +483,7 @@ jobs:
             --output target/interop/python-compat-matrix/verify-${{ github.run_id }}/matrix.json \
             --timeout 420
 
-      - name: Run messaging cases against strict-stamp Python RNS 1.6.1 / LXMF 1.3.1
+      - name: Run messaging cases against strict-stamp Python RNS 1.6.2 / LXMF 1.3.2
         if: ${{ matrix.suite == 'compatibility' }}
         env:
           RETICULUM_PY_REPO: ${{ github.workspace }}/Reticulum-stamps
@@ -490,8 +491,8 @@ jobs:
           LXMF_PY_COMPAT_HARNESS: ${{ github.workspace }}/tools/scripts/python_compat_harness.py
           LXMF_PYTHON_BIN: python
           LXMF_COMPAT_ENFORCE_STAMPS: "1"
-          LXMF_COMPAT_REFERENCE_PROFILE: lxmf-1.3.1
-          # Python RNS 1.6.1 holds a new destination's first announce until its
+          LXMF_COMPAT_REFERENCE_PROFILE: lxmf-1.3.2
+          # Python RNS 1.6.x holds a new destination's first announce until its
           # 25.0 stamp is mined (Destination._await_stamp), while Rust mines its
           # own on the same cores; one destination took 171 s on a runner, so
           # the 45 s default wait is too short.

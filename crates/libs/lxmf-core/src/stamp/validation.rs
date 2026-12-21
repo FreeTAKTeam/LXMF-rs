@@ -11,8 +11,9 @@
 //! During the upstream transition (LXMF `fbcb642`, "Transitionally accept
 //! both non-expanded and expanded workblock stamps") every validator first
 //! tries the non-expanded workblock, which is the stamp material itself, and
-//! only then the expanded one. Rust mines against the expanded workblock, as
-//! Python 1.3.1 still does, so its stamps are judged the same way by both.
+//! only then the expanded one. LXMF 1.3.2 (`cabeb74`) mines over the
+//! non-expanded workblock, and so does Rust (see `mining`); the expanded
+//! check stays for stamps from LXMF 1.3.1 and earlier.
 
 use rns_core::stamp::{stamp_digest, value_from_digest, StampCost, StampValue, COST_FP};
 

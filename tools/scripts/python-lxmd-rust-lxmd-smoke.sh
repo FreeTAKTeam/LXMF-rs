@@ -419,7 +419,7 @@ if record is None or not record.get("app_data_hex"):
     raise SystemExit(75)
 # The lxmd version each LXMF reference profile announces in its metadata;
 # the baseline pin announces none.
-target = {"lxmf-1.2.0": "1.2.0", "lxmf-1.3.1": "1.3.1"}.get(
+target = {"lxmf-1.2.0": "1.2.0", "lxmf-1.3.1": "1.3.1", "lxmf-1.3.2": "1.3.2"}.get(
     os.environ.get("LXMF_COMPAT_REFERENCE_PROFILE", "baseline"))
 proof = propagation_metadata(bytes.fromhex(record["app_data_hex"]),
                              "lxmd" if target else None, target)
@@ -1160,8 +1160,8 @@ chmod +x "${PY_DIR}/on_inbound.sh"
 
 RUST_CONTROL_IDENTITY_HASH=""
 
-# LXMF_COMPAT_ENFORCE_STAMPS=1 runs the Python nodes with RNS 1.6.1
-# `[stamps] enforce_stamps = yes` (STAMPS_ENFORCED and LR_STAMPS_ENFORCED), so
+# LXMF_COMPAT_ENFORCE_STAMPS=1 runs the Python nodes with RNS 1.6.x
+# `[stamps] enforce_stamps = yes` (the RNS 1.6.2 default) (STAMPS_ENFORCED and LR_STAMPS_ENFORCED), so
 # every announce, path request and Link request Rust sends must carry a valid
 # stamp.
 PY_STAMPS_SECTION=""
