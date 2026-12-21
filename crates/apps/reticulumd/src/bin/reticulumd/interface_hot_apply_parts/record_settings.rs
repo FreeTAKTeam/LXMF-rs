@@ -50,6 +50,7 @@ pub(crate) fn interface_record_shared_config(record: &InterfaceRecord) -> Interf
         bootstrap_only: setting_bool(record, "bootstrap_only"),
         announces_from_internal: setting_bool(record, "announces_from_internal"),
         announces_to_internal: setting_bool(record, "announces_to_internal"),
+        recursive_prs: setting_bool(record, "recursive_prs"),
         // Preserve an explicit negative size as present/default, as typed startup does.
         ifac_size: setting_i64(record, "ifac_size").map(|bits| bits.max(0).unsigned_abs()),
         network_name: ifac_credential(record, &IFAC_NETWORK_ALIASES),

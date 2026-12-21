@@ -1000,3 +1000,61 @@ async fn periodic_refill_uses_one_available_transport_candidate_and_reserves_a_q
     }
     drop(peers);
 }
+
+/// RNS 1.5.5 gates only operator attach/detach/reload on
+/// `enable_interface_management`; Discovery calls them with
+/// `internal_forced=True`. In Rust the switch lives at the operator entry
+/// point, so native discovery admission still runs while operator detach of
+/// the same interface is refused before it reaches the mutation worker.
+#[tokio::test]
+async fn disabled_interface_management_refuses_operators_but_not_native_discovery() {
+    let root = tempfile::tempdir().expect("root");
+    let listener = TcpListener::bind("127.0.0.2:0").await.expect("native peer");
+    let port = listener.local_addr().expect("endpoint").port();
+    let config_path = root.path().join("config.toml");
+    std::fs::write(&config_path, "[reticulum]\nenable_interface_management=false\n")
+        .expect("config");
+    let transport = transport(false, false);
+    let manager = transport.iface_manager();
+    let daemon = Arc::new(RpcDaemon::test_instance());
+    let runtime = discovery(root.path(), 2, false);
+    let bridge = InterfaceHotApplyBridge::spawn_with_discovery(
+        transport.clone(),
+        vec![],
+        Arc::downgrade(&daemon),
+        Some(runtime.config),
+    )
+    .with_management_config(Some(config_path), false);
+    bridge
+        .discovery_observations()
+        .observed(info("forced-peer", "127.0.0.2", port))
+        .await
+        .expect("live observation");
+    let (peer, _) = timeout(Duration::from_secs(2), listener.accept())
+        .await
+        .expect("internal attach is not gated by the operator switch")
+        .expect("connection");
+    barrier(&bridge).await;
+    assert_eq!(manager.lock().await.interface_hashes().len(), 1);
+    for operation in ["detach", "reload", "attach"] {
+        let operator = bridge.clone();
+        let error = tokio::task::spawn_blocking(move || {
+            operator.manage_named_interface(operation, "forced-peer")
+        })
+        .await
+        .expect("management task")
+        .expect_err("operator management is disabled");
+        assert_eq!(error.kind(), io::ErrorKind::PermissionDenied, "{operation}");
+    }
+    barrier(&bridge).await;
+    assert_eq!(manager.lock().await.interface_hashes().len(), 1, "refusal changed nothing");
+    drop(bridge);
+    timeout(Duration::from_secs(2), async {
+        while !manager.lock().await.interface_hashes().is_empty() {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("owner shutdown still tears the native interface down");
+    drop(peer);
+}

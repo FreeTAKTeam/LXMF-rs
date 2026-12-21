@@ -76,6 +76,38 @@ impl InterfaceMode {
     }
 }
 
+/// How a path request for an unknown destination is searched for, mirroring
+/// `should_search_for_unknown` and `search_mode_filter` in the reference
+/// `Transport.path_request`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UnknownPathSearch {
+    /// Relay the recursive request on every other eligible interface.
+    AllInterfaces,
+    /// Relay only to boundary and gateway interfaces (boundary origin).
+    BoundaryAndGateway,
+}
+
+impl UnknownPathSearch {
+    /// The reference precedence: `recursive_prs` first and unfiltered, then
+    /// the discovering modes, then boundary with its mode filter.
+    pub fn for_interface(mode: InterfaceMode, recursive_prs: bool) -> Option<Self> {
+        if recursive_prs || mode.discovers_unknown_paths() {
+            Some(Self::AllInterfaces)
+        } else if mode == InterfaceMode::Boundary {
+            Some(Self::BoundaryAndGateway)
+        } else {
+            None
+        }
+    }
+
+    pub fn mode_filter(self) -> Option<&'static [InterfaceMode]> {
+        match self {
+            Self::AllInterfaces => None,
+            Self::BoundaryAndGateway => Some(&[InterfaceMode::Boundary, InterfaceMode::Gateway]),
+        }
+    }
+}
+
 #[derive(Debug, Default, PartialEq, Eq, Copy, Clone)]
 pub struct AnnounceBroadcastPolicy {
     pub local_destination: bool,
@@ -124,6 +156,11 @@ pub struct InterfaceSharedConfig {
     /// reference's per-interface `announces_to_internal` (`Interface.py`,
     /// default `None`), read via `from_interface` in the same ladder.
     pub announces_to_internal: Option<bool>,
+    /// Whether a path request for an unknown destination arriving on this
+    /// interface is searched for recursively regardless of interface mode.
+    /// The reference's per-interface `recursive_prs` (`Interface.py`, default
+    /// `False`); RNS 1.5.5 copies it onto spawned children. `None` is `false`.
+    pub recursive_prs: Option<bool>,
     pub ifac_size: Option<u64>,
     pub network_name: Option<String>,
     pub passphrase: Option<String>,

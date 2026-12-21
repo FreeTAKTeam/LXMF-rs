@@ -143,6 +143,7 @@ fn shared_config(iface: &InterfaceConfig) -> rns_transport::iface::InterfaceShar
         bootstrap_only: iface.bootstrap_only,
         announces_from_internal: iface.announces_from_internal,
         announces_to_internal: iface.announces_to_internal,
+        recursive_prs: iface.recursive_prs,
         ifac_size: iface.ifac_size,
         network_name: iface.ifac_network_name().cloned(),
         passphrase: iface.ifac_passphrase().cloned(),

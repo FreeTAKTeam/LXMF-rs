@@ -636,6 +636,13 @@ is public with a tag peeled to that commit; crates.io
 and tag-level [performance verification](https://github.com/FreeTAKTeam/LXMF-rs/actions/runs/37126480838)
 are tracked separately.
 See [the delta ledger](rns-1.5.5-delta.md) for the exact boundary.
+The later #649 residual pass adds per-interface `recursive_prs` with 1.5.5
+child inheritance, and focused tests for repeated/unknown named operations,
+reattach, bystander continuity, a detached reconnecting TCP client, reload
+inheritance and the management switch not gating native discovery. Still open
+for #649: first-poll traffic on fresh/reconnected shared-instance clients, a
+Python `rnstatus` attach/detach/reload trace against a Rust daemon, and
+Windows/macOS auto-connect carriers (#616).
 
 ## `reticulum-rs-core` bare-metal build (#676, 2026-10-24)
 
