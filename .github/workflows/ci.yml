@@ -52,6 +52,7 @@ jobs:
           python3 -m unittest discover -s tools/scripts -p 'test_branch_protection.py' -v
           python3 -m unittest discover -s tools/scripts -p 'test_module_includes.py' -v
           python3 -m unittest discover -s tools/scripts -p 'test_release_workflow.py' -v
+          python3 -m unittest discover -s tools/scripts -p 'test_release_docs.py' -v
           python3 -m unittest discover -s tools/scripts -p 'test_ci_hil_setup.py' -v
       - name: Select applicable checks
         id: select

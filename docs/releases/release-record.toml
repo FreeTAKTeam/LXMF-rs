@@ -1,0 +1,57 @@
+# Release record: the single source for version-dependent documentation.
+#
+# After a release is published, update [published] (and [prerelease] if one is
+# newer), then regenerate the marked documentation sections:
+#
+#   python3 tools/scripts/release_docs.py
+#
+# `release_docs.py --check` (CI doc stage and `cargo xtask release-check`)
+# fails when a generated section drifts from this record. The Release
+# documentation workflow runs `--verify-published` against GitHub and
+# crates.io, and installs the documented artifacts on a clean runner.
+schema_version = 1
+
+# Latest published stable release. Installation instructions, dependency
+# snippets and "current release" statements are generated from this table.
+[published]
+version = "0.19.0"
+date = "2026-12-21"
+# Release asset file-name prefix (`<prefix>_<version>_<platform>`).
+asset_prefix = "fabric"
+release_notes = "docs/release-notes-v0.19.0.md"
+# Minimum Rust version of the tagged release (`rust-version` at the tag).
+minimum_rust = "1.89"
+summary = "It adds RNS 1.6.1 network stamps (#768 WP1) toward current Python parity, without claiming full parity."
+# crates.io state of the public packages published by
+# .github/workflows/crates-io-publish.yml: "complete", "partial" (list the
+# missing packages) or "none".
+crates_io = "complete"
+crates_io_missing = []
+
+# Optional: a GitHub prerelease newer than [published]. Remove the table when
+# none is newer. Prereleases are not published to crates.io.
+# [prerelease]
+# version = "0.20.0-rc.1"
+# date = "2027-01-10"
+
+# Python reference pins. Each revision must equal the named env value in
+# .github/workflows/verify.yml.
+[conformance.release_baseline]
+# Canonical baseline for published releases (historical; see
+# tools/interop/independent-implementations.toml).
+reticulum_version = "1.5.2"
+reticulum_revision = "ea98db4f53dcf0defc0e71a16e60d28b1229c4e6"
+reticulum_env = "PYTHON_RETICULUM_REF"
+lxmf_version = "0.9.6"
+lxmf_revision = "727830cefda83d9c6e3982b48675425f3f988f9c"
+lxmf_env = "PYTHON_LXMF_REF"
+
+[conformance.main]
+# Newer reference that `main` also runs cases against.
+reticulum_version = "1.6.2"
+reticulum_revision = "88bbf939a8e2a3b61f2504d011cfd685c9de290c"
+reticulum_env = "PYTHON_RETICULUM_STAMPS_REF"
+lxmf_version = "1.3.2"
+lxmf_revision = "15ca16fc37e7992cbc6c18cc936479befebad91c"
+lxmf_env = "PYTHON_LXMF_STAMPS_REF"
+scope = "for stamp and tunnel-synthesis cases (#818); this does not claim full parity with those versions"

@@ -5,10 +5,14 @@ generated baselines, and historical release records. Use this page to choose
 the current source of truth instead of relying on similarly named historical
 documents.
 
-The current release train is [v0.16.0](release-notes-v0.16.0.md), with Rust
-1.88 as its minimum. Guides describe the maintained source; versioned release
-notes and evidence describe their named immutable tags. Maintained source
-builds now require Rust 1.89 for the patched bundled SQLite dependency; see the
+<!-- release:docs-map:start -->
+<!-- Generated from docs/releases/release-record.toml by tools/scripts/release_docs.py; edit the record, not this section. -->
+The latest release is [v0.19.0](release-notes-v0.19.0.md), published 2026-12-21, with Rust 1.89 as its minimum. [Getting started](getting-started.md) has the installation path.
+<!-- release:docs-map:end -->
+
+Guides describe the maintained source; versioned release notes and evidence
+describe their named immutable tags. Maintained source builds require Rust 1.89
+for the patched bundled SQLite dependency; see the
 [security migration note](migrations/sqlite-3-54-security.md).
 
 ## Start here
