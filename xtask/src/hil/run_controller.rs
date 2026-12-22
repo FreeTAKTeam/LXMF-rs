@@ -265,4 +265,33 @@ mod tests {
         }
         fs::remove_dir_all(&config.root).expect("remove test fixture");
     }
+
+    #[cfg(unix)]
+    #[test]
+    fn executor_can_write_evidence_into_the_run_artifact() {
+        let mut config = config();
+        config.cases.retain(|case| case.id == "resource-retry-budget");
+        let command = config.cases[0].command.as_mut().expect("case command");
+        command.program = "sh".to_string();
+        command.args = vec![
+            "-c".to_string(),
+            "mkdir -p \"$HIL_EVIDENCE_DIR/radio-metrics\" && \
+             printf ok > \"$HIL_EVIDENCE_DIR/radio-metrics/$HIL_CASE_ID.json\""
+                .to_string(),
+        ];
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock")
+            .as_nanos();
+        config.root =
+            std::env::temp_dir().join(format!("hil-evidence-dir-{}-{unique}", std::process::id()));
+        let output = config.root.join("target/hil/evidence");
+        let mut args = args(&["--all"]);
+        args.output = Some(output.clone());
+        run(&config, args).expect("fake case passes");
+        let written = fs::read_to_string(output.join("radio-metrics/resource-retry-budget.json"))
+            .expect("executor evidence");
+        assert_eq!(written, "ok");
+        fs::remove_dir_all(&config.root).expect("remove test fixture");
+    }
 }
