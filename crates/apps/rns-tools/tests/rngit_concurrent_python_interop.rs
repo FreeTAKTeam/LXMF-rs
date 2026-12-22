@@ -151,9 +151,9 @@ def closed(link):
     if not ready.is_set():
         closed_early.append("link closed before activation")
         ready.set()
-link = RNS.Link(destination)
-link.set_link_established_callback(established)
-link.set_link_closed_callback(closed)
+# Register the callbacks before the link request goes out: the local Rust
+# server can prove the link before a later set_*_callback call runs.
+link = RNS.Link(destination, established_callback=established, closed_callback=closed)
 if not ready.wait(30):
     raise RuntimeError("rngit link establishment timed out")
 if closed_early:
@@ -234,7 +234,7 @@ print(json.dumps({
 "#;
     Command::new(python_bin())
         .arg("-c")
-        .arg(CLIENT)
+        .arg(format!("{PYTHON_LINK_RACE_GUARDS}\n{CLIENT}"))
         .arg(config)
         .arg(identity_path)
         .arg(destination_hex)
@@ -362,6 +362,83 @@ fn write_cli_editor(path: &Path, content: &str) -> io::Result<()> {
     fs::set_permissions(path, fs::Permissions::from_mode(0o700))
 }
 
+/// Closes two races in pinned Python RNS that a local Rust server is fast
+/// enough to hit, so a slow scheduling moment on the CI runner cannot fail a
+/// step that the Rust server answered correctly.
+///
+/// - The pinned `rngit` CLI creates `RNS.Link(destination)`, which sends the
+///   link request at once, and only then calls
+///   `set_link_established_callback`. When the proof is handled before that
+///   call, the callback never runs and the CLI waits out the whole
+///   establishment timeout. A callback registered after the link went active
+///   now runs, exactly once.
+/// - `Link.request` sends the request before its `RequestReceipt` joins
+///   `pending_requests`. A response handled in that gap, as a packet or as a
+///   resource advertisement, matches no pending request and is dropped; the
+///   server's repeats of the same advertisement are then filtered as
+///   duplicates, so the request times out. Link packets are now handled only
+///   once a `Link.request` call in progress has registered its receipt.
+const PYTHON_LINK_RACE_GUARDS: &str = r#"
+import threading
+
+import RNS
+
+
+def _install_link_race_guards():
+    guard = threading.RLock()
+
+    set_established = RNS.Link.set_link_established_callback
+
+    def set_link_established_callback(self, callback):
+        if callback is None:
+            return set_established(self, callback)
+        fired = []
+
+        def once(link):
+            with guard:
+                if fired:
+                    return
+                fired.append(True)
+            callback(link)
+
+        set_established(self, once)
+        if self.status == RNS.Link.ACTIVE:
+            once(self)
+
+    request = RNS.Link.request
+
+    def guarded_request(self, *args, **kwargs):
+        with guard:
+            return request(self, *args, **kwargs)
+
+    receive = RNS.Link.receive
+
+    def guarded_receive(self, packet):
+        with guard:
+            return receive(self, packet)
+
+    RNS.Link.set_link_established_callback = set_link_established_callback
+    RNS.Link.request = guarded_request
+    RNS.Link.receive = guarded_receive
+
+
+_install_link_race_guards()
+"#;
+
+/// Runs the pinned Python `rngit` CLI script as `python server.py` would,
+/// after installing [`PYTHON_LINK_RACE_GUARDS`].
+#[cfg(unix)]
+const PYTHON_CLI_LAUNCHER: &str = r#"
+import os
+import runpy
+import sys
+
+script = sys.argv[1]
+sys.argv = sys.argv[1:]
+sys.path[0] = os.path.dirname(os.path.abspath(script))
+runpy.run_path(script, run_name="__main__")
+"#;
+
 #[cfg(unix)]
 struct PythonWorkCli<'a> {
     repo: &'a Path,
@@ -381,6 +458,8 @@ impl PythonWorkCli<'_> {
     ) -> io::Result<std::process::Output> {
         let mut command = Command::new(python_bin());
         command
+            .arg("-c")
+            .arg(format!("{PYTHON_LINK_RACE_GUARDS}\n{PYTHON_CLI_LAUNCHER}"))
             .arg(self.repo.join("RNS/Utilities/rngit/server.py"))
             .arg("work")
             .arg("--config")
