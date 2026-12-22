@@ -110,11 +110,26 @@ pub(crate) struct SingleTomlPropagation {
     pub(crate) from_static_only: Option<bool>,
     pub(crate) retain_synced_on_node: Option<bool>,
     pub(crate) message_storage_limit_mb: Option<u64>,
+    #[serde(default, deserialize_with = "deserialize_opt_finite_f64")]
     pub(crate) peering_cost: Option<f64>,
+    #[serde(default, deserialize_with = "deserialize_opt_finite_f64")]
     pub(crate) remote_peering_cost_max: Option<f64>,
     pub(crate) static_peers: Option<Vec<String>>,
     pub(crate) control_allowed: Option<Vec<String>>,
     pub(crate) prioritised_destinations: Option<Vec<String>>,
+}
+
+fn deserialize_opt_finite_f64<'de, D>(deserializer: D) -> Result<Option<f64>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = Option::<f64>::deserialize(deserializer)?;
+    match value {
+        Some(number) if !number.is_finite() => {
+            Err(serde::de::Error::custom(format!("expected finite cost, got {number}")))
+        }
+        other => Ok(other),
+    }
 }
 
 #[derive(Debug, Clone, Deserialize, Default)]
@@ -209,5 +224,20 @@ impl Default for PythonCompatConfig {
             node_announce_interval_min: None,
             delivery_transfer_max_kb: None,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::SingleTomlPropagation;
+
+    #[test]
+    fn single_toml_propagation_rejects_non_finite_costs() {
+        assert!(toml::from_str::<SingleTomlPropagation>("peering_cost = nan").is_err());
+        assert!(toml::from_str::<SingleTomlPropagation>("remote_peering_cost_max = inf").is_err());
+        let parsed: SingleTomlPropagation =
+            toml::from_str("peering_cost = 23.2\nremote_peering_cost_max = 31.5").expect("valid");
+        assert_eq!(parsed.peering_cost, Some(23.2));
+        assert_eq!(parsed.remote_peering_cost_max, Some(31.5));
     }
 }
