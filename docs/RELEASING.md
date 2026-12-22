@@ -63,8 +63,11 @@ prepare ─► build (matrix: linux-musl x3, windows, macos x2)
 4. Record the exact tag/commit and terminal outcomes for platform/OCI and
    crates.io publication, independent interoperability, and performance.
    Verify public downloads, checksums and provenance before describing the
-   release as verified. Update the release notes without promoting unrelated
-   hardware or production claims.
+   release as verified. Run **Fabric release qualification** on the published
+   tag and link its report from the release notes before claiming compatibility
+   with stamp-enforcing RNS 1.6.2 / LXMF 1.3.2 peers
+   ([runbook](runbooks/release-qualification.md)). Update the release notes
+   without promoting unrelated hardware or production claims.
 5. Update `[published]` in `docs/releases/release-record.toml` (version, date,
    release notes, minimum Rust, crates.io state; add or remove `[prerelease]`)
    and regenerate the version-dependent sections of the README, Getting
