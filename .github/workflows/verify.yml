@@ -212,6 +212,17 @@ jobs:
           cargo test -p reticulumd --test discovery_python_process \
             -- --ignored --nocapture --test-threads=1
 
+      - name: Verify tunnel synthesis against Python RNS 1.6.2 and 1.5.5
+        if: ${{ matrix.suite == 'interfaces' }}
+        env:
+          LXMF_PYTHON_BIN: python
+        run: |
+          for repo in Reticulum-stamps Reticulum-feature; do
+            RETICULUM_PY_REPO="${{ github.workspace }}/${repo}" \
+              cargo test -p reticulumd --test python_tunnel_synthesis \
+              -- --ignored --nocapture --test-threads=1
+          done
+
       - name: Verify three-relay middle replacement matrix
         if: ${{ matrix.suite == 'interfaces' }}
         env:
@@ -505,7 +516,8 @@ jobs:
           failed=()
           for case in direct_rust_to_python direct_python_to_rust \
             opportunistic_rust_to_python opportunistic_python_to_rust \
-            propagated_rust_to_python propagated_python_to_rust; do
+            propagated_rust_to_python propagated_python_to_rust \
+            propagated_static_only_rust_to_python; do
             echo "::group::strict-stamp ${case}"
             if python3 tools/scripts/python_compat_harness.py "${case}"; then
               echo "[strict-stamps] ${case}: pass"

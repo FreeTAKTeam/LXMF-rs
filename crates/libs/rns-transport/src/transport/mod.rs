@@ -84,8 +84,8 @@ mod reticulum_path_store;
 mod runtime_management;
 mod table_occupancy;
 pub use table_occupancy::{DuplicateFilterMemory, TableOccupancy};
+pub mod tunnel_synthesis;
 mod tunnels;
-
 pub use announce_limits::AnnounceRateTableEntry;
 pub use inbound_queues::{
     InboundQueueLimits, InboundQueueSnapshot, InboundQueues, InboundTrafficClass,

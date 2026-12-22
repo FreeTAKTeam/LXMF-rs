@@ -15,6 +15,16 @@ impl PreparedSend {
     pub(crate) fn original_hash(&self) -> Hash {
         self.first.original_hash
     }
+
+    /// Sets RNS 1.6 `app_flag` on every segment, as a Python split resource
+    /// passes `app_flag` on to each next segment.
+    pub(crate) fn with_app_flag(mut self, link: &Link) -> Result<Self, RnsError> {
+        self.first.set_app_flag(link)?;
+        if let Some(pending) = self.pending.as_mut() {
+            pending.app_flag = true;
+        }
+        Ok(self)
+    }
 }
 
 /// The not-yet-built tail of an outbound split resource.
@@ -50,6 +60,7 @@ struct PendingSegments {
     interface_mtu: usize,
     original_hash: Hash,
     auto_compress: bool,
+    app_flag: bool,
 }
 
 enum PendingSegmentSource {
@@ -122,6 +133,10 @@ impl PendingSegments {
             Some(self.total_size),
             self.auto_compress,
         );
+        let sender = match sender {
+            Ok(mut sender) if self.app_flag => sender.set_app_flag(link).map(|()| sender),
+            other => other,
+        };
         if sender.is_ok() {
             self.next_segment_index = if segment_index == self.total_segments {
                 None

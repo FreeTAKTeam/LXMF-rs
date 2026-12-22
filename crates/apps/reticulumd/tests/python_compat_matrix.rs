@@ -42,6 +42,14 @@ fn python_compat_propagated_rust_to_python() {
     run_case("propagated_rust_to_python");
 }
 
+/// LXMF 1.3.x `from_static_only` node: a Resource upload from a peer outside
+/// `static_peers` is accepted only with the RNS 1.6 `app_flag` (#822).
+#[test]
+#[ignore = "requires live Python compatibility harness environment with LXMF 1.3.x"]
+fn python_compat_propagated_static_only_rust_to_python() {
+    run_case("propagated_static_only_rust_to_python");
+}
+
 #[test]
 #[ignore = "requires live Python compatibility harness environment"]
 fn python_compat_propagated_python_to_rust() {

@@ -28,6 +28,8 @@ mod tests {
     include!("tests_fault_injection.rs");
     include!("tests_reader.rs");
     include!("tests_completion.rs");
+    #[path = "app_flag.rs"]
+    mod app_flag;
     #[path = "signal.rs"]
     mod signal;
     #[path = "link_admission.rs"]

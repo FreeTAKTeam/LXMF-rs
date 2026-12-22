@@ -145,3 +145,27 @@ The strict-stamp CI matrix now pins these two releases.
   stamp search times out (upstream fails the Link), and LXMF 1.3.2 default
   propagation-node costs (22.5 / 23.2 / 31.5).
 
+## RNS 1.6.x tunnel synthesis and Resource `app_flag` (#822)
+
+- Tunnel synthesis: Rust accepts the RNS 1.6 extended form (a signed
+  msgpack map after the signature with implementation, version, transport
+  status and destination / path request costs), validates it as
+  `tunnel_synthesize_handler` does, keeps it per interface
+  (`Transport::remote_transport_info`), answers it once with an extended
+  synthesis of its own, and does not record a tunnel for the answer to its
+  own synthesis. Rust still synthesizes first in the legacy form, which RNS
+  1.6.x accepts and RNS 1.5.x and older require. Python RNS 1.6.x client
+  tunnels used to be dropped on the length check.
+- Resource: bit 6 (`app_flag`) is parsed and can be set on a send
+  (`send_resource_observed_with_app_flag`,
+  `send_resource_on_link_with_completion_and_app_flag`), on every segment of
+  a split resource. Propagated LXMF uploads from `reticulumd` and
+  `lxmf-runtime` set it, as LXMF does, so a `from_static_only` Python
+  propagation node accepts them. A receiver whose advertisement carried no
+  hashmap now asks with `HASHMAP_IS_EMPTY` (`0xFE`), and the sender answers
+  it with segment 0.
+- Still open: a Rust propagation node does not gate inbound Resources by
+  static peer or `app_flag`; Rust never sends an advertisement without a
+  hashmap; per-interface costs in the synthesis come from the transport-wide
+  ingest policies until per-interface `destination_cost` / `pr_cost` exist.
+

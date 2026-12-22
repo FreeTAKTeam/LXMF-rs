@@ -1,10 +1,11 @@
 use super::path_table::{bounded_random_blobs, decode_random_blobs, RandomBlob, TunnelPathRestore};
+use super::tunnel_synthesis::{
+    parse_synthesis, synthesis_packet, LocalSynthesisInfo, RemoteTransportInfo,
+};
 use super::*;
 use crate::destination::PlainInputDestination;
 use crate::hash::ADDRESS_HASH_SIZE;
-use crate::identity::{EmptyIdentity, PUBLIC_KEY_LENGTH};
-use crate::packet::{ContextFlag, Header, HeaderType, IfacFlag, PropagationType};
-use ed25519_dalek::{Signature, SIGNATURE_LENGTH};
+use crate::identity::EmptyIdentity;
 use rmpv::Value as RmpValue;
 use std::collections::HashMap;
 use std::time::Instant;
@@ -19,42 +20,31 @@ pub fn create_tunnel_synthesize_destination() -> PlainInputDestination {
     )
 }
 
+/// A synthesis in the legacy form, which every RNS version accepts.
 pub(super) fn synthesize_tunnel_packet(identity: &PrivateIdentity, interface_hash: Hash) -> Packet {
-    let public_identity = identity.as_identity();
-    let random_hash = AddressHash::new_from_rand(OsRng);
-
-    let mut signed_data = Vec::with_capacity(PUBLIC_KEY_LENGTH * 2 + HASH_SIZE + ADDRESS_HASH_SIZE);
-    signed_data.extend_from_slice(public_identity.public_key_bytes());
-    signed_data.extend_from_slice(public_identity.verifying_key_bytes());
-    signed_data.extend_from_slice(interface_hash.as_slice());
-    signed_data.extend_from_slice(random_hash.as_slice());
-
-    let signature = identity.sign(&signed_data);
-    let mut data = PacketDataBuffer::new_from_slice(&signed_data);
-    data.safe_write(&signature.to_bytes());
-
-    Packet {
-        header: Header {
-            ifac_flag: IfacFlag::Open,
-            header_type: HeaderType::Type1,
-            context_flag: ContextFlag::Unset,
-            propagation_type: PropagationType::Broadcast,
-            destination_type: DestinationType::Plain,
-            packet_type: PacketType::Data,
-            hops: 0,
-        },
-        ifac: None,
-        destination: create_tunnel_synthesize_destination().desc.address_hash,
-        transport: None,
-        context: PacketContext::None,
-        data,
-    }
+    synthesis_packet(identity, interface_hash, None)
 }
 
 #[derive(Default)]
 pub(super) struct TunnelTable {
     pub(super) tunnels: HashMap<Hash, TunnelEntry>,
     iface_tunnels: HashMap<AddressHash, Hash>,
+    synthesis: HashMap<AddressHash, IfaceSynthesis>,
+}
+
+/// Python's per-interface `local_tunnel_id`, `synthesis_emitted`, `remote_*`.
+#[derive(Default)]
+struct IfaceSynthesis {
+    synthesized_locally: bool,
+    emitted: bool,
+    remote: Option<RemoteTransportInfo>,
+}
+
+/// Answer with an extended synthesis (`reverse`), record the tunnel (`register`).
+#[derive(Debug, PartialEq, Eq)]
+pub(super) struct SynthesisAction {
+    pub reverse: bool,
+    pub register: bool,
 }
 
 pub(super) struct TunnelEntry {
@@ -105,6 +95,34 @@ pub(super) struct TunnelPathNote {
 impl TunnelTable {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// We synthesized on `iface`: a later synthesis there is the peer's answer.
+    pub(super) fn note_local_synthesis(&mut self, iface: AddressHash) {
+        let state = self.synthesis.entry(iface).or_default();
+        state.synthesized_locally = true;
+        state.emitted = true;
+        state.remote = None;
+    }
+
+    pub(super) fn note_received_synthesis(
+        &mut self,
+        iface: AddressHash,
+        remote: Option<RemoteTransportInfo>,
+    ) -> SynthesisAction {
+        let state = self.synthesis.entry(iface).or_default();
+        let reverse = remote.is_some() && !state.emitted;
+        if remote.is_some() {
+            state.remote = remote;
+        }
+        if reverse {
+            state.emitted = true;
+        }
+        SynthesisAction { reverse, register: !state.synthesized_locally }
+    }
+
+    pub(super) fn remote_transport(&self, iface: &AddressHash) -> Option<&RemoteTransportInfo> {
+        self.synthesis.get(iface).and_then(|state| state.remote.as_ref())
     }
 
     pub(super) fn destinations(&self) -> impl Iterator<Item = AddressHash> + '_ {
@@ -195,6 +213,9 @@ impl TunnelTable {
             true
         });
         self.iface_tunnels.retain(|_, tunnel_id| self.tunnels.contains_key(tunnel_id));
+        let iface_tunnels = &self.iface_tunnels;
+        self.synthesis
+            .retain(|iface, state| state.synthesized_locally || iface_tunnels.contains_key(iface));
         before - self.tunnels.len()
     }
 
@@ -307,8 +328,8 @@ pub(super) async fn handle_tunnel_synthesize_packet<'a>(
     handler: &mut MutexGuard<'a, TransportHandler>,
     iface: AddressHash,
 ) {
-    let tunnel_id = match validate_tunnel_synthesize(packet.data.as_slice()) {
-        Ok(id) => id,
+    let synthesis = match parse_synthesis(packet.data.as_slice()) {
+        Ok(synthesis) => synthesis,
         Err(err) => {
             log::debug!(
                 "tp({}): ignoring invalid tunnel synth packet: {:?}",
@@ -318,6 +339,19 @@ pub(super) async fn handle_tunnel_synthesize_packet<'a>(
             return;
         }
     };
+    let tunnel_id = synthesis.tunnel_id;
+    let action = handler.tunnel_table.note_received_synthesis(iface, synthesis.remote);
+    if action.reverse {
+        send_reverse_synthesis(handler, iface).await;
+    }
+    if !action.register {
+        log::debug!(
+            "tp({}): tunnel synthesis answer on iface {} (synthesized locally)",
+            handler.config.name,
+            iface
+        );
+        return;
+    }
 
     let restore_paths = handler.tunnel_table.handle_tunnel(tunnel_id, iface, Instant::now());
     let mut restored = 0usize;
@@ -349,27 +383,24 @@ pub(super) async fn handle_tunnel_synthesize_packet<'a>(
     );
 }
 
+/// Python's `synthesize_tunnel(interface, reverse=True)`: one extended
+/// synthesis back to a peer that sent the extended form.
+async fn send_reverse_synthesis(
+    handler: &mut MutexGuard<'_, TransportHandler>,
+    iface: AddressHash,
+) {
+    let interface_hash = handler.iface_manager.lock().await.full_hash(&iface);
+    let Some(interface_hash) = interface_hash else {
+        return;
+    };
+    let info = LocalSynthesisInfo::from_config(&handler.config);
+    let packet = synthesis_packet(&handler.config.identity, interface_hash, Some(info));
+    handler.send(TxMessage { tx_type: TxMessageType::Direct(iface), packet }).await;
+}
+
+#[cfg(test)]
 fn validate_tunnel_synthesize(data: &[u8]) -> Result<Hash, RnsError> {
-    let expected_len = PUBLIC_KEY_LENGTH * 2 + HASH_SIZE + ADDRESS_HASH_SIZE + SIGNATURE_LENGTH;
-    if data.len() != expected_len {
-        return Err(RnsError::PacketError);
-    }
-
-    let public_identity = &data[..PUBLIC_KEY_LENGTH * 2];
-    let interface_hash_start = PUBLIC_KEY_LENGTH * 2;
-    let random_hash_start = interface_hash_start + HASH_SIZE;
-    let signature_start = random_hash_start + ADDRESS_HASH_SIZE;
-
-    let identity = Identity::try_new_from_slices(
-        &public_identity[..PUBLIC_KEY_LENGTH],
-        &public_identity[PUBLIC_KEY_LENGTH..PUBLIC_KEY_LENGTH * 2],
-    )?;
-    let signed_data = &data[..signature_start];
-    let signature =
-        Signature::from_slice(&data[signature_start..]).map_err(|_| RnsError::CryptoError)?;
-    identity.verify(signed_data, &signature).map_err(|_| RnsError::IncorrectSignature)?;
-
-    Ok(Hash::new_from_slice(&data[..random_hash_start]))
+    parse_synthesis(data).map(|synthesis| synthesis.tunnel_id)
 }
 
 fn decode_python_tunnel_entry(value: &RmpValue) -> Result<PythonTunnelEntry, RnsError> {
