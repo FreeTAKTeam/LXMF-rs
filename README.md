@@ -21,18 +21,122 @@ unchanged. See [Fabric's purpose, current scope, and boundaries](docs/fabric.md)
 A distinct, high-speed IP publish/subscribe capability is planned, but is not
 part of the currently shipped Reticulum/LXMF implementation.
 
+## Install
 
-## Our position on independent Reticulum implementations
+<!-- release:install:start -->
+<!-- Generated from docs/releases/release-record.toml by tools/scripts/release_docs.py; edit the record, not this section. -->
+Fabric **v0.19.0** is the latest release, published 2026-12-21 ([release page](https://github.com/FreeTAKTeam/LXMF-rs/releases/tag/v0.19.0), [release notes](docs/release-notes-v0.19.0.md)). Download the archive for your platform with `SHA256SUMS.txt`, verify it, and extract it. On Linux x86-64:
 
-Reticulum is a public-domain protocol whose authoritative specification is its Python reference implementation.
+```bash
+curl -fLO https://github.com/FreeTAKTeam/LXMF-rs/releases/download/v0.19.0/fabric_0.19.0_linux-x86_64.tar.gz
+curl -fLO https://github.com/FreeTAKTeam/LXMF-rs/releases/download/v0.19.0/SHA256SUMS.txt
+sha256sum --check --ignore-missing SHA256SUMS.txt
+mkdir fabric && tar -xzf fabric_0.19.0_linux-x86_64.tar.gz -C fabric && cd fabric
+./bin/reticulumd --help
+```
 
-We respect Mark Qvist's original work and intellectual property rights. However, we reject the assertion that AI-assisted analysis or reimplementation automatically constitutes copyright infringement.
+macOS and Windows archives, Debian/RPM packages and the MSI installer are listed in [Getting started](docs/getting-started.md#install-a-release).
 
-**No individual can claim exclusive control over the independent implementation of a public-domain protocol.** Compatibility should be established through reproducible interoperability tests and technical evidence, not personal endorsement.
+Rust applications depend on the published crates:
 
-**This project will continue its development**, committed to software quality, security, interoperability, and the freedom to innovate.
+```toml
+[dependencies]
+lxmf = "0.19.0"
+reticulum-rs = "0.19.0"
+```
+<!-- release:install:end -->
 
-Read our [full statement on independent implementations and AI-assisted development](PROJECT_POSITION.md).
+## Send a first message
+
+From the extracted release directory, this starts two local nodes joined over
+TCP, sends an LXMF message from node B to node A, and confirms delivery:
+
+<!-- first-delivery:start -->
+```bash
+mkdir -p node-a node-b
+printf '[[interfaces]]\ntype = "tcp_server"\nenabled = true\nname = "node-a"\nhost = "127.0.0.1"\nport = 48242\n' > node-a/config.toml
+printf '[[interfaces]]\ntype = "tcp_client"\nenabled = true\nname = "to-node-a"\nhost = "127.0.0.1"\nport = 48242\n' > node-b/config.toml
+
+# Each daemon prints its LXMF delivery destination hash at startup.
+./bin/reticulumd --config node-a/config.toml --identity node-a/identity --db node-a/node.db \
+  --rpc-unix /tmp/fabric-node-a.sock --announce-interval-secs 5 > node-a/daemon.log 2>&1 &
+NODE_A_PID=$!
+./bin/reticulumd --config node-b/config.toml --identity node-b/identity --db node-b/node.db \
+  --rpc-unix /tmp/fabric-node-b.sock --announce-interval-secs 5 > node-b/daemon.log 2>&1 &
+NODE_B_PID=$!
+sleep 10
+NODE_A=$(sed -n 's/.*delivery destination hash=//p' node-a/daemon.log)
+NODE_B=$(sed -n 's/.*delivery destination hash=//p' node-b/daemon.log)
+
+./bin/lxmf --rpc unix:/tmp/fabric-node-a.sock start
+./bin/lxmf --rpc unix:/tmp/fabric-node-b.sock start
+MESSAGE_ID=$(./bin/lxmf --rpc unix:/tmp/fabric-node-b.sock --output json send \
+  --source "$NODE_B" --destination "$NODE_A" --content "hello from node B" \
+  | sed -n 's/.*"message_id":"\([^"]*\)".*/\1/p')
+sleep 5
+
+# Node B reports "state":"delivered"; node A shows the received content.
+./bin/lxmf --rpc unix:/tmp/fabric-node-b.sock status --message-id "$MESSAGE_ID"
+./bin/lxmf --rpc unix:/tmp/fabric-node-a.sock --output json poll --max 64 \
+  | grep -o '"content":"hello from node B"'
+
+kill "$NODE_A_PID" "$NODE_B_PID"
+```
+<!-- first-delivery:end -->
+
+A queued or accepted message is not a delivery: check `status` or the event
+stream. `tools/scripts/first_delivery_smoke.sh` runs this exact block against
+release binaries. For SDK clients and the ZeroMQ backend, continue with the
+[SDK quickstart](docs/sdk/quickstart.md) and [checked examples](docs/examples.md).
+
+## Build from source
+
+Bootstrap a source checkout and run the local daemon:
+
+```bash
+make bootstrap
+cargo run -p reticulumd --bin reticulumd
+```
+
+In another terminal, inspect the available tools:
+
+```bash
+cargo run -p lxmf-cli --bin lxmf -- --help
+cargo run -p rns-tools --bin rnstatus-rs -- --help
+```
+
+See [Getting started](docs/getting-started.md) for component crates, build
+options and additional run commands.
+
+## Current status
+
+<!-- release:status:start -->
+<!-- Generated from docs/releases/release-record.toml by tools/scripts/release_docs.py; edit the record, not this section. -->
+The latest release is Fabric v0.19.0, published 2026-12-21; all 22 public packages are published on crates.io at `0.19.0`. It requires Rust 1.89 or newer. It adds RNS 1.6.1 network stamps (#768 WP1) toward current Python parity, without claiming full parity. See the [v0.19.0 release notes](docs/release-notes-v0.19.0.md) and the [release page](https://github.com/FreeTAKTeam/LXMF-rs/releases/tag/v0.19.0) for downloads and qualification limits.
+
+`main` carries changes merged after v0.19.0; they are unreleased until the next version. Source builds of `main` require Rust 1.89 or newer; use the `v0.19.0` tag to reproduce published artifacts.
+
+The canonical release reference remains Python Reticulum 1.5.2 at `ea98db4f53dcf0defc0e71a16e60d28b1229c4e6`, with Python LXMF 0.9.6 at `727830cefda83d9c6e3982b48675425f3f988f9c`. `main` also runs against Python Reticulum 1.6.2 at `88bbf939a8e2a3b61f2504d011cfd685c9de290c` and Python LXMF 1.3.2 at `15ca16fc37e7992cbc6c18cc936479befebad91c` for stamp and tunnel-synthesis cases (#818); this does not claim full parity with those versions.
+<!-- release:status:end -->
+
+The separate Reticulum 1.5.5 feature update has a
+[scoped delta ledger](docs/status/rns-1.5.5-delta.md); it does not establish
+full forward behavioral parity.
+
+| Area | Current position |
+| --- | --- |
+| Python callable inventory | 1,857 applicable entries complete, 0 partial, 0 unmapped, and 1 provenance-backed not-applicable entry |
+| Reticulum software parity | 1,655 mapped callables complete against the pinned baseline; forward behavioral coverage remains separate |
+| LXMF software parity | 202 mapped callables and all seven tracked software scenarios complete |
+| Rust/Python interoperability | Direct, link, channel, paper, propagation, and daemon scenarios exercised against pinned references |
+| Independent interoperability | Versioned rns-rs and supported-subset Reticulum-Go reports are attached to `v0.14.0`; known peer divergences remain explicit |
+| Real-world interoperability | Bounded field evidence exists for REM on physical RNode/LoRa, two-phone TCP, Sideband phone HIL, Columba bidirectional direct LXMF, and live RCH paths; see [real-world interoperability evidence](docs/status/real-world-interoperability.md) |
+| Remaining operational matrix | Permanent HIL, the full declared hardware/platform matrix, public-network rows, long soak, and current-release client reruns remain separate from the completed software-parity result |
+
+Read the [current roadmap](docs/status/current-roadmap.md) for the authoritative
+project posture, the [v0.14.0 migration guide](docs/migrations/v0.14.0-zmq.md),
+and the [Reticulum](docs/status/reticulum-parity-matrix.md) and
+[LXMF](docs/status/lxmf-parity-matrix.md) parity matrices for row-level detail.
 
 <!-- performance-summary:start -->
 ## Measured performance
@@ -49,44 +153,6 @@ Dataset: `main-2026-11-01` at `c59f35f62fb3196eeb391c943b840f0ad53ca2f3`; Python
 These are matched-workload comparisons, not a claim of whole-system superiority. See [methodology, complete results, variability, and limitations](docs/performance.md).
 <!-- performance-summary:end -->
 
-
-## Current status
-
-The `v0.16.1` release train aligns 22 public packages, including
-the shared event-broker library, delivery-proof fixes, MeshChat host/origin
-validation and propagation quota improvements. Its release workflow covers
-Linux, macOS, Windows, OCI images and crates.io. See the
-[release record](https://github.com/FreeTAKTeam/LXMF-rs/releases/tag/v0.16.1)
-for publication status, downloads and exact-build validation. Production resource
-and retention acceptance remain open. Rust 1.88 or newer is required; use an
-exact release tag to reproduce published artifacts.
-
-Current main/source builds require Rust 1.89 for the patched bundled SQLite
-dependency; the tagged release requirements above remain historical. See the
-[security migration note](docs/migrations/sqlite-3-54-security.md).
-
-The canonical release reference remains Python Reticulum 1.5.2 at
-`ea98db4f53dcf0defc0e71a16e60d28b1229c4e6`, with Python LXMF 0.9.6 at
-`727830cefda83d9c6e3982b48675425f3f988f9c`. The separate Reticulum 1.5.5
-feature update has a [scoped delta ledger](docs/status/rns-1.5.5-delta.md);
-it does not establish full forward behavioral parity.
-
-| Area | Current position |
-| --- | --- |
-| Python callable inventory | 1,857 applicable entries complete, 0 partial, 0 unmapped, and 1 provenance-backed not-applicable entry |
-| Reticulum software parity | 1,655 mapped callables complete against the pinned baseline; forward behavioral coverage remains separate |
-| LXMF software parity | 202 mapped callables and all seven tracked software scenarios complete |
-| Rust/Python interoperability | Direct, link, channel, paper, propagation, and daemon scenarios exercised against pinned references |
-| Independent interoperability | Versioned rns-rs and supported-subset Reticulum-Go reports are attached to `v0.14.0`; known peer divergences remain explicit |
-| Real-world interoperability | Bounded field evidence exists for REM on physical RNode/LoRa, two-phone TCP, Sideband phone HIL, Columba bidirectional direct LXMF, and live RCH paths; see [real-world interoperability evidence](docs/status/real-world-interoperability.md) |
-| Remaining operational matrix | Permanent HIL, the full declared hardware/platform matrix, public-network rows, long soak, and current-release client reruns remain separate from the completed software-parity result |
-
-Read the [current roadmap](docs/status/current-roadmap.md) for the authoritative
-project posture, the [v0.16.1 release notes](docs/release-notes-v0.16.1.md),
-the [v0.14.0 migration guide](docs/migrations/v0.14.0-zmq.md), and the
-[Reticulum](docs/status/reticulum-parity-matrix.md) and
-[LXMF](docs/status/lxmf-parity-matrix.md) parity matrices for row-level detail.
-
 ## Start here
 
 | Goal | Documentation |
@@ -100,33 +166,6 @@ the [v0.14.0 migration guide](docs/migrations/v0.14.0-zmq.md), and the
 | Review compatibility claims | [Compatibility contract](docs/contracts/compatibility-contract.md) and [current roadmap](docs/status/current-roadmap.md) |
 | Contribute | [Contributor guide](CONTRIBUTING.md) and [checked examples](docs/examples.md) |
 | Browse all maintained documentation | [Documentation map](docs/README.md) |
-
-## Quick start
-
-Bootstrap a source checkout and run the local daemon:
-
-```bash
-make bootstrap
-cargo run -p reticulumd --bin reticulumd
-```
-
-In another terminal, inspect the available tools:
-
-```bash
-cargo run -p lxmf-cli --bin lxmf -- --help
-cargo run -p rns-tools --bin rnstatus-rs -- --help
-```
-
-Library consumers can start with the umbrella crates:
-
-```toml
-[dependencies]
-lxmf = "0.16.1"
-reticulum-rs = "0.16.1"
-```
-
-See [Getting started](docs/getting-started.md) for release downloads, checksum
-verification, component crates, and additional run commands.
 
 ## Main packages
 
@@ -184,8 +223,14 @@ full gate and evidence boundaries.
 - [v0.14.0 performance dashboard](https://github.com/FreeTAKTeam/LXMF-rs/releases/download/v0.14.0/lxmf-rs-performance.html) (superseded: measured before Rust and Python did matched work, so it overstates Rust)
 - [Support and LTS policy](docs/contracts/support-policy.md)
 - [Security policy](SECURITY.md)
+- [Our position on independent Reticulum implementations and AI-assisted development](PROJECT_POSITION.md)
 
 ## License
+
+Fabric independently implements the Reticulum and LXMF protocols. Their Python
+reference implementations are the work of Mark Qvist; see the
+[Reticulum](https://github.com/markqvist/Reticulum) and
+[LXMF](https://github.com/markqvist/LXMF) projects.
 
 Fabric's existing Rust implementation is distributed under the [Eclipse Public License 2.0](LICENSE).
 The same file contains an explicit [GPL version 2 or later secondary-license

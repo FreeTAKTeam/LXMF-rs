@@ -45,13 +45,16 @@ cargo run -p reticulumd --bin reticulumd -- \
 The SDK and daemon both include ZeroMQ support in their default features.
 For an application outside this workspace, add:
 
+<!-- release:dependency:start -->
+<!-- Generated from docs/releases/release-record.toml by tools/scripts/release_docs.py; edit the record, not this section. -->
 ```toml
 [dependencies]
-lxmf-sdk = "0.14.0"
+lxmf-sdk = "0.19.0"
 serde_json = "1"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
 tokio-stream = "0.1"
 ```
+<!-- release:dependency:end -->
 
 If disabling default features, retain `std`, `sdk-async` and
 `zmq-pipeline-backend`. The app-facing constructor is:

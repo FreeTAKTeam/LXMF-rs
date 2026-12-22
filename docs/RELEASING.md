@@ -63,8 +63,27 @@ prepare ─► build (matrix: linux-musl x3, windows, macos x2)
 4. Record the exact tag/commit and terminal outcomes for platform/OCI and
    crates.io publication, independent interoperability, and performance.
    Verify public downloads, checksums and provenance before describing the
-   release as verified. Update the roadmap, release notes and installation
-   examples without promoting unrelated hardware or production claims.
+   release as verified. Update the release notes without promoting unrelated
+   hardware or production claims.
+5. Update `[published]` in `docs/releases/release-record.toml` (version, date,
+   release notes, minimum Rust, crates.io state; add or remove `[prerelease]`)
+   and regenerate the version-dependent sections of the README, Getting
+   started, SDK quickstart, documentation map and roadmap:
+
+   ```bash
+   python3 tools/scripts/release_docs.py
+   python3 tools/scripts/release_docs.py --check
+   python3 tools/scripts/release_docs.py --verify-published
+   ```
+
+   `--check` runs in the CI doc stage and `cargo xtask release-check`. The
+   **Release documentation** workflow runs after crates.io publication and
+   daily: it fails while the record names an older release than GitHub's
+   latest or misstates crates.io publication, then installs the documented
+   Linux archive on a clean runner, runs the README first-delivery block and
+   builds the documented crates in a fresh project. Record a partial crates.io
+   publication as `crates_io = "partial"` with the missing packages; the
+   generated snippets then use the release tag for those packages.
 
 Pre-release tags containing `-rc`, `-alpha`, `-beta`, or `preview` are
 published as GitHub pre-releases automatically.
