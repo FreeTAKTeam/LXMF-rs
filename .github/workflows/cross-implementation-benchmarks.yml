@@ -1,0 +1,108 @@
+name: Cross-implementation benchmarks
+
+# Full runs and the 24-hour stability run for #826. PR smoke runs in
+# independent-interop.yml; nothing here runs on pull requests.
+on:
+  schedule:
+    - cron: "41 4 * * 0"   # weekly full run
+    - cron: "11 5 1 * *"   # monthly 24-hour stability run
+  workflow_dispatch:
+    inputs:
+      run:
+        description: Which run to start
+        type: choice
+        options: [full, stability]
+        default: full
+      stability_hours:
+        description: Stability duration in hours (stability only)
+        default: "24"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cross-implementation-benchmarks-${{ github.event.schedule || inputs.run }}
+  cancel-in-progress: false
+
+jobs:
+  full:
+    if: >-
+      (github.event_name == 'schedule' && github.event.schedule == '41 4 * * 0') ||
+      (github.event_name == 'workflow_dispatch' && inputs.run == 'full')
+    # A repository variable may move full runs to a dedicated host, e.g. '["self-hosted","benchmark"]'.
+    runs-on: ${{ fromJSON(vars.BENCHMARK_FULL_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@v1
+        with:
+          toolchain: "1.99.1"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install pinned Python reference dependencies
+        run: python3 -m pip install -r tools/benchmarks/python-reference-requirements.txt
+      - name: Full cross-implementation run
+        run: |
+          python3 tools/scripts/independent_benchmarks.py \
+            --profile full \
+            --output target/benchmarks/full
+      - name: Recompute the summary from raw samples
+        run: python3 tools/scripts/independent_benchmark_summary.py target/benchmarks/full
+      - name: Bundle raw data
+        if: always()
+        run: |
+          tar -C target/benchmarks -czf target/benchmarks/full-raw.tar.gz full
+          sha256sum target/benchmarks/full-raw.tar.gz > target/benchmarks/full-raw.tar.gz.sha256
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cross-implementation-full-${{ github.run_id }}
+          if-no-files-found: error
+          path: |
+            target/benchmarks/full/run.json
+            target/benchmarks/full/raw.jsonl
+            target/benchmarks/full/summary.json
+            target/benchmarks/full/summary.md
+            target/benchmarks/full-raw.tar.gz
+            target/benchmarks/full-raw.tar.gz.sha256
+
+  stability:
+    if: >-
+      (github.event_name == 'schedule' && github.event.schedule == '11 5 1 * *') ||
+      (github.event_name == 'workflow_dispatch' && inputs.run == 'stability')
+    # GitHub-hosted jobs stop after 6 hours, so the 24-hour run needs a
+    # self-hosted runner. BENCHMARK_STABILITY_RUNNER overrides the label set.
+    runs-on: ${{ fromJSON(vars.BENCHMARK_STABILITY_RUNNER || '["self-hosted","hil-linux"]') }}
+    timeout-minutes: 1620
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@v1
+        with:
+          toolchain: "1.99.1"
+      - name: Stability run
+        env:
+          STABILITY_HOURS: ${{ inputs.stability_hours || '24' }}
+        run: |
+          [[ "$STABILITY_HOURS" =~ ^[1-9][0-9]*$ ]] || { echo "stability_hours must be a positive integer" >&2; exit 2; }
+          python3 tools/scripts/independent_benchmarks.py \
+            --profile stability \
+            --duration-seconds "$(( STABILITY_HOURS * 3600 ))" \
+            --output target/benchmarks/stability
+      - name: Bundle raw data
+        if: always()
+        run: |
+          tar -C target/benchmarks -czf target/benchmarks/stability-raw.tar.gz stability
+          sha256sum target/benchmarks/stability-raw.tar.gz > target/benchmarks/stability-raw.tar.gz.sha256
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cross-implementation-stability-${{ github.run_id }}
+          if-no-files-found: error
+          path: |
+            target/benchmarks/stability/run.json
+            target/benchmarks/stability/summary.json
+            target/benchmarks/stability/summary.md
+            target/benchmarks/stability/stability.json
+            target/benchmarks/stability-raw.tar.gz
+            target/benchmarks/stability-raw.tar.gz.sha256
