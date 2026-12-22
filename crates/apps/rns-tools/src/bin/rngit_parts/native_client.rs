@@ -13,11 +13,25 @@ pub struct NativeRngitClient {
 
 impl NativeRngitClient {
     pub fn new(identity: rns_transport::identity::PrivateIdentity, timeout: Duration) -> Self {
+        Self::with_stamps(identity, timeout, true)
+    }
+
+    /// `stamps` false is `--no-stamps`: path and Link requests go unstamped.
+    pub fn with_stamps(
+        identity: rns_transport::identity::PrivateIdentity,
+        timeout: Duration,
+        stamps: bool,
+    ) -> Self {
         let mut config =
             rns_transport::transport::TransportConfig::new("rngit-client", &identity, true);
         config.set_path_request_timeout_secs(timeout.as_secs().max(1));
         config.set_link_proof_timeout_secs(timeout.as_secs().max(1));
         config.set_resource_retry_interval_secs(1);
+        // A client announces nothing; its path and Link requests are stamped
+        // so a stamp-enforcing RNS 1.6.2 service answers them.
+        if stamps {
+            config.enable_network_stamp_emission(None);
+        }
         Self {
             transport: Arc::new(rns_transport::transport::Transport::new(config)),
             identity,

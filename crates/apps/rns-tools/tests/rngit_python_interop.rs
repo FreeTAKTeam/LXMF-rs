@@ -201,6 +201,7 @@ fn create_repository_fixture(temp: &Path) -> io::Result<PathBuf> {
 
 fn rust_destination(root: &Path, identity_seed: &str) -> io::Result<String> {
     let output = Command::new(env!("CARGO_BIN_EXE_rngit"))
+        .arg("--no-stamps")
         .args([
             "--root",
             root.to_string_lossy().as_ref(),
@@ -231,6 +232,7 @@ fn rust_destination(root: &Path, identity_seed: &str) -> io::Result<String> {
 
 fn rust_git_destination(root: &Path, identity_seed: &str) -> io::Result<String> {
     let output = Command::new(env!("CARGO_BIN_EXE_rngit"))
+        .arg("--no-stamps")
         .args([
             "--root",
             root.to_string_lossy().as_ref(),
@@ -1129,6 +1131,7 @@ print(json.dumps(result, sort_keys=True))
 
 fn spawn_rngit_server(root: &Path, port: u16, identity_seed: &str) -> io::Result<Child> {
     Command::new(env!("CARGO_BIN_EXE_rngit"))
+        .arg("--no-stamps")
         .args([
             "--root",
             root.to_string_lossy().as_ref(),

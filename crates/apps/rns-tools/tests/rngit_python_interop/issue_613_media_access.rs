@@ -37,6 +37,7 @@ fn rngit_denies_private_media_over_unidentified_python_link() -> io::Result<()> 
     let port = free_port()?;
     let identity_seed = "rngit-python-private-media";
     let mut server = Command::new(env!("CARGO_BIN_EXE_rngit"))
+        .arg("--no-stamps")
         .args([
             "--root",
             root.to_string_lossy().as_ref(),
