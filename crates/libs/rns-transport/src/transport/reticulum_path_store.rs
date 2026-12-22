@@ -214,7 +214,9 @@ impl Transport {
         storage_path: P,
     ) -> io::Result<ReticulumPathTableRestoreReport> {
         let storage_path = storage_path.as_ref().to_path_buf();
-        {
+        // Judge cached stamps as live ones are, so a valid stamp's Link cost
+        // is restored.
+        let required_stamp_cost = {
             let mut handler = self.handler.lock().await;
             if handler.config.connected_to_shared_instance {
                 return Ok(ReticulumPathTableRestoreReport::default());
@@ -225,7 +227,8 @@ impl Transport {
                     "announce cache is already bound to another storage path",
                 ));
             }
-        }
+            handler.config.announce_stamps.policy.required
+        };
         let _save_permit = self
             .path_table_persistence
             .save_gate
@@ -269,7 +272,7 @@ impl Transport {
                 report.skipped.active_expired += 1;
                 continue;
             }
-            match announce_cache.restore_classified(entry.packet_hash).await? {
+            match announce_cache.restore_classified(entry.packet_hash, required_stamp_cost).await? {
                 CachedAnnounceRestore::Restored(cached) => {
                     if cached.packet.destination != entry.destination
                         || cached.destination.desc.address_hash != entry.destination
@@ -277,11 +280,12 @@ impl Transport {
                         report.skipped.active_mismatched_cached_announce += 1;
                     } else {
                         // The packet stays on disk; keep only what restore needs.
-                        let CachedAnnounce { destination, fingerprint, .. } = *cached;
+                        let CachedAnnounce { destination, fingerprint, link_cost, .. } = *cached;
                         path_candidates.push(PathRestoreCandidate {
                             entry,
                             destination,
                             fingerprint,
+                            link_cost,
                         });
                     }
                 }
@@ -315,7 +319,10 @@ impl Transport {
                     report.skipped.tunnel_duplicate_packet_hash += 1;
                     continue;
                 }
-                match announce_cache.restore_classified(path.packet_hash).await? {
+                match announce_cache
+                    .restore_classified(path.packet_hash, required_stamp_cost)
+                    .await?
+                {
                     CachedAnnounceRestore::Restored(cached) => {
                         if cached.packet.destination != path.destination
                             || cached.destination.desc.address_hash != path.destination
@@ -323,8 +330,9 @@ impl Transport {
                             report.skipped.tunnel_mismatched_cached_announce += 1;
                             continue;
                         }
-                        let CachedAnnounce { destination, fingerprint, .. } = *cached;
-                        tunnel_announces.insert(path.packet_hash, (destination, fingerprint));
+                        let CachedAnnounce { destination, fingerprint, link_cost, .. } = *cached;
+                        tunnel_announces
+                            .insert(path.packet_hash, (destination, fingerprint, link_cost));
                     }
                     CachedAnnounceRestore::Missing => {
                         report.skipped.tunnel_missing_cached_announce += 1;
@@ -339,7 +347,7 @@ impl Transport {
         let mut handler = self.handler.lock().await;
 
         for candidate in path_candidates {
-            let PathRestoreCandidate { entry, destination, fingerprint } = candidate;
+            let PathRestoreCandidate { entry, destination, fingerprint, link_cost } = candidate;
             if !cached_announce_compatible(&handler, &destination, entry.destination) {
                 report.skipped.active_identity_conflict += 1;
                 continue;
@@ -357,13 +365,14 @@ impl Transport {
                 .single_out_destinations
                 .entry(dest_hash)
                 .or_insert_with(|| Arc::new(Mutex::new(destination)));
+            handler.restore_link_cost(dest_hash, link_cost);
             handler.announce_table.add_cached_on_disk(dest_hash, entry.packet_hash);
             handler.path_table.restore_python_entry(entry, now, now_unix_secs);
             report.restored_active_paths += 1;
         }
 
         let mut valid_tunnel_paths = HashSet::new();
-        for (packet_hash, (destination, fingerprint)) in tunnel_announces {
+        for (packet_hash, (destination, fingerprint, link_cost)) in tunnel_announces {
             let dest_hash = destination.desc.address_hash;
             if !cached_announce_compatible(&handler, &destination, dest_hash) {
                 report.skipped.tunnel_identity_conflict += 1;
@@ -377,6 +386,7 @@ impl Transport {
                 .single_out_destinations
                 .entry(dest_hash)
                 .or_insert_with(|| Arc::new(Mutex::new(destination)));
+            handler.restore_link_cost(dest_hash, link_cost);
             handler.announce_table.add_cached_on_disk(dest_hash, packet_hash);
             valid_tunnel_paths.insert((packet_hash, dest_hash));
         }
@@ -419,6 +429,7 @@ struct PathRestoreCandidate {
     entry: super::path_table::PythonPathEntry,
     destination: SingleOutputDestination,
     fingerprint: Option<[u8; 32]>,
+    link_cost: Option<rns_core::stamp::StampCost>,
 }
 
 fn cached_announce_compatible(
