@@ -24,6 +24,9 @@ def required_jobs(selection):
     if mode == "schedule":
         return {job: job == "security" for job in JOB_IDS}
     jobs = {job: mode != "docs" or job in {"security", "contracts"} for job in JOB_IDS}
+    # GitHub often has no macOS runner free, so a pull request does not wait for
+    # one: macos-pr.yml runs these tests there, and here they gate main.
+    jobs["macos-interface-runtime"] = mode != "docs" and selection["event"] != "pull_request"
     jobs["test-integration"] = bool(selection["integration"]) or selection["workspace_tests"]
     jobs["peer-lifecycle-essential"] = mode == "broad" or bool(set(selection["packages"]) & PEER_PACKAGES)
     return jobs
@@ -31,11 +34,13 @@ def required_jobs(selection):
 
 def validate_selection(value):
     if not isinstance(value, dict) or set(value) != {
-        "version", "mode", "reasons", "packages", "integration", "workspace_tests", "jobs"
+        "version", "event", "mode", "reasons", "packages", "integration", "workspace_tests", "jobs"
     }:
         raise ValueError("missing or unexpected selection fields")
-    if type(value["version"]) is not int or value["version"] != 1:
+    if type(value["version"]) is not int or value["version"] != 2:
         raise ValueError("unsupported selection version")
+    if not isinstance(value["event"], str) or not value["event"]:
+        raise ValueError("invalid selection event")
     if value["mode"] not in {"docs", "selected", "broad", "schedule"}:
         raise ValueError("invalid selection mode")
     for key in ("reasons", "packages"):
@@ -124,7 +129,7 @@ def workspace(metadata):
 
 
 def select(metadata, changes, *, event="pull_request", labels=()):
-    result = {"version": 1, "mode": "schedule", "reasons": [], "packages": [],
+    result = {"version": 2, "event": event, "mode": "schedule", "reasons": [], "packages": [],
               "integration": [], "workspace_tests": False,
               "jobs": {job: job == "security" for job in JOB_IDS}}
     if event == "schedule":

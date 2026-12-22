@@ -1,0 +1,35 @@
+name: macOS PR check
+
+# The macOS tests of a pull request, outside `CI required`: GitHub often has no
+# macOS arm64 runner free, and waiting for one held up every merge. A failure
+# here still shows on the pull request. On main the same tests are part of
+# `CI required` (ci.yml).
+on:
+  pull_request:
+    paths:
+      - Cargo.toml
+      - Cargo.lock
+      - .cargo/**
+      - crates/**
+      - vendor/**
+      - .github/actions/macos-interface-runtime/**
+      - .github/workflows/macos-pr.yml
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+concurrency:
+  group: macos-pr-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos-interface-runtime:
+    name: macOS interface runtime software tests (not required)
+    timeout-minutes: 60
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/macos-interface-runtime

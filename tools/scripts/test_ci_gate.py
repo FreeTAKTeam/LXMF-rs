@@ -35,6 +35,19 @@ class GateTests(unittest.TestCase):
         self.needs["quality"]["result"] = "failure"
         self.assertTrue(evaluate(self.selection, self.needs))
 
+    def test_macos_gates_main_but_not_pull_requests(self):
+        for event, statuses in [("pull_request", {"success", "skipped"}), ("push", {"success"})]:
+            selection = select(None, None, event=event)
+            for status in ["success", "skipped", "failure", "cancelled"]:
+                with self.subTest(event=event, status=status):
+                    needs = copy.deepcopy(self.needs)
+                    needs["macos-interface-runtime"]["result"] = status
+                    self.assertEqual(evaluate(selection, needs) == [], status in statuses)
+
+    def test_selection_cannot_drop_macos_on_main(self):
+        self.selection["event"] = "push"
+        self.assertTrue(evaluate(self.selection, self.needs))
+
     def test_malformed_or_incomplete_selection_fails(self):
         for value in [None, {}, {"version": 100}, dict(self.selection, jobs={}),
                       dict(self.selection, mode="unknown"), dict(self.selection, jobs={"security": "true"})]:

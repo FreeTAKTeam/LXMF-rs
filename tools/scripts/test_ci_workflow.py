@@ -1,4 +1,5 @@
 """Guard the wiring around the tested selector and evaluator."""
+import json
 import os
 from collections import Counter
 from pathlib import Path
@@ -127,6 +128,18 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(set(re.findall(r"^      - ([a-z0-9-]+)$", dependencies, re.M)), ids - {"required"})
         self.assertIn("CI_NEEDS: ${{ toJSON(needs) }}", final)
         self.assertIn("CI_SELECTION: ${{ needs.selection.outputs.selection }}", final)
+
+    def test_pull_requests_run_the_same_macos_tests_outside_the_gate(self):
+        action = "uses: ./.github/actions/macos-interface-runtime"
+        advisory = (ROOT / ".github/workflows/macos-pr.yml").read_text()
+        ci = (ROOT / ".github/workflows/ci.yml").read_text()
+        self.assertEqual(advisory.count(action), 1)
+        self.assertEqual(ci.count(action), 1)
+        self.assertIn("  pull_request:\n", advisory)
+        required = json.loads((ROOT / ".github/branch-protection.json").read_text())
+        contexts = {c["context"] for c in required["protection"]["required_status_checks"]["checks"]}
+        name = re.search(r"^    name: (.+)$", advisory, re.M).group(1)
+        self.assertNotIn(name, contexts)
 
     def test_job_conditions_match_the_selection_and_security_always_runs(self):
         text = (ROOT / ".github/workflows/ci.yml").read_text().split("\njobs:\n", 1)[1]

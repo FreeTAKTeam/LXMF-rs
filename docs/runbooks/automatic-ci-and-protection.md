@@ -25,6 +25,11 @@ inapplicable jobs may skip. Missing, failed, cancelled or unexpectedly skipped
 required work cannot pass. A cancelled whole workflow or invalid workflow that
 never produces the context remains blocked by native protection.
 
+The macOS interface tests count on main only. GitHub often has no macOS arm64
+runner free, and cancels a job that waits too long, so on pull requests they run
+in `macos-pr.yml`, outside `CI required`: a failure shows there but does not
+block the merge. `ci_selection.py` selects the job for every other event.
+
 The selected suites and outcomes appear in job summaries; the selection JSON is
 also retained as an Actions artifact. Verify and independent interoperability
 remain separate required workflows, preserving their existing tests without a

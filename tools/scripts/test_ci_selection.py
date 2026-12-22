@@ -52,7 +52,20 @@ class SelectionTests(unittest.TestCase):
                      "docs/contracts/wire.md", "docs/status/python-surface-mapping.json"]:
             with self.subTest(path=path):
                 self.assertEqual(self.choose(path)["mode"], "broad")
-                self.assertTrue(all(self.choose(path)["jobs"].values()))
+                self.assertEqual({job for job, required in self.choose(path)["jobs"].items() if not required},
+                                 {"macos-interface-runtime"})
+                self.assertTrue(all(self.choose(path, event="push")["jobs"].values()))
+
+    def test_only_macos_depends_on_the_event(self):
+        for path in ["crates/core/src/lib.rs", "Cargo.lock"]:
+            on_pr = self.choose(path)["jobs"]
+            self.assertFalse(on_pr["macos-interface-runtime"])
+            for event in ["push", "workflow_dispatch", "unknown"]:
+                with self.subTest(path=path, event=event):
+                    jobs = self.choose(path, event=event)["jobs"]
+                    self.assertTrue(jobs["macos-interface-runtime"])
+                    self.assertEqual(dict(jobs, **{"macos-interface-runtime": False}), on_pr)
+        self.assertFalse(self.choose("README.md", event="push")["jobs"]["macos-interface-runtime"])
 
     def test_only_recognized_prose_gets_fast_path(self):
         result = self.choose("README.md", "docs/goals/open-issues-2026-10/PLAN.md")

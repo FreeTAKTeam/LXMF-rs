@@ -231,18 +231,12 @@ jobs:
     needs: selection
     if: ${{ needs.selection.outputs['macos-interface-runtime'] == 'true' }}
     timeout-minutes: 60
+    # Not selected on pull requests: macos-pr.yml runs it there, outside the gate.
     name: macOS interface runtime software tests
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Rust cache
-        uses: Swatinem/rust-cache@v2
-        with:
-          cache-targets: true
-          cache-on-failure: false
-      - name: Compile BLE-enabled interface runtime and run software tests
-        run: cargo test -p reticulum-rs-transport --features rnode-ble --lib -- --nocapture
+      - uses: ./.github/actions/macos-interface-runtime
 
 
   linux-udp-runtime:

@@ -1,0 +1,14 @@
+name: macOS interface runtime software tests
+description: Compile the BLE-enabled interface runtime on macOS and run its software tests
+runs:
+  using: composite
+  steps:
+    - uses: dtolnay/rust-toolchain@stable
+    - name: Rust cache
+      uses: Swatinem/rust-cache@v2
+      with:
+        cache-targets: true
+        cache-on-failure: false
+    - name: Compile BLE-enabled interface runtime and run software tests
+      shell: bash
+      run: cargo test -p reticulum-rs-transport --features rnode-ble --lib -- --nocapture
