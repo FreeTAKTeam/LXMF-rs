@@ -310,9 +310,7 @@ def closed(link):
         link_failed.append("link closed before activation")
         link_ready.set()
 
-link = RNS.Link(destination)
-link.set_link_established_callback(established)
-link.set_link_closed_callback(closed)
+link = RNS.Link(destination, established_callback=established, closed_callback=closed)
 if not link_ready.wait(30):
     raise RuntimeError("rngit link establishment timed out")
 if link_failed:
@@ -579,9 +577,7 @@ def closed(link):
         link_failed.append("Git link closed before activation")
         link_ready.set()
 
-link = RNS.Link(destination)
-link.set_link_established_callback(established)
-link.set_link_closed_callback(closed)
+link = RNS.Link(destination, established_callback=established, closed_callback=closed)
 if not link_ready.wait(30):
     raise RuntimeError("rngit Git link establishment timed out")
 if link_failed:
@@ -1019,9 +1015,7 @@ def closed(link):
         link_failed.append("Git link closed before activation")
         link_ready.set()
 
-link = RNS.Link(destination)
-link.set_link_established_callback(established)
-link.set_link_closed_callback(closed)
+link = RNS.Link(destination, established_callback=established, closed_callback=closed)
 if not link_ready.wait(30):
     raise RuntimeError("rngit Git link establishment timed out")
 if link_failed:
