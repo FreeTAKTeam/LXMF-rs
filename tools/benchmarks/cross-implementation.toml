@@ -1,0 +1,367 @@
+# Cross-implementation Reticulum benchmark manifest (#826).
+#
+# This file pins what is compared, how, and with which inputs. Revisions of
+# peers that the independent interop harness already pins are resolved from
+# that pin file (`pin = "<file key>:<table path>"`) so there is one source of
+# truth per revision. Host hardware is recorded at run time, never here.
+#
+# Every (implementation, operation, mode) cell is listed. A cell is either
+# `supported` (a runner measures it), `unsupported` (the implementation cannot
+# do the operation, with the reason) or `pending` (it could, but this
+# repository has no runner for it yet, with the reason). Rows are reported
+# per cell; there is no aggregate ranking across implementations.
+#
+# Network operations need two nodes. A cell that pairs a peer with Fabric is
+# filed under the peer and its mode names the direction ("rns_rs->fabric":
+# rns-rs initiates or sends, Fabric responds or receives). Its CPU and peak
+# RSS are reported for both processes.
+
+schema_version = 1
+issue = 826
+
+[pin_files]
+independent = "tools/interop/independent-implementations.toml"
+python_impl = "tools/benchmarks/python_impl.toml"
+
+[profiles.smoke]
+description = "PR smoke: proves the harness and summary path, not a measurement"
+cold_runs = 3
+local_deliveries = 20
+throughput_runs = 2
+recovery_runs = 2
+stamp_runs = 3
+
+[profiles.full]
+description = "Scheduled full run on a dedicated or comparable host"
+cold_runs = 30
+local_deliveries = 1000
+throughput_runs = 30
+recovery_runs = 30
+stamp_runs = 30
+
+[profiles.stability]
+description = "Scheduled 24-hour stability run; memory and CPU sampled over time"
+duration_seconds = 86400
+warmup_seconds = 10800
+sample_interval_seconds = 60
+delivery_interval_seconds = 1.0
+
+[workload]
+topology = "two independent processes on one host, loopback TCP (127.0.0.1), one hop"
+delivery_payload_bytes = 64
+delivery_payload = "ASCII 'bench-<direction>-<run>-<index>-' padded with '.' to the payload size"
+delivery_timeout_seconds = 10.0
+duplicate_settle_seconds = 2.0
+throughput_payload_bytes = 1048576
+throughput_payload = "seeded xorshift64 bytes prepared outside the timed boundary"
+observation = "receiver control plane polled every 1 ms; timings include that polling"
+build_profile = "release"
+cache_state = "cold: fresh configuration and storage directory per run; no path, announce, identity or ratchet state carried between runs"
+
+[stamp_policy]
+# LXMF delivery stamps. Both pinned implementations mine over the expanded
+# 3000-round workblock (LXStamper.WORKBLOCK_EXPAND_ROUNDS at the pinned
+# Python LXMF revision; lxmf_core::stamp::WORKBLOCK_EXPAND_ROUNDS in Fabric).
+lxmf_delivery_cost = 8
+workblock_expand_rounds = 3000
+message_ids = "SHA-256 of 'lxmf-rs-826-stamp-<run>' (same 30 ids for every implementation)"
+python_parallelism = "LXStamper.job_linux: one worker process per CPU"
+fabric_parallelism = "lxmf_core::stamp::generate_stamp: one thread"
+# RNS network stamps (RNS 1.6 announce, path-request and Link-request stamps)
+# are not emitted by the benchmark nodes: the Fabric probe uses
+# TransportConfig::new defaults and the pinned peers predate RNS 1.6.
+network_stamps = "off"
+
+[implementations.fabric]
+label = "Fabric (LXMF-rs)"
+repository = "https://github.com/FreeTAKTeam/LXMF-rs.git"
+revision = "checkout"
+toolchain = "rust-toolchain.toml channel; exact rustc and cargo recorded at run time"
+build = ["cargo", "build", "--locked", "--release", "-p", "rns-tools", "--bin", "independent-interop-node"]
+layers = ["rns", "lxmf"]
+
+[implementations.rns_rs]
+label = "lelloman/rns-rs"
+pin = "independent:peers.rns_rs"
+layers = ["rns"]
+
+[implementations.reticulum_go]
+label = "Quad4 Reticulum-Go"
+pin = "independent:peers.reticulum_go"
+layers = ["rns"]
+
+[implementations.python_rns]
+label = "Python RNS"
+pin = "independent:python_reference"
+layers = ["rns"]
+
+[implementations.python_lxmf]
+label = "Python LXMF"
+repository = "https://github.com/markqvist/LXMF.git"
+version = "0.9.6"
+pin = "python_impl:references.lxmf"
+toolchain = "CPython 3.12 with PyCA cryptography; exact version recorded at run time"
+layers = ["lxmf"]
+
+[implementations.ratspeak]
+label = "Ratspeak (rsReticulum / rsLXMF)"
+repository = "https://github.com/ratspeak/rsReticulum.git"
+candidate_version = "v1.6.1"
+candidate_revision = "bff4d6384df2842bc0fd08d6048be19c8b6fc4c4"
+lxmf_repository = "https://github.com/ratspeak/rsLXMF.git"
+lxmf_candidate_revision = "86b65cd5551c51dafe201535cecbca75a009028d"
+candidate_checked = "2026-12-22, git ls-remote of the v1.6.1 tags"
+layers = ["rns", "lxmf"]
+
+[implementations.prns]
+label = "Prns"
+repository = "https://github.com/KenAKAFrosty/Prns.git"
+candidate_version = "v0.3.8-hotfix.1"
+candidate_revision = "92a9613fd3fa2cdd827f2e222f65d4a305360463"
+candidate_checked = "2026-12-22, git ls-remote of the v0.3.8-hotfix.1 tag"
+layers = ["rns"]
+
+[[operations]]
+id = "cold_startup"
+layer = "rns"
+kind = "cold"
+boundary = "process spawn to control plane ready, fresh storage"
+
+[[operations]]
+id = "stamp_generation"
+layer = "lxmf"
+kind = "cold"
+boundary = "generate one delivery stamp in a fresh process, workblock expansion included; process start excluded"
+
+[[operations]]
+id = "path_discovery"
+layer = "rns"
+kind = "cold"
+boundary = "path request sent to path present at the requester, fresh nodes"
+
+[[operations]]
+id = "link_establishment"
+layer = "rns"
+kind = "cold"
+boundary = "Link request to Link active at both ends, path already known"
+
+[[operations]]
+id = "throughput"
+layer = "rns"
+kind = "throughput"
+boundary = "prepared 1 MiB Resource dispatch to receiver SHA-256 evidence over an active Link"
+
+[[operations]]
+id = "local_delivery"
+layer = "rns"
+kind = "delivery"
+boundary = "single-packet send to receiver observation; failures, duplicates and per-delivery latency"
+
+[[operations]]
+id = "multi_hop_delivery"
+layer = "rns"
+kind = "delivery"
+boundary = "delivery across a transport node"
+
+[[operations]]
+id = "recovery"
+layer = "rns"
+kind = "cold"
+boundary = "responder process killed and restarted with the same identity to first delivered packet"
+
+[[operations]]
+id = "lxmf_local_delivery"
+layer = "lxmf"
+kind = "delivery"
+boundary = "LXMF direct message submit to recipient delivery callback"
+
+[[operations]]
+id = "memory_stability"
+layer = "rns"
+kind = "stability"
+boundary = "single-packet deliveries both ways at a fixed rate for the whole duration; RSS and CPU of both processes sampled per interval"
+
+# --- Fabric ---------------------------------------------------------------
+
+[[cells]]
+implementation = "fabric"
+operation = "cold_startup"
+mode = "independent-interop-node"
+status = "supported"
+runner = "rns_rs_pair"
+
+[[cells]]
+implementation = "fabric"
+operation = "stamp_generation"
+mode = "lxmf-delivery-cost-8"
+status = "supported"
+runner = "stamps"
+
+[[cells]]
+implementation = "fabric"
+operation = "lxmf_local_delivery"
+mode = "direct"
+status = "pending"
+reason = "the existing Python/Rust lxmd harness (e2e_performance.py) restarts both daemons per sample; a warm 1,000-delivery LXMF mode is not implemented yet"
+
+# --- lelloman/rns-rs (paired with Fabric over loopback TCP) ----------------
+
+[[cells]]
+implementation = "rns_rs"
+operation = "cold_startup"
+mode = "rns-ctl-http"
+status = "supported"
+runner = "rns_rs_pair"
+
+[[cells]]
+implementation = "rns_rs"
+operation = "path_discovery"
+mode = "rns_rs->fabric"
+status = "supported"
+runner = "rns_rs_pair"
+
+[[cells]]
+implementation = "rns_rs"
+operation = "link_establishment"
+mode = "rns_rs->fabric"
+status = "supported"
+runner = "rns_rs_pair"
+
+[[cells]]
+implementation = "rns_rs"
+operation = "throughput"
+mode = "rns_rs->fabric"
+status = "supported"
+runner = "rns_rs_pair"
+
+[[cells]]
+implementation = "rns_rs"
+operation = "throughput"
+mode = "fabric->rns_rs"
+status = "supported"
+runner = "rns_rs_pair"
+
+[[cells]]
+implementation = "rns_rs"
+operation = "local_delivery"
+mode = "rns_rs->fabric"
+status = "supported"
+runner = "rns_rs_pair"
+
+[[cells]]
+implementation = "rns_rs"
+operation = "local_delivery"
+mode = "fabric->rns_rs"
+status = "supported"
+runner = "rns_rs_pair"
+
+[[cells]]
+implementation = "rns_rs"
+operation = "recovery"
+mode = "fabric-restart"
+status = "supported"
+runner = "rns_rs_pair"
+
+[[cells]]
+implementation = "rns_rs"
+operation = "multi_hop_delivery"
+mode = "via-transport"
+status = "pending"
+reason = "functional multi-hop evidence exists in independent_interop_topology.py; it is not yet wired to this benchmark runner"
+
+[[cells]]
+implementation = "rns_rs"
+operation = "memory_stability"
+mode = "rns_rs<->fabric"
+status = "supported"
+runner = "stability"
+
+[[cells]]
+implementation = "rns_rs"
+operation = "stamp_generation"
+mode = "lxmf-delivery-cost-8"
+status = "unsupported"
+reason = "rns-rs is an RNS implementation without LXMF"
+
+[[cells]]
+implementation = "rns_rs"
+operation = "lxmf_local_delivery"
+mode = "direct"
+status = "unsupported"
+reason = "rns-rs is an RNS implementation without LXMF"
+
+# --- Python RNS / LXMF -----------------------------------------------------
+
+[[cells]]
+implementation = "python_lxmf"
+operation = "stamp_generation"
+mode = "lxmf-delivery-cost-8"
+status = "supported"
+runner = "stamps"
+
+[[cells]]
+implementation = "python_rns"
+operation = "cold_startup"
+mode = "rnsd"
+status = "pending"
+reason = "no Python RNS control adapter in the independent benchmark harness yet; Python wire and behaviour parity is covered by verify.yml"
+
+[[cells]]
+implementation = "python_rns"
+operation = "path_discovery"
+mode = "python->fabric"
+status = "pending"
+reason = "e2e_performance.py measures cold discovery with one daemon restart per sample; not yet emitted in the cross-implementation format"
+
+[[cells]]
+implementation = "python_rns"
+operation = "link_establishment"
+mode = "python->fabric"
+status = "pending"
+reason = "e2e_performance.py measures Link setup with one daemon restart per sample; not yet emitted in the cross-implementation format"
+
+[[cells]]
+implementation = "python_lxmf"
+operation = "lxmf_local_delivery"
+mode = "direct"
+status = "pending"
+reason = "the lxmd harness restarts both daemons per sample; a warm 1,000-delivery LXMF mode is not implemented yet"
+
+# --- Quad4 Reticulum-Go -----------------------------------------------------
+
+[[cells]]
+implementation = "reticulum_go"
+operation = "local_delivery"
+mode = "reticulum_go->fabric"
+status = "pending"
+reason = "independent_interop_reticulum_go.py drives the pinned peer for interop; its session code is not yet wired to this benchmark runner"
+
+[[cells]]
+implementation = "reticulum_go"
+operation = "stamp_generation"
+mode = "lxmf-delivery-cost-8"
+status = "pending"
+reason = "LXMF stamp support at the pinned Reticulum-Go revision is not verified; its pinned interop capabilities list no LXMF"
+
+# --- Ratspeak and Prns ------------------------------------------------------
+
+[[cells]]
+implementation = "ratspeak"
+operation = "local_delivery"
+mode = "ratspeak->fabric"
+status = "pending"
+reason = "candidate revisions recorded but not built or run here; no headless control adapter for rsReticulum exists in this repository"
+
+[[cells]]
+implementation = "ratspeak"
+operation = "stamp_generation"
+mode = "lxmf-delivery-cost-8"
+status = "pending"
+reason = "rsLXMF candidate revision recorded but not built or run here; workblock policy not yet verified"
+
+[[cells]]
+implementation = "prns"
+operation = "local_delivery"
+mode = "prns->fabric"
+status = "pending"
+reason = "candidate revision recorded but not built or run here; no headless control adapter for Prns exists in this repository"
