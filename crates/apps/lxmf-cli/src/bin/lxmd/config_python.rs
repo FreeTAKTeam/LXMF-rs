@@ -91,16 +91,13 @@ pub(crate) fn apply_python_config_file(
         effective.python_compat.propagation_sync_max_kb = propagation
             .get("propagation_sync_max_accepted_size")
             .and_then(|value| value.parse::<f64>().ok());
-        effective.python_compat.propagation_stamp_cost_target = propagation
-            .get("propagation_stamp_cost_target")
-            .and_then(|value| value.parse::<u32>().ok());
-        effective.python_compat.propagation_stamp_cost_flexibility = propagation
-            .get("propagation_stamp_cost_flexibility")
-            .and_then(|value| value.parse::<u32>().ok());
-        effective.python_compat.peering_cost =
-            propagation.get("peering_cost").and_then(|value| value.parse::<u32>().ok());
+        effective.python_compat.propagation_stamp_cost_target =
+            parse_python_cost(propagation.get("propagation_stamp_cost_target"));
+        effective.python_compat.propagation_stamp_cost_flexibility =
+            parse_python_cost(propagation.get("propagation_stamp_cost_flexibility"));
+        effective.python_compat.peering_cost = parse_python_cost(propagation.get("peering_cost"));
         effective.python_compat.remote_peering_cost_max =
-            propagation.get("remote_peering_cost_max").and_then(|value| value.parse::<u32>().ok());
+            parse_python_cost(propagation.get("remote_peering_cost_max"));
         effective.python_compat.from_static_only = propagation
             .get("from_static_only")
             .and_then(|value| parse_python_bool(value).ok().flatten())
@@ -319,6 +316,17 @@ fn strip_inline_comment(value: &str) -> &str {
     value.split(" #").next().unwrap_or(value)
 }
 
+/// `lxmd` reads every propagation cost with `as_float` and raises negative
+/// values to zero (the target's floor of 13.0 is applied where the target is
+/// used). A value that is not a finite number is ignored, as `as_float`
+/// failing leaves `lxmd` on its default.
+fn parse_python_cost(value: Option<&String>) -> Option<f64> {
+    value
+        .and_then(|value| value.trim().parse::<f64>().ok())
+        .filter(|value| value.is_finite())
+        .map(|value| value.max(0.0))
+}
+
 fn parse_python_bool(value: &str) -> Result<Option<bool>, &'static str> {
     match value.trim().to_ascii_lowercase().as_str() {
         "" => Ok(None),
@@ -349,4 +357,24 @@ fn read_hash_list(path: &Path) -> Result<Vec<String>, String> {
         .filter(|line| !line.is_empty() && !line.starts_with('#'))
         .map(ToOwned::to_owned)
         .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_python_cost;
+
+    fn cost(text: &str) -> Option<f64> {
+        parse_python_cost(Some(&text.to_string()))
+    }
+
+    #[test]
+    fn propagation_costs_are_read_as_floats_like_lxmd() {
+        assert_eq!(cost("22.5"), Some(22.5));
+        assert_eq!(cost(" 23.2 "), Some(23.2));
+        assert_eq!(cost("31"), Some(31.0));
+        assert_eq!(cost("-4"), Some(0.0));
+        assert_eq!(cost("cheap"), None);
+        assert_eq!(cost("nan"), None);
+        assert_eq!(parse_python_cost(None), None);
+    }
 }

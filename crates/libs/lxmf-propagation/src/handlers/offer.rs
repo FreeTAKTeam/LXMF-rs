@@ -1,5 +1,5 @@
 use super::*;
-use lxmf_core::stamp::validate_peering_key;
+use lxmf_core::stamp::validate_peering_key_value;
 
 #[allow(clippy::too_many_arguments)]
 pub fn handle_offer(
@@ -41,7 +41,9 @@ pub fn handle_offer(
     let mut peering_id = Vec::with_capacity(32);
     peering_id.extend_from_slice(local_identity_hash.as_slice());
     peering_id.extend_from_slice(remote_identity.address_hash.as_slice());
-    if validate_peering_key(peering_id.as_slice(), peering_key, peering_cost).is_none() {
+    if validate_peering_key_value(peering_id.as_slice(), peering_key, peering_cost.stamp_cost())
+        .is_none()
+    {
         if transient_ids.iter().all(
             |transient_id| matches!(transient_id, rmpv::Value::Binary(bytes) if bytes.len() == 32),
         ) {

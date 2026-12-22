@@ -129,7 +129,7 @@ mod announce_history_timer_tests {
     #[tokio::test(start_paused = true)]
     async fn announce_history_timer_runs_with_propagation_disabled() {
         let daemon=Arc::new(RpcDaemon::test_instance());
-        daemon.set_propagation_state(false,None,16);
+        daemon.set_propagation_state(false,None,rns_rpc::PropagationCost::from_integer(16));
         spawn_announce_history_maintenance(Arc::clone(&daemon),100_000);
         tokio::task::yield_now().await;
         tokio::time::advance(Duration::from_secs(1)).await;

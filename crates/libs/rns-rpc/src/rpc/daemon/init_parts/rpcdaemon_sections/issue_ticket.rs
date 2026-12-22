@@ -455,7 +455,7 @@ impl RpcDaemon {
         &self,
         enabled: bool,
         store_root: Option<String>,
-        target_cost: u32,
+        target_cost: PropagationCost,
     ) {
         let mut guard = self.propagation_state.lock().expect("propagation mutex poisoned");
         guard.enabled = enabled;

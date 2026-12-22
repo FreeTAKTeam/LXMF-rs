@@ -218,12 +218,15 @@ impl RpcDaemon {
         hops.unwrap_or(1) <= propagation.autopeer_maxdepth.max(1)
     }
 
+    /// LXMF `LXMRouter.peer`: refuse a peer whose peering cost is above
+    /// `remote_peering_cost_max`, which defaults to `MAX_PEERING_COST`
+    /// (31.5) as in `lxmd`. The remote cost is the whole number from the
+    /// announce's integer slot, at or above the exact cost.
     pub(super) fn remote_peering_cost_allowed(&self, peering_cost: Option<u32>) -> bool {
         let propagation = self.propagation_state.lock().expect("propagation mutex poisoned");
-        match (peering_cost, propagation.remote_peering_cost_max) {
-            (Some(remote_cost), Some(max_cost)) => remote_cost <= max_cost,
-            _ => true,
-        }
+        let max_cost =
+            propagation.remote_peering_cost_max.unwrap_or(PropagationCost::DEFAULT_MAX_PEERING);
+        peering_cost.is_none_or(|remote_cost| PropagationCost::from_integer(remote_cost) <= max_cost)
     }
 
     pub(super) fn refresh_peer_propagation_state(

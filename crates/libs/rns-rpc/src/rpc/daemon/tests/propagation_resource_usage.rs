@@ -66,7 +66,7 @@ fn profile_propagation_payload_retention() {
         let mut payload = vec![0x42; 65_536];
         payload[..16].copy_from_slice(&destination);
         payload[16..24].copy_from_slice(&index.to_be_bytes());
-        daemon.ingest_client_propagation_payload_bytes_at_cost(&payload, None, 0).expect("ingest");
+        daemon.ingest_client_propagation_payload_bytes_at_cost(&payload, None, crate::PropagationCost::ZERO).expect("ingest");
     }
     let after_ingest = rss_kib();
     let list_start = std::time::Instant::now();

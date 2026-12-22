@@ -60,7 +60,8 @@ pub trait GetBackend {
 pub trait OfferBackend {
     type Error;
     fn static_peer_allowed(&self, peer: &str) -> bool;
-    fn peering_cost(&self) -> u32;
+    /// The peering cost this node requires of a remote peer's key.
+    fn peering_cost(&self) -> lxmf_core::stamp::PropagationCost;
     fn mark_current_link_validated(&self) -> Result<(), Self::Error>;
     fn propagation_peer_is_throttled(&self, peer: &str) -> bool;
     fn propagation_peer_offer_is_throttled(&self, peer: &str) -> bool;

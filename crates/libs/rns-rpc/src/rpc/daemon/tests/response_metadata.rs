@@ -15,9 +15,10 @@ fn response_metadata_preserves_default_policy_on_poll_and_node_query() {
         "node_announce_interval_secs": null,
         "transfer_limit_kb": 256,
         "sync_limit_kb": 10_240,
-        "stamp_cost": 16,
+        // LXMF 1.3.2 `LXMRouter` defaults.
+        "stamp_cost": 22.5,
         "stamp_cost_flexibility": 3,
-        "peering_cost": 18,
+        "peering_cost": 23.2,
         "control_allowed": [],
     });
     for (method, params) in [
@@ -48,9 +49,9 @@ fn response_metadata_projects_custom_policy_and_preserves_unrelated_history() {
         state.node_announce_interval_secs = Some(84);
         state.propagation_limit = 512;
         state.sync_limit = 2048;
-        state.target_cost = 7;
-        state.stamp_cost_flexibility = 9;
-        state.peering_cost = Some(4);
+        state.target_cost = crate::PropagationCost::from_integer(7);
+        state.stamp_cost_flexibility = crate::PropagationCost::from_integer(9);
+        state.peering_cost = Some(crate::PropagationCost::from_integer(4));
         state.control_allowed = vec!["control-z".into(), "control-a".into()];
         state.static_peers = peers.clone();
         state.store_root = Some("unrelated-durable-store".repeat(256));
@@ -90,19 +91,19 @@ fn response_metadata_preserves_zero_peering_cost_and_observes_policy_changes() {
     let daemon = RpcDaemon::test_instance();
     {
         let mut state = daemon.propagation_state.lock().expect("policy");
-        state.target_cost = 0;
-        state.peering_cost = Some(0);
+        state.target_cost = crate::PropagationCost::ZERO;
+        state.peering_cost = Some(crate::PropagationCost::ZERO);
         state.peer_announce_interval_secs = Some(0);
         state.control_allowed = vec!["first".into()];
     }
     let first = response_metadata_for_rpc(&daemon, "get_outbound_propagation_node", json!({}));
-    assert_eq!(first["propagation_node"]["stamp_cost"], 16);
+    assert_eq!(first["propagation_node"]["stamp_cost"], 22.5);
     assert_eq!(first["propagation_node"]["peering_cost"], 0);
     assert_eq!(first["propagation_node"]["peer_announce_interval_secs"], 0);
     assert_eq!(first["propagation_node"]["control_allowed"], json!(["first"]));
     {
         let mut state = daemon.propagation_state.lock().expect("updated policy");
-        state.target_cost = 23;
+        state.target_cost = crate::PropagationCost::from_integer(23);
         state.peering_cost = None;
         state.peer_announce_interval_secs = None;
         state.control_allowed.clear();
@@ -110,7 +111,7 @@ fn response_metadata_preserves_zero_peering_cost_and_observes_policy_changes() {
     let next =
         response_metadata_for_rpc(&daemon, "sdk_poll_events_v2", json!({"cursor": null, "max": 1}));
     assert_eq!(next["propagation_node"]["stamp_cost"], 23);
-    assert_eq!(next["propagation_node"]["peering_cost"], 18);
+    assert_eq!(next["propagation_node"]["peering_cost"], 23.2);
     assert!(next["propagation_node"]["peer_announce_interval_secs"].is_null());
     assert_eq!(next["propagation_node"]["control_allowed"], json!([]));
 }
