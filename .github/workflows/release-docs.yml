@@ -1,0 +1,82 @@
+name: Release documentation
+
+# Keeps the README, Getting started, SDK quickstart and roadmap in step with the
+# published release. The record is docs/releases/release-record.toml; after a
+# publication, update it and run `python3 tools/scripts/release_docs.py`.
+on:
+  workflow_run:
+    workflows: ["Publish crates.io"]
+    types: [completed]
+  pull_request:
+    paths:
+      - README.md
+      - docs/README.md
+      - docs/getting-started.md
+      - docs/sdk/quickstart.md
+      - docs/status/current-roadmap.md
+      - docs/releases/**
+      - tools/scripts/release_docs*.py
+      - tools/scripts/test_release_docs.py
+      - tools/scripts/first_delivery_smoke.sh
+      - .github/workflows/release-docs.yml
+  schedule:
+    - cron: "17 7 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-docs-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  record:
+    name: Record matches docs, GitHub and crates.io
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Generator tests
+        run: python3 -m unittest discover -s tools/scripts -p 'test_release_docs.py' -v
+      - name: Generated sections match the record
+        run: python3 tools/scripts/release_docs.py --check
+      - name: Record matches the published release
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/scripts/release_docs.py --verify-published
+
+  install:
+    name: Documented install and first delivery (clean runner)
+    needs: record
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run the README install commands
+        run: |
+          set -euo pipefail
+          workdir="$RUNNER_TEMP/install"
+          mkdir -p "$workdir"
+          python3 tools/scripts/release_docs.py --print-install-commands > "$RUNNER_TEMP/install.sh"
+          cat "$RUNNER_TEMP/install.sh"
+          (cd "$workdir" && bash -euo pipefail "$RUNNER_TEMP/install.sh")
+      - name: Run the README first-delivery block against the release binaries
+        run: tools/scripts/first_delivery_smoke.sh "$RUNNER_TEMP/install/fabric/bin"
+
+  dependencies:
+    name: Documented crates resolve and build (clean project)
+    needs: record
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Resolve and check the documented dependency snippets
+        run: python3 tools/scripts/release_docs.py --verify-dependencies "$RUNNER_TEMP/deps" --cargo-check

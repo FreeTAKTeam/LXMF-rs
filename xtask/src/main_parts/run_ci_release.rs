@@ -10,6 +10,7 @@ pub(super) fn run_release_check() -> Result<()> {
     // 1.5.4 target without allowing unmapped callables through.
     run_python_surface_parity_check(true)?;
     run_sdk_zmq_parity_check()?;
+    run_release_docs_check()?;
     run_performance_docs_check()?;
     run_sdk_docs_check()?;
     run_sdk_cookbook_check()?;

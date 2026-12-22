@@ -10,6 +10,7 @@ fn run_ci_stage(stage: CiStage, timeout_secs: Option<u64>) -> Result<()> {
             run("cargo", &["doc", "--workspace", "--no-deps", "--lib"])?;
             run_python_surface_parity_check(true)?;
             run_sdk_zmq_parity_check()?;
+            run_release_docs_check()?;
             run_performance_docs_check()
         }
         CiStage::Security => {
@@ -150,6 +151,10 @@ fn run_python_surface_parity_check(require_complete: bool) -> Result<()> {
 
 fn run_sdk_zmq_parity_check() -> Result<()> {
     run("python3", &["tools/scripts/sdk_zmq_parity.py", "--check"])
+}
+
+fn run_release_docs_check() -> Result<()> {
+    run("python3", &["tools/scripts/release_docs.py", "--check"])
 }
 
 fn run_performance_docs_check() -> Result<()> {
