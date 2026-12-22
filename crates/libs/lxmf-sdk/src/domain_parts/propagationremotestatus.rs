@@ -176,13 +176,13 @@ pub struct PropagationRemoteLimitStats {
     #[serde(default)]
     pub sync_limit: Option<u64>,
     #[serde(default)]
-    pub target_stamp_cost: Option<u64>,
+    pub target_stamp_cost: Option<f64>,
     #[serde(default)]
-    pub stamp_cost_flexibility: Option<u64>,
+    pub stamp_cost_flexibility: Option<f64>,
     #[serde(default)]
-    pub peering_cost: Option<u64>,
+    pub peering_cost: Option<f64>,
     #[serde(default)]
-    pub max_peering_cost: Option<u64>,
+    pub max_peering_cost: Option<f64>,
 }
 
 impl PropagationRemoteLimitStats {
@@ -193,17 +193,17 @@ impl PropagationRemoteLimitStats {
                 .ok()
                 .flatten(),
             sync_limit: remote_status_json_u64(status, "sync_limit").ok().flatten(),
-            target_stamp_cost: remote_status_json_u64(status, "target_stamp_cost")
+            target_stamp_cost: remote_status_json_f64(status, "target_stamp_cost")
                 .ok()
                 .flatten(),
-            stamp_cost_flexibility: remote_status_json_u64(status, "stamp_cost_flexibility")
+            stamp_cost_flexibility: remote_status_json_f64(status, "stamp_cost_flexibility")
                 .ok()
                 .flatten(),
-            peering_cost: remote_status_json_u64(status, "peering_cost").ok().flatten(),
-            max_peering_cost: remote_status_json_u64(status, "max_peering_cost")
+            peering_cost: remote_status_json_f64(status, "peering_cost").ok().flatten(),
+            max_peering_cost: remote_status_json_f64(status, "max_peering_cost")
                 .ok()
                 .flatten()
-                .or_else(|| remote_status_json_u64(status, "remote_peering_cost_max").ok().flatten()),
+                .or_else(|| remote_status_json_f64(status, "remote_peering_cost_max").ok().flatten()),
         }
     }
 }
@@ -233,6 +233,13 @@ fn remote_status_json_u64(value: &JsonValue, key: &str) -> Result<Option<u64>, &
     match value.get(key) {
         None => Ok(None),
         Some(v) => v.as_u64().ok_or("field is not an unsigned integer").map(Some),
+    }
+}
+
+fn remote_status_json_f64(value: &JsonValue, key: &str) -> Result<Option<f64>, &'static str> {
+    match value.get(key) {
+        None | Some(JsonValue::Null) => Ok(None),
+        Some(v) => v.as_f64().ok_or("field is not a number").map(Some),
     }
 }
 

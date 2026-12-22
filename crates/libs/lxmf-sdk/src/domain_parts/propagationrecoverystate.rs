@@ -36,9 +36,9 @@ pub struct PropagationRecoveryStateResult {
     #[serde(default)]
     pub store_root: Option<String>,
     #[serde(default)]
-    pub target_cost: Option<u64>,
+    pub target_cost: Option<f64>,
     #[serde(default)]
-    pub stamp_cost_flexibility: Option<u64>,
+    pub stamp_cost_flexibility: Option<f64>,
     #[serde(default)]
     pub message_storage_limit_mb: Option<u64>,
     #[serde(default)]
@@ -60,9 +60,9 @@ pub struct PropagationRecoveryStateResult {
     #[serde(default)]
     pub retain_synced_on_node: Option<bool>,
     #[serde(default)]
-    pub peering_cost: Option<u64>,
+    pub peering_cost: Option<f64>,
     #[serde(default)]
-    pub remote_peering_cost_max: Option<u64>,
+    pub remote_peering_cost_max: Option<f64>,
     #[serde(default)]
     pub control_allowed: Vec<String>,
     #[serde(default)]
@@ -123,8 +123,8 @@ impl PropagationRecoveryStateResult {
             timestamp: json_i64(&propagation, "timestamp").ok().flatten(),
             auth_required: json_bool(&propagation, "auth_required").ok().flatten().unwrap_or(false),
             store_root: json_string(&propagation, "store_root").ok().flatten(),
-            target_cost: json_u64(&propagation, "target_cost").ok().flatten(),
-            stamp_cost_flexibility: json_u64(&propagation, "stamp_cost_flexibility")
+            target_cost: json_f64(&propagation, "target_cost").ok().flatten(),
+            stamp_cost_flexibility: json_f64(&propagation, "stamp_cost_flexibility")
                 .ok()
                 .flatten(),
             message_storage_limit_mb: json_u64(&propagation, "message_storage_limit_mb")
@@ -141,8 +141,8 @@ impl PropagationRecoveryStateResult {
             retain_synced_on_node: json_bool(&propagation, "retain_synced_on_node")
                 .ok()
                 .flatten(),
-            peering_cost: json_u64(&propagation, "peering_cost").ok().flatten(),
-            remote_peering_cost_max: json_u64(&propagation, "remote_peering_cost_max")
+            peering_cost: json_f64(&propagation, "peering_cost").ok().flatten(),
+            remote_peering_cost_max: json_f64(&propagation, "remote_peering_cost_max")
                 .ok()
                 .flatten(),
             control_allowed: remote_transfer_json_string_array(&propagation, "control_allowed"),
@@ -216,8 +216,8 @@ impl PropagationRecoveryStateResult {
             timestamp: field!(json_i64, "timestamp"),
             auth_required: field!(json_bool, "auth_required").unwrap_or(false),
             store_root: field!(json_string, "store_root"),
-            target_cost: field!(json_u64, "target_cost"),
-            stamp_cost_flexibility: field!(json_u64, "stamp_cost_flexibility"),
+            target_cost: field!(json_f64, "target_cost"),
+            stamp_cost_flexibility: field!(json_f64, "stamp_cost_flexibility"),
             message_storage_limit_mb: field!(json_u64, "message_storage_limit_mb"),
             delivery_limit: field!(json_u64, "delivery_limit"),
             propagation_limit: field!(json_u64, "propagation_limit"),
@@ -228,8 +228,8 @@ impl PropagationRecoveryStateResult {
             max_peers: field!(json_u64, "max_peers"),
             from_static_only: field!(json_bool, "from_static_only"),
             retain_synced_on_node: field!(json_bool, "retain_synced_on_node"),
-            peering_cost: field!(json_u64, "peering_cost"),
-            remote_peering_cost_max: field!(json_u64, "remote_peering_cost_max"),
+            peering_cost: field!(json_f64, "peering_cost"),
+            remote_peering_cost_max: field!(json_f64, "remote_peering_cost_max"),
             control_allowed: json_string_array(&propagation, "control_allowed")?,
             total_ingested: field!(json_u64, "total_ingested").unwrap_or(0),
             last_ingest_count: field!(json_u64, "last_ingest_count").unwrap_or(0),

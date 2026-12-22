@@ -48,9 +48,9 @@ pub struct PropagationEnableRequest {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub store_root: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub target_cost: Option<u32>,
+    pub target_cost: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub stamp_cost_flexibility: Option<u32>,
+    pub stamp_cost_flexibility: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message_storage_limit_mb: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -72,9 +72,9 @@ pub struct PropagationEnableRequest {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub retain_synced_on_node: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub peering_cost: Option<u32>,
+    pub peering_cost: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub remote_peering_cost_max: Option<u32>,
+    pub remote_peering_cost_max: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub control_allowed: Option<Vec<String>>,
 }

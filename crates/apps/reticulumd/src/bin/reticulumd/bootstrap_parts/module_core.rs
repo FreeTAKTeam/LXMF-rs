@@ -1,7 +1,7 @@
 use reticulum_daemon::announce_names::{
     encode_delivery_announce_app_data_with_capabilities,
     encode_propagation_node_app_data as encode_python_propagation_node_app_data,
-    normalize_capabilities, normalize_display_name, PropagationNodeAnnounceConfig,
+    normalize_capabilities, normalize_display_name, PropagationCost, PropagationNodeAnnounceConfig,
 };
 
 use reticulum_daemon::config::{DaemonConfig, InterfaceConfig};
@@ -351,7 +351,7 @@ pub(super) async fn bootstrap(args: Args) -> BootstrapContext {
         daemon.set_interface_mutation_bridge(Arc::new(mutation.bridge.clone()));
         interface_owner = Some(mutation);
     }
-    daemon.set_propagation_state(transport.is_some(), None, 0);
+    daemon.set_propagation_state(transport.is_some(), None, rns_rpc::PropagationCost::ZERO);
     daemon.configure_propagation_node(
         propagation_node_config.enabled,
         propagation_node_config.peer_announce_at_start,
@@ -363,6 +363,7 @@ pub(super) async fn bootstrap(args: Args) -> BootstrapContext {
         propagation_node_config.announce_config.stamp_cost,
         propagation_node_config.announce_config.stamp_cost_flexibility,
         propagation_node_config.announce_config.peering_cost,
+        propagation_node_config.remote_peering_cost_max,
         propagation_node_config.allowed_control_identities.clone(),
         propagation_node_config.message_storage_limit_mb,
         propagation_node_config.peer_entry_limit,

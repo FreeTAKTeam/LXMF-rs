@@ -87,9 +87,9 @@ fn encodes_python_propagation_app_data_with_configured_costs() {
         Some(" Peer Node "),
         PropagationNodeAnnounceConfig {
             timebase: 1_700_000_000,
-            stamp_cost: 21,
-            stamp_cost_flexibility: 5,
-            peering_cost: 13,
+            stamp_cost: PropagationCost::from_integer(21),
+            stamp_cost_flexibility: PropagationCost::from_integer(5),
+            peering_cost: PropagationCost::from_integer(13),
             ..PropagationNodeAnnounceConfig::default()
         },
     )

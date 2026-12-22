@@ -195,6 +195,7 @@ mod tests {
         encode_delivery_announce_app_data, encode_propagation_node_app_data,
         PropagationNodeAnnounceConfig,
     };
+    use rns_rpc::PropagationCost;
 
     #[test]
     fn an_identity_names_the_aspect_of_its_destinations() {
@@ -258,9 +259,9 @@ mod tests {
         let app_data = encode_propagation_node_app_data(
             Some("peer"),
             PropagationNodeAnnounceConfig {
-                stamp_cost: 21,
-                stamp_cost_flexibility: 5,
-                peering_cost: 13,
+                stamp_cost: PropagationCost::from_integer(21),
+                stamp_cost_flexibility: PropagationCost::from_integer(5),
+                peering_cost: PropagationCost::from_integer(13),
                 ..PropagationNodeAnnounceConfig::default()
             },
         )

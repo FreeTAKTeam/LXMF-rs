@@ -359,6 +359,43 @@ raise SystemExit(f"rpc call {method} exhausted retry budget")
 PY
 }
 
+# Seeds a raw propagation payload through `propagation_ingest`. lxmd raises any
+# configured propagation stamp cost below 13 to 13 (LXMRouter.PROPAGATION_COST_MIN,
+# LXMF 0.9 and 1.3.2 alike), so the payload is padded past LXMF's overhead and
+# carries a stamp mined over the 1000-round PN workblock, which every pinned
+# Python release and Rust accept, with 16 leading zero bits.
+stamped_propagation_payload_hex() {
+  "${PYTHON_BIN}" - <<'PY' "$1"
+import hashlib
+import os
+import sys
+
+import RNS
+import RNS.vendor.umsgpack as msgpack
+
+lxm_data = bytes.fromhex(sys.argv[1])
+lxm_data += b"." * max(0, 113 - len(lxm_data))
+transient_id = hashlib.sha256(lxm_data).digest()
+workblock = b"".join(
+    RNS.Cryptography.hkdf(
+        length=256,
+        derive_from=transient_id,
+        salt=hashlib.sha256(transient_id + msgpack.packb(n)).digest(),
+        context=None,
+    )
+    for n in range(1000)
+)
+midstate = hashlib.sha256(workblock)
+while True:
+    stamp = os.urandom(32)
+    digest = midstate.copy()
+    digest.update(stamp)
+    if int.from_bytes(digest.digest(), "big") < 1 << (256 - 16):
+        break
+print((lxm_data + stamp).hex())
+PY
+}
+
 capture_rust_message_evidence() {
   local message_id="$1"
   local out_dir="${RUST_EVIDENCE_DIR}/${message_id}"
@@ -673,27 +710,38 @@ wait_for_rust_peer() {
   return 1
 }
 
-wait_for_rust_tcp_client_accept() {
+# Connections the Rust TCP listener has accepted so far, summed over its
+# listener interfaces; prints 0 while the daemon does not answer.
+rust_tcp_accepted_connections() {
   local status_json=""
-  for _ in $(seq 1 "${TIMEOUT_SECS}"); do
-    if status_json="$(rpc_call "${RUST_RPC_ADDR}" "daemon_status_ex" "null" 2>/dev/null)"; then
-      if "${PYTHON_BIN}" - <<'PY' "${status_json}" >/dev/null 2>&1
+  status_json="$(rpc_call "${RUST_RPC_ADDR}" "daemon_status_ex" "null" 2>/dev/null)" || {
+    echo 0
+    return 0
+  }
+  "${PYTHON_BIN}" - <<'PY' "${status_json}" 2>/dev/null || echo 0
 import json
 import sys
 
 payload = json.loads(sys.argv[1])
+total = 0
 for iface in payload.get("interfaces") or []:
     settings = iface.get("settings") or {}
     runtime = settings.get("_runtime") or {}
     tcp = runtime.get("tcp") or {}
     listener = tcp.get("listener_status") or {}
-    if int(listener.get("accepted_connections") or 0) > 0:
-        raise SystemExit(0)
-raise SystemExit(1)
+    total += int(listener.get("accepted_connections") or 0)
+print(total)
 PY
-      then
-        return 0
-      fi
+}
+
+# Waits until the Rust TCP listener has accepted more than `$1` connections
+# (default 0). Pass the count from before a new client started to wait for
+# that client, not for one that connected earlier.
+wait_for_rust_tcp_client_accept() {
+  local already="${1:-0}"
+  for _ in $(seq 1 "${TIMEOUT_SECS}"); do
+    if (( "$(rust_tcp_accepted_connections)" > already )); then
+      return 0
     fi
     sleep 1
   done
@@ -1290,6 +1338,20 @@ if [[ "${LXMF_COMPAT_ENFORCE_STAMPS:-0}" == "1" ]]; then
   PY_STAMPS_SECTION=$'[stamps]\n  enforce_stamps = yes\n'
 fi
 
+# Strict cases start Rust from an identity whose three LXMF destinations
+# (delivery, propagation, propagation control) already have 25.0 stamps
+# (fixtures/strict-stamps-rust), so its first announces are stamped. Mining
+# them fresh on a two-core runner took from 1 s to over 300 s per destination,
+# and the long tail failed whichever case it landed in.
+# STRICT_STAMPS_MINE=1 starts from a fresh identity instead, to time mining.
+RUST_STAMPS_SEEDED=0
+if [[ -n "${PY_STAMPS_SECTION}" && "${STRICT_STAMPS_MINE:-0}" != "1" ]]; then
+  cp "${SCRIPT_DIR}/fixtures/strict-stamps-rust/identity" "${RUST_DIR}/identity"
+  mkdir -p "${RUST_DIR}/storage/stamps"
+  cp "${SCRIPT_DIR}/fixtures/strict-stamps-rust/stamps/"*.dstamp "${RUST_DIR}/storage/stamps/"
+  RUST_STAMPS_SEEDED=1
+fi
+
 cat > "${PY_RNS_DIR}/config" <<EOF
 [reticulum]
   enable_transport = true
@@ -1376,7 +1438,9 @@ RUST_PROPAGATION_HASH="$(destination_hash_from_identity "${RUST_DIR}/identity" "
 RUST_CONTROL_HASH="$(destination_hash_from_identity "${RUST_DIR}/identity" "lxmf" "propagation" "control")"
 RUST_CONTROL_IDENTITY_HASH="$(identity_hash_from_file "${RUST_DIR}/identity")"
 
-if [[ -n "${PY_STAMPS_SECTION}" ]]; then
+if [[ "${RUST_STAMPS_SEEDED}" == "1" ]]; then
+  echo "[python-lxmd-rust-lxmd-smoke] Rust announce stamps loaded from fixtures/strict-stamps-rust"
+elif [[ -n "${PY_STAMPS_SECTION}" ]]; then
   # An enforcing peer drops Rust's first, unstamped announces and only hears a
   # destination once its 25.0 stamp exists: from the next scheduled announce
   # or a path response. Rust mines one destination at a time at niceness 16,
@@ -1409,6 +1473,10 @@ run_link_case() {
   printf 'link lifecycle case via python endpoint helper\n' >"${PY_REMOTE_STATUS_LOG}"
   printf 'link lifecycle case via python endpoint helper\n' >"${RUST_REMOTE_STATUS_LOG}"
   echo "python endpoint control port=${PY_ENDPOINT_CONTROL_PORT}" >>"${PY_LOG}"
+  # Python lxmd is already connected; the helper's own connection is the one
+  # its one-shot announces need.
+  local rust_accepted_before_endpoint
+  rust_accepted_before_endpoint="$(rust_tcp_accepted_connections)"
 
   PYTHONUNBUFFERED=1 "${PYTHON_BIN}" -u "${PY_ENDPOINT_HELPER}" \
     --name "python-link-endpoint" \
@@ -1424,8 +1492,11 @@ run_link_case() {
   fi
 
   # The control server can be ready while the transport interface is reconnecting.
-  # Wait for the TCP client before sending the one-shot lifecycle announces.
-  if ! wait_for_rust_tcp_client_accept; then
+  # Wait for the helper's own TCP client before sending the one-shot lifecycle
+  # announces: Python lxmd's earlier connection already satisfies a plain
+  # "accepted > 0", and an announce sent before the helper is connected is
+  # lost, so Rust never learns the helper's destination.
+  if ! wait_for_rust_tcp_client_accept "${rust_accepted_before_endpoint}"; then
     echo "Rust daemon did not accept Python TCP client before ${COMPAT_CASE}" >&2
     exit 1
   fi
@@ -1738,12 +1809,15 @@ if [[ "${COMPAT_CASE}" == "rns_path_request_python_to_rust" ]]; then
   # announce to its local clients within PATHFINDER_RW (0.5 s) and retries
   # PATHFINDER_G (5 s) later, which would hand the helper below the path it
   # is meant to request at whatever moment mining ends. Let both go out
-  # before the helper connects.
-  if ! wait_for_file_pattern "${RUST_LXMD_LOG}" "mined announce stamp for /${RUST_DELIVERY_HASH}/" "${STAMP_MINING_TIMEOUT_SECS:-300}"; then
-    echo "Rust did not mine the delivery announce stamp before the Python path request case" >&2
-    exit 1
+  # before the helper connects. A Rust node started from the strict-stamp
+  # fixture already has its stamp, mines nothing and sends no second announce.
+  if [[ "${RUST_STAMPS_SEEDED}" != "1" ]]; then
+    if ! wait_for_file_pattern "${RUST_LXMD_LOG}" "mined announce stamp for /${RUST_DELIVERY_HASH}/" "${STAMP_MINING_TIMEOUT_SECS:-300}"; then
+      echo "Rust did not mine the delivery announce stamp before the Python path request case" >&2
+      exit 1
+    fi
+    sleep "${STAMPED_ANNOUNCE_SETTLE_SECS:-8}"
   fi
-  sleep "${STAMPED_ANNOUNCE_SETTLE_SECS:-8}"
 
   PYTHON_PATH_REQUEST_RESULT="$(request_python_destination_path_json "${RUST_DELIVERY_HASH}" "${PATH_DISCOVERY_TIMEOUT_SECS}" "${PATH_DISCOVERY_QUIET_SECS}")"
   # The helper stamps request and arrival itself, excluding its Reticulum startup.
@@ -2649,7 +2723,7 @@ payload = bytes.fromhex(sys.argv[1]) + b" python-get-haves-payload"
 print(payload.hex())
 PY
 )"
-  GET_HAVES_INGEST="$(rpc_call "${RUST_RPC_ADDR}" "propagation_ingest" "$("${PYTHON_BIN}" - <<'PY' "${GET_HAVES_PAYLOAD_HEX}"
+  GET_HAVES_INGEST="$(rpc_call "${RUST_RPC_ADDR}" "propagation_ingest" "$("${PYTHON_BIN}" - <<'PY' "$(stamped_propagation_payload_hex "${GET_HAVES_PAYLOAD_HEX}")"
 import json
 import sys
 
@@ -2861,7 +2935,7 @@ payload = destination + b" python-offer-known-payload"
 print(payload.hex())
 PY
 )"
-  KNOWN_INGEST="$(rpc_call "${RUST_RPC_ADDR}" "propagation_ingest" "$("${PYTHON_BIN}" - <<'PY' "${KNOWN_PAYLOAD_HEX}"
+  KNOWN_INGEST="$(rpc_call "${RUST_RPC_ADDR}" "propagation_ingest" "$("${PYTHON_BIN}" - <<'PY' "$(stamped_propagation_payload_hex "${KNOWN_PAYLOAD_HEX}")"
 import json
 import sys
 

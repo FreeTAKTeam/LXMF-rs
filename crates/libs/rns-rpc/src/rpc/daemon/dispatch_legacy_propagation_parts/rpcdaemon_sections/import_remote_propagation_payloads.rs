@@ -48,7 +48,7 @@ impl RpcDaemon {
                         (transient_id, payload_hex.trim().to_ascii_lowercase(), payload.len())
                     }
                     Some(transient_id) => {
-                        let normalized = normalize_propagation_payload_bytes(payload.as_slice(), 0);
+                        let normalized = normalize_propagation_payload_bytes(payload.as_slice(), PropagationCost::ZERO);
                         match normalized {
                             Ok((canonical_transient_id, normalized_payload))
                                 if transient_id == hex::encode(canonical_transient_id) =>
@@ -329,7 +329,7 @@ impl RpcDaemon {
     pub fn canonical_propagation_payload_hex_at_cost(
         &self,
         payload_hex: &str,
-        stamp_cost: u32,
+        stamp_cost: PropagationCost,
     ) -> Result<String, std::io::Error> {
         canonical_propagation_transient_hex(payload_hex, stamp_cost)
     }
@@ -346,16 +346,16 @@ impl RpcDaemon {
     pub fn canonical_propagation_payload_bytes_at_cost(
         &self,
         payload: &[u8],
-        stamp_cost: u32,
+        stamp_cost: PropagationCost,
     ) -> Result<String, std::io::Error> {
         Ok(hex::encode(canonical_propagation_transient_bytes(payload, stamp_cost)?))
     }
 
-    pub fn propagation_target_cost(&self) -> u32 {
+    pub fn propagation_target_cost(&self) -> PropagationCost {
         self.propagation_state.lock().expect("propagation mutex poisoned").target_cost
     }
 
-    pub fn propagation_min_accepted_stamp_cost(&self) -> u32 {
+    pub fn propagation_min_accepted_stamp_cost(&self) -> PropagationCost {
         let state = self.propagation_state.lock().expect("propagation mutex poisoned");
         state.target_cost.saturating_sub(state.stamp_cost_flexibility)
     }

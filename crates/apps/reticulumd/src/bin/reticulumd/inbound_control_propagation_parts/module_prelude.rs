@@ -149,7 +149,7 @@ impl lxmf_propagation::handlers::OfferBackend for SharedOfferBackend<'_> {
         !state.from_static_only
             || state.static_peers.iter().any(|entry| entry.eq_ignore_ascii_case(peer))
     }
-    fn peering_cost(&self) -> u32 {
+    fn peering_cost(&self) -> rns_rpc::PropagationCost {
         self.daemon.current_propagation_state().peering_cost.unwrap_or_else(|| {
             reticulum_daemon::announce_names::PropagationNodeAnnounceConfig::default().peering_cost
         })

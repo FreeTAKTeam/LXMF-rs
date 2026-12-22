@@ -79,12 +79,23 @@ fn unwrap_rpc_result(value: serde_json::Value) -> serde_json::Value {
     value.get("result").cloned().unwrap_or(value)
 }
 
+/// A stamp cost as `lxmd` prints it: whole costs as integers, LXMF 1.3.2
+/// fractional ones such as 22.5 as they are, anything else as 0.
+fn cost_text(value: Option<&serde_json::Value>) -> String {
+    match value {
+        Some(serde_json::Value::Number(number)) if number.as_f64().is_some_and(f64::is_finite) => {
+            number.to_string()
+        }
+        _ => "0".to_string(),
+    }
+}
+
 fn print_status_summary(status: &serde_json::Value, peers: &serde_json::Value) {
     let propagation = status.get("propagation").unwrap_or(status);
     let delivery_policy = status.get("delivery_policy");
     let stamp_policy = status.get("stamp_policy");
     let enabled = propagation.get("enabled").and_then(|value| value.as_bool()).unwrap_or(false);
-    let target_cost = propagation.get("target_cost").and_then(|value| value.as_u64()).unwrap_or(0);
+    let target_cost = cost_text(propagation.get("target_cost"));
     let total_ingested =
         propagation.get("total_ingested").and_then(|value| value.as_u64()).unwrap_or(0);
     let selected_node =
@@ -105,10 +116,7 @@ fn print_status_summary(status: &serde_json::Value, peers: &serde_json::Value) {
         .and_then(|value| value.as_array())
         .map(|items| items.len())
         .unwrap_or(0);
-    let flexibility = stamp_policy
-        .and_then(|policy| policy.get("flexibility"))
-        .and_then(|value| value.as_u64())
-        .unwrap_or(0);
+    let flexibility = cost_text(stamp_policy.and_then(|policy| policy.get("flexibility")));
 
     println!();
     println!("LXMF Propagation Node {}", if enabled { "enabled" } else { "disabled" });
@@ -146,9 +154,8 @@ fn print_remote_status_summary(status: &serde_json::Value) {
     let total_peers = status.get("total_peers").and_then(|value| value.as_u64()).unwrap_or(0);
     let discovered_peers =
         status.get("discovered_peers").and_then(|value| value.as_u64()).unwrap_or(0);
-    let target_cost = status.get("target_stamp_cost").and_then(|value| value.as_u64()).unwrap_or(0);
-    let flexibility =
-        status.get("stamp_cost_flexibility").and_then(|value| value.as_u64()).unwrap_or(0);
+    let target_cost = cost_text(status.get("target_stamp_cost"));
+    let flexibility = cost_text(status.get("stamp_cost_flexibility"));
     let max_peers = status.get("max_peers").and_then(|value| value.as_u64()).unwrap_or(0);
     let destination =
         status.get("destination_hash").and_then(|value| value.as_str()).unwrap_or("<unknown>");

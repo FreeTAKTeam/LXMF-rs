@@ -1,4 +1,4 @@
-use lxmf_core::stamp::{cost_from_integer, validate_propagation_stamp_value};
+use lxmf_core::stamp::{validate_propagation_stamp_value, PropagationCost};
 use sha2::{Digest, Sha256};
 
 pub use lxmf_core::stamp::PROPAGATION_STAMP_SIZE;
@@ -11,7 +11,7 @@ const MIN_PROPAGATION_STAMPED_PAYLOAD_SIZE: usize = 112 + PROPAGATION_STAMP_SIZE
 
 pub fn normalize_propagation_payload_hex(
     payload_hex: &str,
-    target_cost: u32,
+    target_cost: PropagationCost,
 ) -> Result<(String, String), std::io::Error> {
     let transient_data = decode_propagation_payload_hex(payload_hex)?;
     let (transient_id, payload) =
@@ -21,7 +21,7 @@ pub fn normalize_propagation_payload_hex(
 
 pub fn canonical_propagation_transient_hex(
     payload_hex: &str,
-    target_cost: u32,
+    target_cost: PropagationCost,
 ) -> Result<String, std::io::Error> {
     let transient_data = decode_propagation_payload_hex(payload_hex)?;
     let transient_id = canonical_propagation_transient_bytes(&transient_data, target_cost)?;
@@ -39,9 +39,9 @@ pub fn decode_propagation_payload_hex(payload_hex: &str) -> Result<Vec<u8>, std:
 
 pub fn canonical_propagation_transient_bytes(
     transient_data: &[u8],
-    target_cost: u32,
+    target_cost: PropagationCost,
 ) -> Result<[u8; 32], std::io::Error> {
-    if target_cost == 0 {
+    if target_cost.is_zero() {
         let transient_hash =
             Sha256::digest(propagation_payload_hash_input(transient_data, target_cost)?);
         let mut transient_id = [0u8; 32];
@@ -68,7 +68,7 @@ pub fn canonical_propagation_transient_bytes(
 
 pub fn normalize_propagation_payload_bytes(
     transient_data: &[u8],
-    target_cost: u32,
+    target_cost: PropagationCost,
 ) -> Result<([u8; 32], &[u8]), std::io::Error> {
     let lxm_data = propagation_payload_hash_input(transient_data, target_cost)?;
 
@@ -80,9 +80,9 @@ pub fn normalize_propagation_payload_bytes(
 
 pub fn propagation_payload_hash_input(
     transient_data: &[u8],
-    target_cost: u32,
+    target_cost: PropagationCost,
 ) -> Result<&[u8], std::io::Error> {
-    if target_cost == 0 {
+    if target_cost.is_zero() {
         return Ok(split_propagation_stamp(transient_data)
             .map(|(lxm_data, _stamp)| lxm_data)
             .unwrap_or(transient_data));
@@ -99,8 +99,11 @@ pub fn propagation_payload_hash_input(
 /// LXMF `LXStamper.validate_pn_stamp`: the trailing stamp must meet
 /// `target_cost` over the non-expanded workblock (what LXMF 1.3.2 mines), or
 /// over the legacy 1000-round workblock (what LXMF 1.3.1 and earlier mined).
-fn ensure_propagation_stamp(transient_data: &[u8], target_cost: u32) -> std::io::Result<()> {
-    validate_propagation_stamp_value(transient_data, cost_from_integer(target_cost))
+fn ensure_propagation_stamp(
+    transient_data: &[u8],
+    target_cost: PropagationCost,
+) -> std::io::Result<()> {
+    validate_propagation_stamp_value(transient_data, target_cost.stamp_cost())
         .map(|_validated| ())
         .ok_or_else(|| {
             std::io::Error::new(std::io::ErrorKind::PermissionDenied, "invalid propagation stamp")

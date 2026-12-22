@@ -13,6 +13,8 @@ pub mod protocol;
 pub mod storage;
 pub mod validation;
 pub use error::Error;
+/// A propagation node's own fractional costs (LXMF 1.3.2).
+pub use lxmf_core::stamp::PropagationCost;
 pub use owned_types::*;
 #[cfg(feature = "embedded")]
 pub use prepared::PreparedMessage;
