@@ -3955,3 +3955,23 @@ pinned Python RNS 1.6.1 and LXMF 1.3.1 with `[stamps] enforce_stamps = yes`,
 so every announce, path request and Link request Rust sends must carry a
 valid stamp; all six pass. No parity row changes; the rest of piece 5
 (daemon options, RPC fields, the full matrix) is still open.
+
+## Operator control over network stamps (#827, 2026-12-22)
+
+`reticulumd` has a `[stamps]` section with the RNS 1.6.2 key names.
+Generation (`stamp_destinations`, `stamp_prs`, `stamp_lrs`,
+`always_stamp_lrs`) and inbound enforcement (`enforce_stamps`) are separate
+settings. The default stays upstream-compatible: every announce, path
+request and Link request is stamped, so RNS 1.6.2 peers accept the node, and
+nothing is enforced, so older Fabric, RNS 1.6.1, the Rust tools and embedded
+nodes still connect. `enforce_stamps = true` behaves as stock RNS 1.6.2; an
+isolated mesh can turn generation off as an explicit opt-in. The daemon logs
+the effective policy and shared-instance ownership at every start, refuses
+unknown keys and warns about upstream keys it ignores. End-to-end tests
+between configured transports cover each direction independently, the
+absence of an unstamped fallback at an enforcing Link responder and a
+restart that reuses the stored stamp. Operator guide, examples, rollback and
+measured timings: [network stamps](../network-stamps.md). This lands the
+configuration part of #821 item 2; per-interface costs, `lr_cost`, worker
+settings, the Link stamp timeout fallback and tool and embedded stamping
+remain with #821.

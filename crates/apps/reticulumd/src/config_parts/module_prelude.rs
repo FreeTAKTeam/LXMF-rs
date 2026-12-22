@@ -17,6 +17,8 @@ pub struct DaemonConfig {
     pub reticulum_enable_transport: bool,
     pub interfaces: Vec<InterfaceConfig>,
     pub connectors: Vec<ConnectorConfig>,
+    /// `[stamps]`: network stamp generation and inbound enforcement.
+    pub stamps: StampPolicyConfig,
 }
 
 #[derive(Debug, Deserialize)]
@@ -33,6 +35,8 @@ struct DaemonConfigRaw {
     interfaces: Vec<InterfaceConfig>,
     #[serde(default)]
     connectors: Vec<ConnectorConfig>,
+    #[serde(default)]
+    stamps: Option<stamp_policy::StampsConfigRaw>,
 }
 
 impl<'de> Deserialize<'de> for DaemonConfig {
@@ -79,6 +83,7 @@ impl<'de> Deserialize<'de> for DaemonConfig {
                 .unwrap_or(false),
             interfaces,
             connectors: raw.connectors,
+            stamps: raw.stamps.unwrap_or_default().resolve().map_err(D::Error::custom)?,
         })
     }
 }
