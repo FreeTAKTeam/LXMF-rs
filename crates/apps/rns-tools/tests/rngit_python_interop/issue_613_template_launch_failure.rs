@@ -46,6 +46,7 @@ fn rngit_page_request_uses_builtin_template_when_executable_override_cannot_laun
     let port = free_port()?;
     let identity_seed = "rngit-python-template-launch-failure";
     let mut server = Command::new(env!("CARGO_BIN_EXE_rngit"))
+        .arg("--no-stamps")
         .args([
             "--root",
             root.to_string_lossy().as_ref(),

@@ -77,6 +77,7 @@ fn rncp_unknown_destination_records_python_and_rust_cli_transcripts() -> io::Res
     let sink = TcpListener::bind("127.0.0.1:0")?;
     let sink_address = sink.local_addr()?;
     let rust = Command::new(env!("CARGO_BIN_EXE_rncp"))
+        .arg("--no-stamps")
         .arg(&source)
         .arg(UNKNOWN_DESTINATION)
         .args(["--connect", &sink_address.to_string(), "--timeout", "1"])

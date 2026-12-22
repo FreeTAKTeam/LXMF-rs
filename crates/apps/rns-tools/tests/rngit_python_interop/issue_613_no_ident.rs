@@ -25,6 +25,7 @@ fn rngit_preserves_unblocked_anonymous_front_page_for_python_link() -> io::Resul
     let port = free_port()?;
     let identity_seed = "rngit-python-no-ident-page";
     let mut server = Command::new(env!("CARGO_BIN_EXE_rngit"))
+        .arg("--no-stamps")
         .args([
             "--root",
             root.to_string_lossy().as_ref(),
@@ -91,6 +92,7 @@ fn rngit_returns_reference_no_ident_page_to_blocked_anonymous_python_link() -> i
     let port = free_port()?;
     let identity_seed = "rngit-python-blocked-no-ident-page";
     let mut server = Command::new(env!("CARGO_BIN_EXE_rngit"))
+        .arg("--no-stamps")
         .args([
             "--root",
             root.to_string_lossy().as_ref(),

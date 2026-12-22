@@ -13,6 +13,8 @@ struct Cli {
     identity_seed: Option<String>,
     #[arg(long, value_name = "PATH")]
     identity: Option<PathBuf>,
+    #[command(flatten)]
+    stamps: crate::network_stamps::StampArgs,
     #[arg(long, value_name = "HASH", action = clap::ArgAction::Append)]
     blocked_identity_hash: Vec<String>,
     #[arg(long)]

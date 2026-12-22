@@ -50,6 +50,7 @@ fn create_repository_root(temp: &Path) -> io::Result<PathBuf> {
 
 fn rust_destination(root: &Path, identity_seed: &str) -> io::Result<String> {
     let output = Command::new(env!("CARGO_BIN_EXE_rngit"))
+        .arg("--no-stamps")
         .args([
             "--root",
             root.to_string_lossy().as_ref(),
@@ -84,6 +85,7 @@ fn write_python_config(path: &Path, port: u16) -> io::Result<()> {
 
 fn spawn_rngit_server(root: &Path, port: u16, identity_seed: &str) -> io::Result<Child> {
     Command::new(env!("CARGO_BIN_EXE_rngit"))
+        .arg("--no-stamps")
         .args([
             "--root",
             root.to_string_lossy().as_ref(),
