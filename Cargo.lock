@@ -2031,6 +2031,7 @@ dependencies = [
  "ed25519-dalek",
  "hex",
  "hkdf",
+ "log",
  "rand_core 0.6.4",
  "reticulum-rs-core",
  "rmp-serde",
@@ -2039,6 +2040,7 @@ dependencies = [
  "serde_bytes",
  "serde_json",
  "sha2 0.10.9",
+ "tempfile",
  "x25519-dalek",
 ]
 

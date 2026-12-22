@@ -5,6 +5,7 @@ use crate::destination::AnnounceInfo;
 use crate::destination_stamp::{
     ensure_destination_stamp, prepare_destination_stamp, AnnounceStampEmission, StampMiningError,
 };
+use rns_core::stamp::StampCost;
 
 /// Ingest policy, own-announce stamping and where mined stamps are kept.
 #[derive(Clone, Debug, Default)]
@@ -12,6 +13,22 @@ pub(super) struct AnnounceStampSettings {
     pub(super) policy: AnnounceStampPolicy,
     pub(super) emission: Option<AnnounceStampEmission>,
     pub(super) store_path: Option<PathBuf>,
+    /// `Destination.set_link_cost` for single destinations: the Link cost a
+    /// destination announces and requires instead of the emission default.
+    pub(super) link_costs: HashMap<AddressHash, StampCost>,
+}
+
+impl AnnounceStampSettings {
+    /// The Link cost `destination` announces and requires: its own, else the
+    /// emission default, else `LR_COST`. Capped at `LINK_COST_CAP`.
+    pub(super) fn link_cost(&self, destination: &AddressHash) -> StampCost {
+        let default = self.emission.unwrap_or_default();
+        match self.link_costs.get(destination) {
+            Some(cost) => AnnounceStampEmission { link_cost: *cost, ..default }.capped_link_cost(),
+            None if self.emission.is_some() => default.capped_link_cost(),
+            None => StampCost::LINK_REQUEST_COST,
+        }
+    }
 }
 
 impl TransportHandler {
@@ -19,38 +36,79 @@ impl TransportHandler {
         self.config.announce_stamps.policy
     }
 
-    pub(super) fn stamp_emission(&self) -> Option<(AnnounceStampEmission, Option<PathBuf>)> {
+    pub(super) fn stamp_emission(
+        &self,
+        destination: &AddressHash,
+    ) -> Option<(AnnounceStampEmission, Option<PathBuf>)> {
         let settings = &self.config.announce_stamps;
-        settings.emission.map(|emission| (emission, settings.store_path.clone()))
+        settings.emission.map(|emission| {
+            let link_cost = settings.link_cost(destination);
+            (AnnounceStampEmission { link_cost, ..emission }, settings.store_path.clone())
+        })
     }
 }
 
 impl Transport {
     /// RNS 1.6 `STAMP_DESTINATIONS` for `send_announce`. A stamp already in
-    /// memory or in the store is attached at once. A destination with none
-    /// yet announces unstamped now, so peers that don't enforce stamps hear it
-    /// without delay, and a background search keeps the stamp for its next
-    /// announce. Upstream holds the announce until the stamp is found; this
-    /// sends no extra announce when the search ends, so a node never
-    /// announces at a time its own schedule did not choose.
+    /// memory or in the store is attached at once.
+    ///
+    /// A destination with no stamp yet announces unstamped now, so Rust peers
+    /// and RNS releases before 1.6.2 hear it without waiting, and a background
+    /// search mines the stamp and sends this announce again, stamped, as soon
+    /// as it is found, since RNS 1.6.2 peers drop the unstamped one (#818).
+    /// Upstream holds the first announce until the stamp exists instead; an
+    /// announce asked for while the search runs goes out unstamped and adds
+    /// no second stamped announce.
     pub(super) async fn stamp_own_announce(
         &self,
         destination: &Arc<Mutex<SingleInputDestination>>,
+        app_data: Option<&[u8]>,
     ) {
-        let Some((emission, store)) = self.handler.lock().await.stamp_emission() else {
+        let hash = destination.lock().await.desc.address_hash;
+        let Some((emission, store)) = self.handler.lock().await.stamp_emission(&hash) else {
             return;
         };
         if prepare_destination_stamp(destination, emission, store.as_deref()).await.is_some() {
             return;
         }
         let (destination, cancel) = (destination.clone(), self.cancel.clone());
+        let handler = self.handler.clone();
+        let app_data = app_data.map(<[u8]>::to_vec);
         tokio::spawn(async move {
             match ensure_destination_stamp(&destination, emission, store.as_deref(), &cancel).await
             {
-                Ok(_) | Err(StampMiningError::Pending | StampMiningError::Cancelled) => {}
+                Ok(_) => {
+                    let packet = destination.lock().await.announce(OsRng, app_data.as_deref());
+                    match packet {
+                        Ok(packet) => handler.lock().await.send_packet(packet).await,
+                        Err(error) => {
+                            log::warn!("[tp] stamped announce for {hash} not sent: {error:?}")
+                        }
+                    }
+                }
+                Err(StampMiningError::Pending | StampMiningError::Cancelled) => {}
                 Err(StampMiningError::Failed) => log::warn!("[tp] announce stamp mining failed"),
             }
         });
+    }
+}
+
+impl Transport {
+    /// `Destination.set_link_cost`: the Link cost `destination` announces in
+    /// its stamp trailer and requires of Link requests (under enforcement),
+    /// instead of the transport-wide default. `None` restores the default.
+    /// LXMF 1.3.1 sets 3.25 on its delivery and propagation destinations.
+    pub async fn set_destination_link_cost(
+        &self,
+        destination: AddressHash,
+        cost: Option<StampCost>,
+    ) {
+        let mut handler = self.handler.lock().await;
+        let costs = &mut handler.config.announce_stamps.link_costs;
+        match cost {
+            Some(cost) => costs.insert(destination, cost),
+            None => costs.remove(&destination),
+        };
     }
 }
 

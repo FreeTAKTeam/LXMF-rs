@@ -5,7 +5,13 @@ use sha2::{Digest, Sha256};
 use std::io;
 
 pub const DEFAULT_STAMP_VALUE: u32 = 16;
-pub const WORKBLOCK_EXPAND_ROUNDS: u32 = 20;
+/// RNS 1.6.2 `InterfaceAnnouncer.WORKBLOCK_EXPAND_ROUNDS`: Python discovery
+/// stamps use the non-expanded workblock, which ingest checks first (#818).
+pub const WORKBLOCK_EXPAND_ROUNDS: u32 = 0;
+/// `InterfaceAnnouncer.WORKBLOCK_EXPAND_ROUNDS_LEGACY`: the 20-round workblock
+/// RNS 1.6.1 and earlier mined over. Rust mines over it, since RNS 1.6.2
+/// accepts it and older releases need it.
+pub const WORKBLOCK_EXPAND_ROUNDS_LEGACY: u32 = 20;
 pub const STAMP_SIZE: usize = 32;
 pub const FLAG_SIGNED: u8 = 0b0000_0001;
 pub const FLAG_ENCRYPTED: u8 = 0b0000_0010;
@@ -93,7 +99,9 @@ where
 {
     let packed = encode_interface(interface)?;
     let info_hash = Sha256::digest(&packed);
-    let workblock = stamp_workblock(info_hash.as_slice(), WORKBLOCK_EXPAND_ROUNDS);
+    // Mined over the legacy 20-round workblock: RNS 1.6.2 still accepts it,
+    // and RNS 1.5.x accepts nothing else (#818).
+    let workblock = stamp_workblock(info_hash.as_slice(), WORKBLOCK_EXPAND_ROUNDS_LEGACY);
     let stamp = generate_stamp(info_hash.as_slice(), &workblock, stamp_value, 1 << 24)?;
     let mut body = packed;
     body.extend_from_slice(&stamp);
@@ -152,8 +160,14 @@ where
     }
     let (packed, stamp) = body.split_at(body.len() - STAMP_SIZE);
     let info_hash = Sha256::digest(packed);
-    let workblock = stamp_workblock(info_hash.as_slice(), WORKBLOCK_EXPAND_ROUNDS);
-    let value = stamp_value(&workblock, stamp);
+    // RNS 1.6.2 `InterfaceAnnounceHandler`: the non-expanded workblock first,
+    // then the legacy 20-round one.
+    let mut value =
+        stamp_value(&stamp_workblock(info_hash.as_slice(), WORKBLOCK_EXPAND_ROUNDS), stamp);
+    if value < required_value {
+        let legacy = stamp_workblock(info_hash.as_slice(), WORKBLOCK_EXPAND_ROUNDS_LEGACY);
+        value = stamp_value(&legacy, stamp);
+    }
     if value < required_value {
         return Err(DiscoveryAnnounceError::InvalidStamp);
     }
@@ -179,7 +193,12 @@ pub fn decode_plain_announce(
     )
 }
 
+/// `RNS.Stamps.stamp_workblock`: with no expansion rounds the workblock is the
+/// material itself.
 pub fn stamp_workblock(material: &[u8], expand_rounds: u32) -> Vec<u8> {
+    if expand_rounds == 0 {
+        return material.to_vec();
+    }
     let mut workblock = Vec::with_capacity(expand_rounds as usize * 256);
     for round in 0..expand_rounds {
         let packed_round = rmp_serde::to_vec(&round).expect("u32 msgpack encoding is infallible");

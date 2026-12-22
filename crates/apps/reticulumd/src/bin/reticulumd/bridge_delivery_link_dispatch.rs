@@ -317,10 +317,12 @@ pub(super) async fn dispatch(
             let mut observed = None;
             let mut tracking_error = None;
             let result = {
-                let send = task.transport.send_resource_on_link_observed_with_completion(
+                // LXMF marks propagated uploads with the Resource `app_flag`.
+                let send = task.transport.send_resource_on_link_with_completion_and_app_flag(
                     &context.link,
                     payload.to_vec(),
                     None,
+                    matches!(context.method, Method::Propagated),
                     |hash, completion| {
                         tracking_error = track_owned_resource(
                             &task.outbound_resource_map,

@@ -3,10 +3,39 @@ use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
 use std::time::Duration;
 
+const RPC_IO_TIMEOUT: Duration = Duration::from_secs(2);
+/// Headroom on top of a request's own `timeout_secs`, so the daemon answers before the
+/// client stops reading.
+const RPC_REMOTE_TIMEOUT_MARGIN: Duration = Duration::from_secs(10);
+
 pub(crate) fn rpc_call(
     rpc_addr: &str,
     method: &str,
     params: Option<serde_json::Value>,
+) -> Result<serde_json::Value, String> {
+    rpc_call_with_read_timeout(rpc_addr, method, params, RPC_IO_TIMEOUT)
+}
+
+/// Calls an RPC method that waits on the network for up to `remote_timeout_secs`.
+/// The daemon holds the request open for that long, so the client must keep reading
+/// for at least as long; the short default timeout would end the read early with
+/// EAGAIN while the daemon is still establishing the link.
+pub(crate) fn rpc_call_with_remote_timeout(
+    rpc_addr: &str,
+    method: &str,
+    params: Option<serde_json::Value>,
+    remote_timeout_secs: f64,
+) -> Result<serde_json::Value, String> {
+    let remote = Duration::try_from_secs_f64(remote_timeout_secs.max(0.0)).unwrap_or(Duration::MAX);
+    let read_timeout = remote.saturating_add(RPC_REMOTE_TIMEOUT_MARGIN).max(RPC_IO_TIMEOUT);
+    rpc_call_with_read_timeout(rpc_addr, method, params, read_timeout)
+}
+
+fn rpc_call_with_read_timeout(
+    rpc_addr: &str,
+    method: &str,
+    params: Option<serde_json::Value>,
+    read_timeout: Duration,
 ) -> Result<serde_json::Value, String> {
     let payload = encode_rpc_frame(json!({
         "id": 1u64,
@@ -19,7 +48,7 @@ pub(crate) fn rpc_call(
     );
     let mut request_bytes = request.into_bytes();
     request_bytes.extend_from_slice(&payload);
-    let response = http_request_bytes(rpc_addr, &request_bytes)?;
+    let response = http_request_bytes_with_read_timeout(rpc_addr, &request_bytes, read_timeout)?;
     let body = http_body(&response).ok_or_else(|| "rpc response missing body".to_string())?;
     if let Some(status) = http_status_code(&response) {
         if status >= 400 && !looks_like_rpc_frame(body) {
@@ -35,11 +64,19 @@ pub(crate) fn rpc_call(
 }
 
 pub(crate) fn http_request_bytes(rpc_addr: &str, request: &[u8]) -> Result<Vec<u8>, String> {
+    http_request_bytes_with_read_timeout(rpc_addr, request, RPC_IO_TIMEOUT)
+}
+
+fn http_request_bytes_with_read_timeout(
+    rpc_addr: &str,
+    request: &[u8],
+    read_timeout: Duration,
+) -> Result<Vec<u8>, String> {
     let addr = resolve_socket_addr(rpc_addr)?;
     let mut stream =
-        TcpStream::connect_timeout(&addr, Duration::from_secs(2)).map_err(|err| err.to_string())?;
-    stream.set_read_timeout(Some(Duration::from_secs(2))).map_err(|err| err.to_string())?;
-    stream.set_write_timeout(Some(Duration::from_secs(2))).map_err(|err| err.to_string())?;
+        TcpStream::connect_timeout(&addr, RPC_IO_TIMEOUT).map_err(|err| err.to_string())?;
+    stream.set_read_timeout(Some(read_timeout)).map_err(|err| err.to_string())?;
+    stream.set_write_timeout(Some(RPC_IO_TIMEOUT)).map_err(|err| err.to_string())?;
     stream.write_all(request).map_err(|err| err.to_string())?;
     let mut bytes = Vec::new();
     stream.read_to_end(&mut bytes).map_err(|err| err.to_string())?;
@@ -141,4 +178,48 @@ fn normalize_rpc_error(value: serde_json::Value) -> serde_json::Value {
         "retryable": items.get(4).cloned().unwrap_or(serde_json::Value::Null),
         "is_user_actionable": items.get(5).cloned().unwrap_or(serde_json::Value::Null),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::net::TcpListener;
+    use std::thread;
+
+    /// Serves one RPC request and answers only after `delay`, the way the daemon
+    /// holds a remote-status request open while it reaches the remote node.
+    fn slow_rpc_server(delay: Duration) -> (String, thread::JoinHandle<()>) {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+        let addr = listener.local_addr().expect("addr").to_string();
+        let handle = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("accept");
+            let mut buf = [0u8; 4096];
+            let _ = stream.read(&mut buf);
+            thread::sleep(delay);
+            let frame = encode_rpc_frame(json!([1u64, {"status": "ok"}, null])).expect("frame");
+            let header = format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                frame.len()
+            );
+            let _ = stream.write_all(header.as_bytes());
+            let _ = stream.write_all(&frame);
+        });
+        (addr, handle)
+    }
+
+    #[test]
+    fn remote_rpc_waits_past_the_default_read_timeout() {
+        let (addr, server) = slow_rpc_server(RPC_IO_TIMEOUT + Duration::from_secs(1));
+        let response = rpc_call_with_remote_timeout(&addr, "propagation_remote_status", None, 5.0)
+            .expect("a remote call must outlast the short default read timeout");
+        assert_eq!(response["result"]["status"], "ok");
+        server.join().expect("server");
+    }
+
+    #[test]
+    fn default_rpc_keeps_its_short_read_timeout() {
+        let (addr, server) = slow_rpc_server(RPC_IO_TIMEOUT + Duration::from_secs(1));
+        assert!(rpc_call(&addr, "daemon_status_ex", None).is_err());
+        server.join().expect("server");
+    }
 }

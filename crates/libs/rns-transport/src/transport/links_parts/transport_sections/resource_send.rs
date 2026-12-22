@@ -57,6 +57,44 @@ impl Transport {
             metadata,
             |_, hash| observe_resource(hash),
             auto_compress,
+            false,
+        )
+        .await
+    }
+
+    /// [`Self::send_resource_observed`] with RNS 1.6 `app_flag` chosen by the
+    /// caller. LXMF sets it on propagated message uploads, and a
+    /// `from_static_only` propagation node refuses uploads without it.
+    pub async fn send_resource_observed_with_app_flag(
+        &self,
+        link_id: &AddressHash,
+        data: Vec<u8>,
+        metadata: Option<Vec<u8>>,
+        app_flag: bool,
+        observe_resource: impl FnOnce(Hash),
+    ) -> Result<Hash, RnsError> {
+        let link = self.find_any_link(link_id).await.ok_or(RnsError::InvalidArgument)?;
+        let observe = |_: &mut ResourceManager, hash| observe_resource(hash);
+        self.send_resource_observed_inner(&link, data, metadata, observe, true, app_flag).await
+    }
+
+    /// [`Self::send_resource_on_link_observed_with_completion`] with RNS 1.6
+    /// `app_flag` chosen by the caller (set for propagated LXMF uploads).
+    pub async fn send_resource_on_link_with_completion_and_app_flag(
+        &self,
+        link: &Arc<Mutex<Link>>,
+        data: Vec<u8>,
+        metadata: Option<Vec<u8>>,
+        app_flag: bool,
+        observe_resource: impl FnOnce(Hash, crate::resource::ResourceCompletion),
+    ) -> Result<Hash, RnsError> {
+        self.send_resource_observed_inner(
+            link,
+            data,
+            metadata,
+            |manager, hash| observe_resource(hash, manager.observe_outbound(hash)),
+            true,
+            app_flag,
         )
         .await
     }
@@ -76,6 +114,7 @@ impl Transport {
             metadata,
             |_, hash| observe_resource(hash),
             true,
+            false,
         )
         .await
     }
@@ -119,6 +158,7 @@ impl Transport {
             metadata,
             |manager, hash| observe_resource(hash, manager.observe_outbound(hash)),
             true,
+            false,
         )
         .await
     }
@@ -130,6 +170,7 @@ impl Transport {
         metadata: Option<Vec<u8>>,
         observe_resource: impl FnOnce(&mut ResourceManager, Hash),
         auto_compress: bool,
+        app_flag: bool,
     ) -> Result<Hash, RnsError> {
         let iface = {
             let link_guard = link.lock().await;
@@ -145,7 +186,7 @@ impl Transport {
             // See `resource_wire.rs`: the negotiated link MTU, not the local
             // interface alone, is what a fragment has to fit through.
             let interface_mtu = interface_mtu.min(link_guard.link_mtu());
-            ResourceManager::prepare_send_with_compression(
+            let prepared = ResourceManager::prepare_send_with_compression(
                 &link_guard,
                 data,
                 metadata,
@@ -153,7 +194,12 @@ impl Transport {
                 false,
                 interface_mtu,
                 auto_compress,
-            )?
+            )?;
+            if app_flag {
+                prepared.with_app_flag(&link_guard)?
+            } else {
+                prepared
+            }
         };
         let mut handler = self.handler.lock().await;
         let (resource_hash, packet) = handler.resource_manager.track_prepared(prepared);

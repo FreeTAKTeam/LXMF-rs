@@ -106,3 +106,6 @@ mod shared_child_destination_proof;
 
 #[path = "tests/shared_child_data_return.rs"]
 mod shared_child_data_return;
+
+#[path = "tests/recursive_prs.rs"]
+mod recursive_prs;

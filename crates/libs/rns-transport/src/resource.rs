@@ -82,6 +82,8 @@ const FLAG_SPLIT: u8 = 0x04;
 const FLAG_REQUEST: u8 = 0x08;
 const FLAG_RESPONSE: u8 = 0x10;
 const FLAG_METADATA: u8 = 0x20;
+/// RNS 1.6 `app_flag`; LXMF sets it on propagated uploads.
+const FLAG_APP: u8 = 0x40;
 
 const METADATA_MAX_SIZE: usize = 16 * 1024 * 1024 - 1;
 const AUTO_COMPRESS_MAX_SIZE: usize = 64 * 1024 * 1024;
@@ -269,6 +271,11 @@ pub struct ResourceComplete {
     pub is_response: bool,
     /// The link's last heard signal when the transfer completed.
     pub signal: Option<crate::transport::PacketSignal>,
+    /// Hash of the identity the peer proved with LinkIdentify, as it stood
+    /// when the transfer completed. A sender may close the link as soon as it
+    /// has the proof (LXMF peers do), which clears the link's own identity
+    /// before consumers see this event, so read it from here, not the link.
+    pub peer_identity_hash: Option<AddressHash>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -359,6 +366,11 @@ impl ResourceAdvertisement {
     pub fn is_response(&self) -> bool {
         (self.flags & FLAG_RESPONSE) == FLAG_RESPONSE && self.request_id.is_some()
     }
+
+    /// RNS 1.6 `app_flag_set()`.
+    pub fn app_flag(&self) -> bool {
+        (self.flags & FLAG_APP) == FLAG_APP
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -367,58 +379,6 @@ pub struct ResourceRequest {
     pub last_map_hash: Option<[u8; MAPHASH_LEN]>,
     pub resource_hash: Hash,
     pub requested_hashes: Vec<[u8; MAPHASH_LEN]>,
-}
-
-impl ResourceRequest {
-    pub fn encode(&self) -> Vec<u8> {
-        let mut out = Vec::with_capacity(
-            1 + MAPHASH_LEN + HASH_SIZE + self.requested_hashes.len() * MAPHASH_LEN,
-        );
-        if self.hashmap_exhausted {
-            out.push(0xFF);
-            if let Some(last) = self.last_map_hash {
-                out.extend_from_slice(&last);
-            } else {
-                out.extend_from_slice(&[0u8; MAPHASH_LEN]);
-            }
-        } else {
-            out.push(0x00);
-        }
-        out.extend_from_slice(self.resource_hash.as_slice());
-        for hash in &self.requested_hashes {
-            out.extend_from_slice(hash);
-        }
-        out
-    }
-
-    pub fn decode(data: &[u8]) -> Result<Self, RnsError> {
-        if data.len() < 1 + HASH_SIZE {
-            return Err(RnsError::PacketError);
-        }
-        let hashmap_exhausted = data[0] == 0xFF;
-        let mut offset = 1;
-        let last_map_hash = if hashmap_exhausted {
-            if data.len() < 1 + MAPHASH_LEN + HASH_SIZE {
-                return Err(RnsError::PacketError);
-            }
-            let mut last = [0u8; MAPHASH_LEN];
-            last.copy_from_slice(&data[offset..offset + MAPHASH_LEN]);
-            offset += MAPHASH_LEN;
-            Some(last)
-        } else {
-            None
-        };
-        let resource_hash = Hash::new(copy_hash(&data[offset..offset + HASH_SIZE])?);
-        offset += HASH_SIZE;
-        let mut requested_hashes = Vec::new();
-        while offset + MAPHASH_LEN <= data.len() {
-            let mut entry = [0u8; MAPHASH_LEN];
-            entry.copy_from_slice(&data[offset..offset + MAPHASH_LEN]);
-            requested_hashes.push(entry);
-            offset += MAPHASH_LEN;
-        }
-        Ok(Self { hashmap_exhausted, last_map_hash, resource_hash, requested_hashes })
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -479,6 +439,7 @@ impl ResourceProof {
 
 mod inbound_sink;
 mod link_admission;
+mod request_codec;
 pub use inbound_sink::{InboundResourceOffer, InboundResourceSink, InboundResourceWriter};
 pub use link_admission::LinkResourceAdmission;
 

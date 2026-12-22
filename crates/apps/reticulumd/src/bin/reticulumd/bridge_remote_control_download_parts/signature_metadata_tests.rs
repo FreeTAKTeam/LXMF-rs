@@ -87,4 +87,28 @@ mod signature_metadata_tests {
             json!("source_identity_unknown")
         );
     }
+
+    #[tokio::test]
+    async fn downloaded_payload_from_blackholed_source_is_rejected_before_storage() {
+        use crate::inbound_worker::delivery_events::source_blackhole_tests::{
+            assert_source_blackholed_drop, Context,
+        };
+        let daemon = RpcDaemon::test_instance();
+        let context = Context::new().await;
+        let transient = context.propagation_transient("downloaded blackholed").await;
+        context.blackhole_source().await;
+        while daemon.take_event().is_some() {}
+
+        let outcome = accept_downloaded_propagation_payload(
+            &daemon,
+            &context.delivery_destination,
+            transient.as_slice(),
+            Some(&context.transport),
+        )
+        .await
+        .expect("accept downloaded payload");
+
+        assert_eq!(outcome, DownloadAcceptOutcome::Rejected);
+        assert_source_blackholed_drop(&daemon, &context, "propagation");
+    }
 }

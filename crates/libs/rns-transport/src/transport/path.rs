@@ -268,14 +268,8 @@ pub(super) async fn handle_decoded_path_request<'a>(
     }
 
     if handler.config.transport_enabled {
-        let should_search_for_unknown = handler
-            .iface_manager
-            .lock()
-            .await
-            .mode(&iface)
-            .map(|mode| mode.discovers_unknown_paths() || mode == InterfaceMode::Boundary)
-            .unwrap_or(false);
-        if !should_search_for_unknown {
+        let search = handler.iface_manager.lock().await.unknown_path_search(&iface);
+        let Some(search) = search else {
             log::trace!(
                 "tp({}): not searching for unknown path {} from non-discovery iface {}",
                 handler.config.name,
@@ -283,19 +277,16 @@ pub(super) async fn handle_decoded_path_request<'a>(
                 iface
             );
             return;
-        }
+        };
         let slowest_bitrate = handler.iface_manager.lock().await.lowest_interface_bitrate();
         handler
             .path_requests
             .set_request_timeout_lower_bound(medium_path_timeout_for_bitrate(slowest_bitrate));
         if let Some(packet) = handler.path_requests.relay(&request, Some(iface)) {
-            let boundary_search_modes = (handler.iface_manager.lock().await.mode(&iface)
-                == Some(InterfaceMode::Boundary))
-            .then_some([InterfaceMode::Boundary, InterfaceMode::Gateway]);
             handler
                 .send_recursive_path_request_with_modes(
                     TxMessage { tx_type: TxMessageType::Broadcast(Some(iface)), packet },
-                    boundary_search_modes.as_ref().map(|modes| modes.as_slice()),
+                    search.mode_filter(),
                 )
                 .await;
         }

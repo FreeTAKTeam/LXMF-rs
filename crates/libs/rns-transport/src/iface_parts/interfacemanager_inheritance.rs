@@ -57,3 +57,16 @@ impl InterfaceManager {
         true
     }
 }
+
+impl InterfaceManager {
+    /// Unknown-path search policy of a registered interface: its mode plus
+    /// its own (or inherited) `recursive_prs`. `None` for an unknown
+    /// interface and for modes that do not search.
+    pub fn unknown_path_search(&self, address: &AddressHash) -> Option<UnknownPathSearch> {
+        let iface = self.ifaces.iter().find(|iface| iface.address == *address)?;
+        UnknownPathSearch::for_interface(
+            iface.mode,
+            iface.shared_config.recursive_prs.unwrap_or(false),
+        )
+    }
+}

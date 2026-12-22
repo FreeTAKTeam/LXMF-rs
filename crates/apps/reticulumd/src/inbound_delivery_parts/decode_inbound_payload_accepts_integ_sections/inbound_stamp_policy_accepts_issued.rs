@@ -81,11 +81,15 @@
         min_value: u32,
         max_exclusive: u32,
     ) -> Vec<u8> {
+        // LXMF 1.3.1 judges the non-expanded workblock (the message id) first,
+        // so keep the value in range on both workblocks.
         let workblock = crate::lxmf_stamps::stamp_workblock(message_id, 3000);
+        let in_range = |value: u32| (min_value..max_exclusive).contains(&value);
         for nonce in 0u64.. {
             let stamp = nonce.to_le_bytes().to_vec();
             let value = crate::lxmf_stamps::stamp_value(&workblock, &stamp);
-            if (min_value..max_exclusive).contains(&value) {
+            let non_expanded = crate::lxmf_stamps::stamp_value(message_id, &stamp);
+            if in_range(value) && in_range(non_expanded) {
                 return stamp;
             }
         }

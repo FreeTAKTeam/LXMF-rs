@@ -101,7 +101,8 @@ fn write_inbound_message_file(
     };
     let path = messages_dir.join(file_name);
     let packed = pack_saved_inbound_message(payload, message)?;
-    fs::write(&path, packed).map_err(|err| err.to_string())?;
+    crate::atomic_file::write_file_atomically(&path, &packed)
+        .map_err(|err| format!("failed to write inbound message file {}: {err}", path.display()))?;
     Ok(Some(path))
 }
 
@@ -217,7 +218,7 @@ fn json_to_rmpv(value: &serde_json::Value) -> Result<rmpv::Value, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{compact_json, json_env, sanitize_file_name};
+    use super::{compact_json, json_env, sanitize_file_name, write_inbound_message_file};
     use serde_json::json;
 
     #[test]
@@ -240,5 +241,27 @@ mod tests {
     #[test]
     fn sanitize_file_name_replaces_unsafe_characters() {
         assert_eq!(sanitize_file_name("msg:/id?"), "msg__id_");
+    }
+
+    #[test]
+    fn inbound_message_file_replaces_previous_file_without_temporary_files() {
+        let directory = tempfile::tempdir().expect("tempdir");
+        let target = directory.path().join("m1");
+        std::fs::write(&target, vec![0xEE; 4096]).expect("previous file");
+        let payload = json!({ "lxmf_bytes_hex": "00112233" });
+        let message = json!({ "id": "m1" });
+
+        let path = write_inbound_message_file(Some(directory.path()), &payload, &message)
+            .expect("write inbound message file")
+            .expect("message path");
+
+        assert_eq!(path, target);
+        let written = std::fs::read(&target).expect("read message file");
+        assert!(written.len() < 4096, "previous content must be fully replaced");
+        let names = std::fs::read_dir(directory.path())
+            .expect("read directory")
+            .map(|entry| entry.expect("entry").file_name())
+            .collect::<Vec<_>>();
+        assert_eq!(names, vec![std::ffi::OsString::from("m1")]);
     }
 }

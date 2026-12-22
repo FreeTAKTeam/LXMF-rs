@@ -172,14 +172,13 @@ pub(super) async fn preprocess_inbound_message(
             handler.path_requests.decode(message.packet.data.as_slice(), message.address)
         }?;
         let discovery_candidate = {
-            let mode = iface_manager.lock().await.mode(&message.address);
+            let searches =
+                iface_manager.lock().await.unknown_path_search(&message.address).is_some();
             let handler = handler_arc.lock().await;
             handler.config.transport_enabled
                 && !handler.single_in_destinations.contains_key(&request.destination)
                 && handler.path_table.get(&request.destination).is_none()
-                && mode.is_some_and(|mode| {
-                    mode.discovers_unknown_paths() || mode == crate::iface::InterfaceMode::Boundary
-                })
+                && searches
         };
         if discovery_candidate
             && !handler_arc

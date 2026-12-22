@@ -15,6 +15,16 @@ impl PreparedSend {
     pub(crate) fn original_hash(&self) -> Hash {
         self.first.original_hash
     }
+
+    /// Sets RNS 1.6 `app_flag` on every segment, as a Python split resource
+    /// passes `app_flag` on to each next segment.
+    pub(crate) fn with_app_flag(mut self, link: &Link) -> Result<Self, RnsError> {
+        self.first.set_app_flag(link)?;
+        if let Some(pending) = self.pending.as_mut() {
+            pending.app_flag = true;
+        }
+        Ok(self)
+    }
 }
 
 /// The not-yet-built tail of an outbound split resource.
@@ -50,6 +60,7 @@ struct PendingSegments {
     interface_mtu: usize,
     original_hash: Hash,
     auto_compress: bool,
+    app_flag: bool,
 }
 
 enum PendingSegmentSource {
@@ -122,6 +133,10 @@ impl PendingSegments {
             Some(self.total_size),
             self.auto_compress,
         );
+        let sender = match sender {
+            Ok(mut sender) if self.app_flag => sender.set_app_flag(link).map(|()| sender),
+            other => other,
+        };
         if sender.is_ok() {
             self.next_segment_index = if segment_index == self.total_segments {
                 None
@@ -203,8 +218,9 @@ impl ResourceManager {
         segment_hash: Hash,
         link_id: AddressHash,
         payload: ResourcePayload,
-        signal: Option<crate::transport::PacketSignal>,
+        completed_on: CompletedOn,
     ) {
+        let CompletedOn { signal, peer_identity_hash } = completed_on;
         let segment = payload.segmentation;
         if segment.total_segments == 1 {
             let offer = InboundResourceOffer {
@@ -249,6 +265,7 @@ impl ResourceManager {
                     is_request: payload.is_request,
                     is_response: payload.is_response,
                     signal,
+                    peer_identity_hash,
                 }),
             });
             return;
@@ -358,9 +375,18 @@ impl ResourceManager {
                         is_request: assembly.is_request,
                         is_response: assembly.is_response,
                         signal,
+                        peer_identity_hash,
                     }),
                 });
             }
         }
     }
+}
+
+/// Link state captured when an inbound transfer completes, carried on
+/// [`ResourceComplete`] because the link may close before consumers run.
+#[derive(Clone, Copy)]
+struct CompletedOn {
+    signal: Option<crate::transport::PacketSignal>,
+    peer_identity_hash: Option<AddressHash>,
 }

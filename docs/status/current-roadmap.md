@@ -165,8 +165,10 @@ with its existing explicit divergences (79 pass, three peer failures and two
 dependency-blocked cases), not an 84-case pass. Workspace tests and all-feature Clippy pass. The
 release-check reaches the pre-existing published ZeroMQ/UUID dependency conflict;
 it does not pass and no release readiness is claimed. The
-[accumulated delta ledger](lxmf-1.2.0-delta.md) preserves file-export,
-source-blackhole and autonomous-peer gaps. See the
+[accumulated delta ledger](lxmf-1.2.0-delta.md) preserves the default-size,
+persistence and autonomous-peer gaps. Atomic per-message file export and the
+inbound source-identity blackhole drop are now implemented locally with focused
+Rust tests; no Python interop is claimed for them. See the
 [LXMF target-work boundary](lxmf-parity-matrix.md#lxmf-120-software-qualification-issue-648).
 
 Item 4 checkpoint stabilization on 2026-10-23 also corrects generated Type 1
@@ -634,6 +636,13 @@ is public with a tag peeled to that commit; crates.io
 and tag-level [performance verification](https://github.com/FreeTAKTeam/LXMF-rs/actions/runs/37126480838)
 are tracked separately.
 See [the delta ledger](rns-1.5.5-delta.md) for the exact boundary.
+The later #649 residual pass adds per-interface `recursive_prs` with 1.5.5
+child inheritance, and focused tests for repeated/unknown named operations,
+reattach, bystander continuity, a detached reconnecting TCP client, reload
+inheritance and the management switch not gating native discovery. Still open
+for #649: first-poll traffic on fresh/reconnected shared-instance clients, a
+Python `rnstatus` attach/detach/reload trace against a Rust daemon, and
+Windows/macOS auto-connect carriers (#616).
 
 ## `reticulum-rs-core` bare-metal build (#676, 2026-10-24)
 
@@ -3921,3 +3930,24 @@ A responder values every request key against its own Link cost and refuses
 misses only when enforcement is on, which is off by default. Six keys judged
 by the pinned Python reference are reproduced exactly, and Rust-stamped keys
 validate in Python 1.6.1. No parity row changes.
+
+## LXMF 1.3.1 stamp values and Link costs (#768 WP2, 2026-12-21)
+
+LXMF stamps now follow LXMF 1.3.1. Delivery stamps, propagation stamps and
+peering keys are judged with the shared RNS 1.6.1 fractional target, and,
+as upstream does during its transition (`fbcb642`), the non-expanded
+workblock is tried before the expanded one. Whole-number costs keep their
+meaning (the target is still `2^(256 - cost)`) and costs above 100 clamp to
+100 like `cost_to_fp`. Announce parsing reads the exact costs LXMF 1.3.1
+adds (delivery slot 3, propagation slot 7) and accepts floats where Python's
+`float()` does; the daemon keeps whole-number costs and rounds a fractional
+one up, which a stamp then always meets. `reticulumd` announces a 3.25 Link
+request cost on its LXMF delivery and propagation destinations, as
+`LXMRouter` does, through the new `Transport::set_destination_link_cost`.
+Rust still mines against the expanded workblock and announces whole costs
+without the transitional exact slots. Verify now also runs the Direct,
+Opportunistic and Propagated messaging cases in both directions against the
+pinned Python RNS 1.6.1 and LXMF 1.3.1 with `[stamps] enforce_stamps = yes`,
+so every announce, path request and Link request Rust sends must carry a
+valid stamp; all six pass. No parity row changes; the rest of piece 5
+(daemon options, RPC fields, the full matrix) is still open.

@@ -293,7 +293,11 @@ impl ResourceManager {
                 stats.last_window = concluded_window;
             }
             if let Some(payload) = payload {
-                self.finish_inbound_payload(hash, *link.id(), payload, link.last_signal());
+                let completed_on = CompletedOn {
+                    signal: link.last_signal(),
+                    peer_identity_hash: link.identified_peer_identity().map(|identity| identity.address_hash),
+                };
+                self.finish_inbound_payload(hash, *link.id(), payload, completed_on);
             }
         }
         if let Some(packet) = proof_packet {

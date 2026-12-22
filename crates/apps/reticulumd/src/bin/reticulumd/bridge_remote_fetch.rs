@@ -1,7 +1,8 @@
 use super::*;
 use crate::inbound_worker::delivery_events::{
-    annotate_inbound_signature_status, emit_inbound_drop_event,
+    annotate_inbound_signature_status, drop_if_source_blackholed, emit_inbound_drop_event,
     emit_propagation_predecode_drop_event, InboundDeliveryKind, InboundDropEvent,
+    InboundSourceCheck,
 };
 use lxmf::inbound_decode::InboundPayloadMode;
 use reticulum_daemon::inbound_delivery::{
@@ -156,6 +157,16 @@ async fn accept_local_propagated_payload_inner(
         ));
     };
 
+    let source_check = InboundSourceCheck {
+        delivery_kind: InboundDeliveryKind::Propagation,
+        raw_destination_hex: raw_destination_hex.as_str(),
+        destination: destination_hash,
+        payload: &wire,
+        payload_mode: InboundPayloadMode::FullWire,
+    };
+    if drop_if_source_blackholed(daemon, signature_transport, source_check).await {
+        return Ok(LocalPropagationImportOutcome::Rejected);
+    }
     let stamp_status = match evaluate_inbound_stamp_policy(
         daemon,
         destination_hash,

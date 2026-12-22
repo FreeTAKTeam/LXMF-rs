@@ -88,6 +88,84 @@ unexpanded workblock before trying the expanded one.
    and strict modes, plus legacy-peer regression.
 6. **LXMF 1.3.1 stamp values** (WP2) — move `lxmf-wire` stamp values onto the
    shared fractional primitive and add the transitional unexpanded check for
-   propagation stamps and peering keys.
+   propagation stamps and peering keys. *Status: branch
+   `corvo/lxmf-1.3.1-stamp-values`.* Delivery stamps, propagation stamps and
+   peering keys are judged by `stamp::validate_against_workblocks`:
+   non-expanded workblock first, then the kind's expanded one, at a
+   fractional `StampCost` (`validate_stamp_value`,
+   `validate_propagation_stamp_value`, `validate_peering_key_value`; the
+   `u32` functions wrap them and return the integer part). Announce parsing
+   reads delivery slot 3 and propagation slot 7 (`stamp_cost_value_from_app_data`,
+   `pn_stamp_costs_value_from_app_data`) and accepts float costs in slots 1
+   and 5. `reticulumd` sets LXMF 1.3.1's 3.25 Link cost
+   (`DELIVERY_LINK_COST`, `PROPAGATION_LINK_COST`) on its delivery and
+   propagation destinations via `Transport::set_destination_link_cost`,
+   which both the announce trailer and the responder check use.
+   Differences: Rust mines whole costs over the expanded workblock (a
+   fractional target announced by a peer is rounded up, which the stamp then
+   exceeds), and its announces carry whole costs without the transitional
+   exact slots, which LXMF 1.3.1 readers fall back from. RPC status still
+   shows the whole costs of slots 1 and 5. The same branch adds the first
+   strict-peer evidence for piece 5: a Verify step runs the six Direct,
+   Opportunistic and Propagated messaging cases against Python RNS 1.6.1 /
+   LXMF 1.3.1 with `[stamps] enforce_stamps = yes`
+   (`LXMF_COMPAT_ENFORCE_STAMPS=1` in `python-lxmd-rust-lxmd-smoke.sh`, which
+   checks the setting with the reference's own config parser).
 
 Pieces 2 to 4 depend only on piece 1; 2b and 4 also need the Link cost that 2 records.
+
+## RNS 1.6.2 / LXMF 1.3.2 follow-up (#818)
+
+RNS 1.6.2 (`88bbf939`) enforces announce, path request and Link request
+stamps by default and sets `ALWAYS_STAMP_LRS`; discovery stamps move to the
+non-expanded workblock. LXMF 1.3.2 (`15ca16f`) mines every LXMF stamp kind
+over the non-expanded workblock and keeps the expanded ones only on ingest.
+The strict-stamp CI matrix now pins these two releases.
+
+- LXMF: the propagation-node ingest path in `lxmf-propagation` validates
+  both workblocks (it checked only the 1000-round one, so LXMF 1.3.2 clients
+  and peers were refused); `lxmf-runtime` mines to the relay's announced
+  cost; Rust mines to exact fractional costs but keeps the expanded
+  workblocks, which LXMF 1.3.2 still accepts and 1.2.x/0.9.6 require, until
+  upstream drops the legacy check.
+- RNS: a destination with no stamp yet still announces unstamped at once
+  (Rust and pre-1.6.2 peers hear it without waiting) and now announces again,
+  stamped, as soon as its stamp is mined, instead of at its next scheduled
+  announce (1.6.2 peers drop the unstamped one; upstream holds it);
+  `TransportConfig::enable_network_stamp_emission` turns on all emission
+  with `ALWAYS_STAMP_LRS`, used by `reticulumd`; discovery
+  ingest accepts the 1.6.2 non-expanded stamps before the 20-round ones,
+  while Rust keeps mining the 20-round form RNS 1.5.x requires.
+- Still open: ingest enforcement defaults and the `[stamps]` section
+  (piece 5), stamping in the Rust tools (`rncp`, `rnsh`, `rngit`, interop
+  node: needs a persistent stamp store, since mining 25.0 per run slowed the
+  tools' Python interop tests past their timeouts on CI), stamp code in
+  `rns-embedded-*`, persisted announced Link costs
+  above 12.5 across restarts, the unstamped fallback after a Link request
+  stamp search times out (upstream fails the Link), and LXMF 1.3.2 default
+  propagation-node costs (22.5 / 23.2 / 31.5).
+
+## RNS 1.6.x tunnel synthesis and Resource `app_flag` (#822)
+
+- Tunnel synthesis: Rust accepts the RNS 1.6 extended form (a signed
+  msgpack map after the signature with implementation, version, transport
+  status and destination / path request costs), validates it as
+  `tunnel_synthesize_handler` does, keeps it per interface
+  (`Transport::remote_transport_info`), answers it once with an extended
+  synthesis of its own, and does not record a tunnel for the answer to its
+  own synthesis. Rust still synthesizes first in the legacy form, which RNS
+  1.6.x accepts and RNS 1.5.x and older require. Python RNS 1.6.x client
+  tunnels used to be dropped on the length check.
+- Resource: bit 6 (`app_flag`) is parsed and can be set on a send
+  (`send_resource_observed_with_app_flag`,
+  `send_resource_on_link_with_completion_and_app_flag`), on every segment of
+  a split resource. Propagated LXMF uploads from `reticulumd` and
+  `lxmf-runtime` set it, as LXMF does, so a `from_static_only` Python
+  propagation node accepts them. A receiver whose advertisement carried no
+  hashmap now asks with `HASHMAP_IS_EMPTY` (`0xFE`), and the sender answers
+  it with segment 0.
+- Still open: a Rust propagation node does not gate inbound Resources by
+  static peer or `app_flag`; Rust never sends an advertisement without a
+  hashmap; per-interface costs in the synthesis come from the transport-wide
+  ingest policies until per-interface `destination_cost` / `pr_cost` exist.
+

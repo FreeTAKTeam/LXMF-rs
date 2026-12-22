@@ -280,6 +280,7 @@ impl ResourceManager {
                 interface_mtu,
                 original_hash,
                 auto_compress: compress_resource,
+                app_flag: false,
             }),
             first,
         })
@@ -347,6 +348,7 @@ impl ResourceManager {
                 interface_mtu,
                 original_hash,
                 auto_compress: compress_resource,
+                app_flag: false,
             }),
             first,
         })
