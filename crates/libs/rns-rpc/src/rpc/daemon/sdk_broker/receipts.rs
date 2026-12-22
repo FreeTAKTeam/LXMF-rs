@@ -104,6 +104,11 @@ impl RpcDaemon {
                             })?
                             .to_owned();
                         (status, updated, None)
+                    } else if existing_status.as_deref() == Some(requested_status.as_str()) {
+                        // Native proof validation and the retained delivery
+                        // owner may both publish one custody; the broker path
+                        // dedupes in storage, so match it here.
+                        (requested_status, false, None)
                     } else {
                         self.store
                             .update_receipt_status(&message_id, &requested_status)

@@ -188,6 +188,42 @@ fn trusted_custody_keeps_legacy_nonbroker_receipts_working() {
 }
 
 #[test]
+fn repeated_nonbroker_custody_is_one_receipt() {
+    // The proof handler and the retained delivery owner can both publish the
+    // same packet custody; only the first may surface as an updated receipt.
+    let daemon = RpcDaemon::test_instance();
+    daemon
+        .store
+        .insert_message(&MessageRecord {
+            id: "legacy".into(),
+            source: "source".into(),
+            destination: "recipient".into(),
+            title: String::new(),
+            content: "body".into(),
+            timestamp: 1,
+            direction: "out".into(),
+            fields: None,
+            receipt_status: Some("sending".into()),
+        })
+        .unwrap();
+    let mut events = daemon.subscribe_events();
+    for representation in [PropagationCustody::Packet, PropagationCustody::Resource] {
+        let first =
+            daemon.record_propagation_custody("legacy", representation, JsonMap::new()).unwrap();
+        let repeated =
+            daemon.record_propagation_custody("legacy", representation, JsonMap::new()).unwrap();
+        assert_eq!(first["updated"], true, "{representation:?}");
+        assert_eq!(repeated["updated"], false, "{representation:?}");
+        assert_eq!(repeated["status"], representation.status());
+    }
+    let updated = std::iter::from_fn(|| events.try_recv().ok())
+        .filter(|event| event.payload["updated"] == true)
+        .count();
+    assert_eq!(updated, 2, "one updated receipt per custody representation");
+    assert_eq!(daemon.delivery_traces.lock().unwrap().get("legacy").map_or(0, Vec::len), 2);
+}
+
+#[test]
 fn missing_message_cannot_acknowledge_trusted_custody() {
     let daemon = RpcDaemon::test_instance();
     let mut events = daemon.subscribe_events();
