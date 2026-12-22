@@ -39,6 +39,7 @@ pub(crate) async fn run(cli: &Cli) -> io::Result<()> {
     config.set_path_request_timeout_secs(cli.timeout);
     config.set_link_proof_timeout_secs(cli.timeout.max(30));
     config.set_resource_retry_interval_secs(1);
+    crate::network_stamps::apply(&mut config, &cli.stamps, cli.identity.as_deref());
     let transport = Arc::new(Transport::new(config));
     let destination = transport.add_destination(identity.clone(), destination_name).await;
 

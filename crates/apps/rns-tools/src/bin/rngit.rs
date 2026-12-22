@@ -14,6 +14,8 @@ mod media_config;
 #[path = "rngit_parts/markdown_to_micron.rs"]
 mod markdown_to_micron;
 
+#[path = "shared/network_stamps.rs"]
+mod network_stamps;
 mod rngit_network {
     include!("rngit_parts/network.rs");
 }

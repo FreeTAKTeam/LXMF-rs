@@ -214,6 +214,7 @@ while node._should_run:
         }
 
         let client = Command::new(env!("CARGO_BIN_EXE_rngit"))
+            .arg("--no-stamps")
             .args([
                 "--root",
                 local_repo.to_string_lossy().as_ref(),
@@ -262,6 +263,7 @@ while node._should_run:
         run_git(&source_repo, &["commit", "-q", "-m", "pinned rngit push fixture"])?;
         let pushed_head = run_git(&source_repo, &["rev-parse", "HEAD"])?;
         let client = Command::new(env!("CARGO_BIN_EXE_rngit"))
+            .arg("--no-stamps")
             .args([
                 "--root",
                 source_repo.to_string_lossy().as_ref(),

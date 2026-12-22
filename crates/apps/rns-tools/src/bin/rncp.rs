@@ -1,3 +1,5 @@
+#[path = "shared/network_stamps.rs"]
+mod network_stamps;
 mod rncp_parts;
 
 use clap::Parser;
@@ -22,6 +24,8 @@ pub(crate) struct Cli {
     identity_seed: Option<String>,
     #[arg(long, value_name = "PATH", help = "Read or create the local identity key file")]
     identity: Option<PathBuf>,
+    #[command(flatten)]
+    stamps: network_stamps::StampArgs,
     #[arg(long, default_value_t = 30, value_parser = clap::value_parser!(u64).range(1..=3600))]
     timeout: u64,
     #[arg(long, help = "Print the receive destination and exit")]
@@ -160,6 +164,7 @@ mod tests {
             connect: Vec::new(),
             identity_seed: None,
             identity: None,
+            stamps: Default::default(),
             timeout: 30,
             print_identity: false,
             allow_fetch: false,

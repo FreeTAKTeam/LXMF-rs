@@ -3975,3 +3975,19 @@ measured timings: [network stamps](../network-stamps.md). This lands the
 configuration part of #821 item 2; per-interface costs, `lr_cost`, worker
 settings, the Link stamp timeout fallback and tool and embedded stamping
 remain with #821.
+
+## Network stamps in the Rust tools (#821, 2026-12-22)
+
+`rncp`, `rnsh` and `rngit` (service and client) now stamp their announces,
+path requests and Link requests as RNS 1.6.2 tools do, so a stamp-enforcing
+1.6.2 peer no longer drops them. Mined announce stamps are kept beside the
+`--identity` file or in `--stamp-store`, so the 25.0 search runs once per
+destination. `--no-stamps` sends everything unstamped for meshes on RNS
+1.6.1 and earlier; the pinned RNS 1.5.4 tool suites use it, because the
+25.0 search at startup stalled the pinned Python `rngit` client about one
+run in five (it sets its Link established callback after sending the
+request, so a proof that arrives first under load is lost). New strict
+tests run `rncp` both ways against Python RNS 1.6.2 with enforcement on,
+starting from stamps mined ahead of time. `independent-interop-node` stays
+unstamped: its peers (rns-rs, reticulum-go) do not use stamps. Embedded
+nodes remain with #821.

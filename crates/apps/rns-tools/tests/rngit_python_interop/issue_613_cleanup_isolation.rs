@@ -33,6 +33,7 @@ fn rngit_disconnect_cleanup_preserves_an_independent_active_media_response() -> 
     let port = free_port()?;
     let identity_seed = "rngit-cleanup-link-isolation";
     let mut server = Command::new(env!("CARGO_BIN_EXE_rngit"))
+        .arg("--no-stamps")
         .args([
             "--root",
             root.to_string_lossy().as_ref(),

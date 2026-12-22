@@ -131,6 +131,7 @@ fn pinned_python_rnsh_initiator_executes_a_command_on_rust_listener() -> io::Res
 
     let binary = env!("CARGO_BIN_EXE_rnsh");
     let mut listener = Command::new(binary)
+        .arg("--no-stamps")
         .args(["--listen", &format!("127.0.0.1:{port}"), "--announce", "0", "--no-auth", "--root"])
         .arg(&server_root)
         .args(["--identity", server_identity.to_str().expect("identity path")])
@@ -142,6 +143,7 @@ fn pinned_python_rnsh_initiator_executes_a_command_on_rust_listener() -> io::Res
     let result = (|| {
         wait_for_port(port, &mut listener)?;
         let destination_output = Command::new(binary)
+            .arg("--no-stamps")
             .args([
                 "--print-identity",
                 "--identity",
@@ -264,6 +266,7 @@ fn rust_rnsh_initiator_executes_a_command_on_pinned_python_listener() -> io::Res
         wait_for_port(port, &mut listener)?;
         let binary = env!("CARGO_BIN_EXE_rnsh");
         let client = Command::new(binary)
+            .arg("--no-stamps")
             .args([
                 "--connect",
                 &format!("127.0.0.1:{port}"),
