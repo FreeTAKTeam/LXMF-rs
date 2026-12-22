@@ -57,6 +57,12 @@ chmod +x /path/to/lxmf-rs-tools-<version>-macos-arm64/lxmd
 chmod +x /path/to/lxmf-rs-tools-<version>-macos-arm64/reticulumd
 ```
 
+## Compatibility with stamp-enforcing Python peers
+
+- RNS 1.6.2 / LXMF 1.3.2 qualification of this archive: link the
+  `fabric-release-qualification.md` report from the **Fabric release
+  qualification** run, with its verdict and the archive's SHA-256.
+
 ## Notes
 
 - Replace `<version>` with the tagged release version.
