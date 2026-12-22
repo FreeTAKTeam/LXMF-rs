@@ -54,3 +54,7 @@ workspace = true
 [[example]]
 name = "propagation_resource_fixture"
 required-features = ["std"]
+
+[[example]]
+name = "stamp_generation_benchmark"
+required-features = ["std"]
