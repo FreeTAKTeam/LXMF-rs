@@ -185,9 +185,7 @@ def closed(link):
     if not ready.is_set():
         closed_early.append(True)
         ready.set()
-link = RNS.Link(destination)
-link.set_link_established_callback(established)
-link.set_link_closed_callback(closed)
+link = RNS.Link(destination, established_callback=established, closed_callback=closed)
 if not ready.wait(30) or closed_early:
     raise RuntimeError("invalid-ref Link did not establish")
 

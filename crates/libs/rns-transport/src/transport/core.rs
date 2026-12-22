@@ -390,13 +390,19 @@ impl Transport {
         app_data: Option<&[u8]>,
     ) {
         self.stamp_own_announce(destination, app_data).await;
-        let mut destination = destination.lock().await;
-        log::trace!(
-            "[tp] announce_tx dst={} app_data_len={}",
-            destination.desc.address_hash,
-            app_data.map(|value| value.len()).unwrap_or(0)
-        );
-        let packet = destination.announce(OsRng, app_data).expect("valid announce packet");
+        // Release the destination before taking the handler. Inbound work
+        // locks the handler first and then a local destination (a path
+        // request or Link request for it), so holding both in the other order
+        // here deadlocks the transport when the two meet.
+        let packet = {
+            let mut destination = destination.lock().await;
+            log::trace!(
+                "[tp] announce_tx dst={} app_data_len={}",
+                destination.desc.address_hash,
+                app_data.map(|value| value.len()).unwrap_or(0)
+            );
+            destination.announce(OsRng, app_data).expect("valid announce packet")
+        };
         let mut handler = self.handler.lock().await;
         handler.send_packet(packet).await;
     }

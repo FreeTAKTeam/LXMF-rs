@@ -10,6 +10,8 @@ include!("tests_parts/path_save_report.rs");
 mod announce_cache_on_disk;
 #[path = "tests_parts/destination_map_prune.rs"]
 mod destination_map_prune;
+#[path = "tests_parts/send_announce_lock_order.rs"]
+mod send_announce_lock_order;
 
 include!("tests_parts/blackholed_path_restore.rs");
 
