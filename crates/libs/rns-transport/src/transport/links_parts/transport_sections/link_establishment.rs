@@ -46,12 +46,16 @@ impl Transport {
                     }),
                 )
             };
+            // `Link.__initiate`: a request that needs a stamped key and finds
+            // none in time is never sent; the Link closes with STAMP_FAILURE.
+            let mut stamp_failed = false;
             if let Some((cost, timeout)) = stamp {
                 let address = destination.address_hash;
                 let identity =
                     super::link_request_stamps::stamped_request_identity(address, cost, timeout);
-                if let Some(identity) = identity.await {
-                    candidate.set_request_identity(identity);
+                match identity.await {
+                    Some(identity) => candidate.set_request_identity(identity),
+                    None => stamp_failed = true,
                 }
             }
             let next_hop_mtu = match next_hop_iface {
@@ -106,9 +110,16 @@ impl Transport {
                 candidate.id()
             );
             observe.take().expect("publication invokes observer once")(&mut candidate);
+            if stamp_failed {
+                candidate.close_with_reason(crate::destination::link::LinkCloseReason::StampFailure);
+            }
             let link = Arc::new(Mutex::new(candidate));
             handler.out_links.insert(destination.address_hash, link.clone());
             drop(previous_guard);
+            if stamp_failed {
+                // Published closed, so the next call retires it and tries again.
+                return link;
+            }
             // Keep publication and initial dispatch under the existing send lock:
             // reset/replacement cannot dispatch an orphan candidate in between.
             handler.send_packet(packet).await;
