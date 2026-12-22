@@ -103,8 +103,8 @@ pub(super) async fn stamped_request_identity(
             destination.as_slice().try_into().expect("address hash length");
         let verifying_key = signing_key.verifying_key().to_bytes();
         let material = link_request_stamp_material(destination_bytes, &verifying_key);
-        let deadline = std::time::Instant::now() + timeout;
-        let stop = || std::time::Instant::now() >= deadline;
+        let deadline = std::time::Instant::now().checked_add(timeout);
+        let stop = || deadline.is_some_and(|limit| std::time::Instant::now() >= limit);
         match generate_stamped_key(&material, cost, &mut OsRng, None, stop) {
             StampSearch::Found { result, .. } => {
                 Some(PrivateIdentity::new(result.secret, signing_key))
@@ -112,7 +112,15 @@ pub(super) async fn stamped_request_identity(
             StampSearch::Cancelled { .. } | StampSearch::RoundLimit { .. } => None,
         }
     });
-    let identity = search.await.ok().flatten();
+    let identity = match search.await {
+        Ok(identity) => identity,
+        Err(error) => {
+            log::warn!(
+                "link request stamp worker for {destination} failed ({error}); sending it unstamped"
+            );
+            return None;
+        }
+    };
     if identity.is_none() {
         log::warn!("link request stamp for {destination} not found in time; sending it unstamped");
     }
