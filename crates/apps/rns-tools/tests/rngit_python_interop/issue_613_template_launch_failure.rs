@@ -108,8 +108,7 @@ if identity is None:
     raise RuntimeError("could not recall rngit identity")
 destination = RNS.Destination(identity, RNS.Destination.OUT, RNS.Destination.SINGLE, "nomadnetwork", "node")
 ready = threading.Event()
-link = RNS.Link(destination)
-link.set_link_established_callback(lambda _: ready.set())
+link = RNS.Link(destination, established_callback=lambda _: ready.set())
 if not ready.wait(30) or link.status != RNS.Link.ACTIVE:
     raise RuntimeError("template-failure Link did not establish")
 finished = threading.Event()
