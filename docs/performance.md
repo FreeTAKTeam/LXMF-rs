@@ -95,6 +95,10 @@ The all-Python reverse direction delivered `0/3` samples, logged `SENDFAIL noide
 
 These are single runs per composition, not a repeated benchmark distribution. The simulator and all nodes shared one host, so scheduler and simulator overhead affect the measurements. The Rust binary came from LXMF-rs `f6f8407f0645ec251efdb9dc37149aaea78ce8e9`; the Python references were Reticulum `15320e4d2cfabb143c1db20ca887e275fd521585` and LXMF `727830cefda83d9c6e3982b48675425f3f988f9c`. The reticulated harness working tree contained uncommitted changes, so these results are exploratory evidence rather than a release threshold.
 
+## Cross-implementation benchmarks
+
+Pinned per-cell comparisons of Fabric with other Reticulum implementations, with every unsupported or pending cell listed and no aggregate ranking, are described in [`docs/performance/cross-implementation.md`](performance/cross-implementation.md) (methodology, rerun commands, known limitations and results that favour other ports).
+
 ## Limitations
 
 - Scheduler noise, CPU frequency changes, and host background work affect tails and resource readings.
