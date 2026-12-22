@@ -401,9 +401,8 @@ fn priority_writer_lock_wait_stays_bounded_during_multi_page_refill() {
     }
     let priority_store = std::sync::Arc::clone(&store);
     let first_write = std::thread::spawn(move || {
-        let started = std::time::Instant::now();
         priority_store.insert_message(&priority_message(0)).expect("priority write");
-        started.elapsed()
+        std::time::Instant::now()
     });
     wait_until(
         || store.write_state.priority_waiters.load(Ordering::Acquire) == 3,
@@ -414,6 +413,10 @@ fn priority_writer_lock_wait_stays_bounded_during_multi_page_refill() {
         || store.write_state.refill_metrics.priority_yields_total.load(Ordering::Relaxed) > 0,
         "refill did not yield to the queued priority writers",
     );
+    // The first write was deliberately parked behind the test's own holders
+    // and rendezvous above; time it only from their release, so the bound
+    // measures waiting on the refill rather than on the test's orchestration.
+    let released_at = std::time::Instant::now();
     for release in release_holders {
         release.send(()).expect("release priority holder");
     }
@@ -421,7 +424,10 @@ fn priority_writer_lock_wait_stays_bounded_during_multi_page_refill() {
         holder.join().expect("priority holder");
     }
 
-    let mut max_wait = first_write.join().expect("first priority write");
+    let mut max_wait = first_write
+        .join()
+        .expect("first priority write")
+        .saturating_duration_since(released_at);
     for index in 1..50 {
         let started = std::time::Instant::now();
         store.insert_message(&priority_message(index)).expect("priority write");
