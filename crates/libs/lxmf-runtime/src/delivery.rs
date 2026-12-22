@@ -186,20 +186,21 @@ async fn send_propagated(
         remote.identity.public_key_bytes(),
         remote.identity.verifying_key_bytes(),
     );
+    let propagation_cost =
+        crate::relay_cost::relay_propagation_cost(context.transport, &relay_hash).await;
     let propagated = WireMessage::unpack(wire)
         .and_then(|message| {
             let (lxmf_data, transient_id) =
                 message.pack_propagation_transient_with_rng(&recipient, OsRng)?;
             // Issue #519: the trailing 32 bytes of the transient payload
             // are the LXMF propagation stamp — a proof-of-work anti-spam
-            // value validated by the relay, not a salt/nonce. A fixed
-            // all-zero stamp is rejected by nodes enforcing a stamp cost
-            // (Python default minimum accepted: 13), so generate a real
-            // stamp at the Python default target cost. Using the relay's
-            // announced cost (pn_announce data) is a tracked follow-up.
-            let stamp = lxmf_core::stamp::generate_propagation_stamp(
+            // value validated by the relay, not a salt/nonce. #818: mine to
+            // the relay's announced cost, as LXMF does; a default LXMF 1.3.2
+            // relay refuses anything below 19.5.
+            let (stamp, _value) = lxmf_core::stamp::generate_propagation_stamp_for_cost(
                 &transient_id,
-                lxmf_core::stamp::DEFAULT_PROPAGATION_STAMP_COST,
+                propagation_cost,
+                || false,
             )
             .ok_or_else(|| LxmfError::Encode("propagation stamp generation exhausted".into()))?;
             WireMessage::pack_propagation_envelope(

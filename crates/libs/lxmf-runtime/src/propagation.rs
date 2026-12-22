@@ -310,11 +310,16 @@ impl LocalPropagation {
             .map_err(|_| transport_error("invalid transient id"))?;
         let transient: [u8; 32] =
             transient.try_into().map_err(|_| transport_error("invalid transient length"))?;
+        // #818: the relay's announced cost, as LXMF mines to.
+        let propagation_cost =
+            crate::relay_cost::relay_propagation_cost(&self.config.transport, &relay).await;
         let stamp = tokio::task::spawn_blocking(move || {
-            lxmf_core::stamp::generate_propagation_stamp(
+            lxmf_core::stamp::generate_propagation_stamp_for_cost(
                 &transient,
-                lxmf_core::stamp::DEFAULT_PROPAGATION_STAMP_COST,
+                propagation_cost,
+                || false,
             )
+            .map(|(stamp, _value)| stamp)
         })
         .await
         .map_err(|error| transport_error(format!("propagation stamp worker: {error}")))?

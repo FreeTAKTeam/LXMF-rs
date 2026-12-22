@@ -113,3 +113,29 @@ unexpanded workblock before trying the expanded one.
    checks the setting with the reference's own config parser).
 
 Pieces 2 to 4 depend only on piece 1; 2b and 4 also need the Link cost that 2 records.
+
+## RNS 1.6.2 / LXMF 1.3.2 follow-up (#818)
+
+RNS 1.6.2 (`88bbf939`) enforces announce, path request and Link request
+stamps by default and sets `ALWAYS_STAMP_LRS`; discovery stamps move to the
+non-expanded workblock. LXMF 1.3.2 (`15ca16f`) mines every LXMF stamp kind
+over the non-expanded workblock and keeps the expanded ones only on ingest.
+The strict-stamp CI matrix now pins these two releases.
+
+- LXMF: the propagation-node ingest path in `lxmf-propagation` validates
+  both workblocks (it checked only the 1000-round one, so LXMF 1.3.2 clients
+  and peers were refused); `lxmf-runtime` mines to the relay's announced
+  cost; Rust mines to exact fractional costs but keeps the expanded
+  workblocks, which LXMF 1.3.2 still accepts and 1.2.x/0.9.6 require, until
+  upstream drops the legacy check.
+- RNS: the first announce of a destination is held until its stamp is
+  mined (piece 2b's unstamped first announce is dropped by 1.6.2 peers);
+  `TransportConfig::enable_network_stamp_emission` turns on all emission
+  with `ALWAYS_STAMP_LRS`, used by `reticulumd` and the Rust tools; discovery
+  stamps are emitted non-expanded and the 20-round form is still accepted.
+- Still open: ingest enforcement defaults and the `[stamps]` section
+  (piece 5), stamp code in `rns-embedded-*`, persisted announced Link costs
+  above 12.5 across restarts, the unstamped fallback after a Link request
+  stamp search times out (upstream fails the Link), and LXMF 1.3.2 default
+  propagation-node costs (22.5 / 23.2 / 31.5).
+

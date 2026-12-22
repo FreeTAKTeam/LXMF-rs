@@ -13,6 +13,7 @@ mod link_delivery;
 mod outgoing_capture;
 mod owned_link_delivery;
 mod propagation;
+mod relay_cost;
 mod state;
 #[cfg(test)]
 mod tests;

@@ -1,3 +1,4 @@
+use lxmf_core::stamp::{cost_from_integer, validate_propagation_stamp_value};
 use sha2::{Digest, Sha256};
 
 pub use lxmf_core::stamp::PROPAGATION_STAMP_SIZE;
@@ -57,17 +58,9 @@ pub fn canonical_propagation_transient_bytes(
 
     let split_at = transient_data.len() - PROPAGATION_STAMP_SIZE;
     let lxm_data = &transient_data[..split_at];
-    let stamp = &transient_data[split_at..];
+    ensure_propagation_stamp(transient_data, target_cost)?;
 
     let transient_hash = Sha256::digest(lxm_data);
-    let workblock = propagation_stamp_workblock(transient_hash.as_slice());
-    if !propagation_stamp_valid(stamp, target_cost, workblock.as_slice()) {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::PermissionDenied,
-            "invalid propagation stamp",
-        ));
-    }
-
     let mut transient_id = [0u8; 32];
     transient_id.copy_from_slice(transient_hash.as_slice());
     Ok(transient_id)
@@ -95,20 +88,23 @@ pub fn propagation_payload_hash_input(
             .unwrap_or(transient_data));
     }
 
-    let (lxm_data, stamp) = split_propagation_stamp(transient_data).ok_or_else(|| {
+    let (lxm_data, _stamp) = split_propagation_stamp(transient_data).ok_or_else(|| {
         std::io::Error::new(std::io::ErrorKind::PermissionDenied, "invalid propagation stamp")
     })?;
-
-    let transient_hash = Sha256::digest(lxm_data);
-    let workblock = propagation_stamp_workblock(transient_hash.as_slice());
-    if !propagation_stamp_valid(stamp, target_cost, workblock.as_slice()) {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::PermissionDenied,
-            "invalid propagation stamp",
-        ));
-    }
+    ensure_propagation_stamp(transient_data, target_cost)?;
 
     Ok(lxm_data)
+}
+
+/// LXMF `LXStamper.validate_pn_stamp`: the trailing stamp must meet
+/// `target_cost` over the non-expanded workblock (what LXMF 1.3.2 mines), or
+/// over the legacy 1000-round workblock (what LXMF 1.3.1 and earlier mined).
+fn ensure_propagation_stamp(transient_data: &[u8], target_cost: u32) -> std::io::Result<()> {
+    validate_propagation_stamp_value(transient_data, cost_from_integer(target_cost))
+        .map(|_validated| ())
+        .ok_or_else(|| {
+            std::io::Error::new(std::io::ErrorKind::PermissionDenied, "invalid propagation stamp")
+        })
 }
 
 pub fn split_propagation_stamp(transient_data: &[u8]) -> Option<(&[u8], &[u8])> {
@@ -120,6 +116,9 @@ pub fn split_propagation_stamp(transient_data: &[u8]) -> Option<(&[u8], &[u8])> 
     Some((&transient_data[..split_at], &transient_data[split_at..]))
 }
 
+/// The legacy 1000-round propagation workblock (LXMF
+/// `WORKBLOCK_EXPAND_ROUNDS_PN_LEGACY`). Ingest no longer relies on it alone;
+/// see [`canonical_propagation_transient_bytes`].
 pub fn propagation_stamp_workblock(material: &[u8]) -> Vec<u8> {
     let mut workblock = Vec::with_capacity(PROPAGATION_STAMP_WORKBLOCK_ROUNDS * 256);
     for round in 0..PROPAGATION_STAMP_WORKBLOCK_ROUNDS {
