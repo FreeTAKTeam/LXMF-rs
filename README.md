@@ -140,6 +140,9 @@ project posture, the [v0.14.0 migration guide](docs/migrations/v0.14.0-zmq.md),
 and the [Reticulum](docs/status/reticulum-parity-matrix.md) and
 [LXMF](docs/status/lxmf-parity-matrix.md) parity matrices for row-level detail.
 
+Physical and simulated HIL results, with their freshness and exact builds, are
+published in the [hardware validation summary](docs/status/hardware-validation.md).
+
 <!-- performance-summary:start -->
 ## Measured performance
 

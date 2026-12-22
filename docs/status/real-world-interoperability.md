@@ -61,6 +61,10 @@ test boundaries. The Python parity matrices retain their existing row statuses.
 
 ## What remains open
 
+Automated nightly and release-candidate HIL results, including runner
+availability and staleness, are published in the
+[hardware validation summary](hardware-validation.md).
+
 The existing field evidence does not close the full operational matrix. The
 following remain valid work:
 
