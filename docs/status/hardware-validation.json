@@ -1,0 +1,474 @@
+{
+  "freshness_hours": 48,
+  "generated_at_utc": "2026-12-22T14:23:08Z",
+  "level": "nightly",
+  "recent_runs": [
+    {
+      "created_at_utc": "2026-12-22T10:36:10Z",
+      "event": "schedule",
+      "run_id": 51035743972,
+      "run_url": "https://github.com/FreeTAKTeam/LXMF-rs/actions/runs/51035743972",
+      "status": "pending"
+    },
+    {
+      "conclusion": "cancelled",
+      "created_at_utc": "2026-12-21T10:59:05Z",
+      "event": "schedule",
+      "run_id": 50785569071,
+      "run_url": "https://github.com/FreeTAKTeam/LXMF-rs/actions/runs/50785569071",
+      "status": "completed"
+    },
+    {
+      "conclusion": "cancelled",
+      "created_at_utc": "2026-12-20T09:38:10Z",
+      "event": "schedule",
+      "run_id": 50608589007,
+      "run_url": "https://github.com/FreeTAKTeam/LXMF-rs/actions/runs/50608589007",
+      "status": "completed"
+    },
+    {
+      "conclusion": "cancelled",
+      "created_at_utc": "2026-12-19T09:30:09Z",
+      "event": "schedule",
+      "run_id": 50470981567,
+      "run_url": "https://github.com/FreeTAKTeam/LXMF-rs/actions/runs/50470981567",
+      "status": "completed"
+    },
+    {
+      "conclusion": "cancelled",
+      "created_at_utc": "2026-12-18T09:55:30Z",
+      "event": "schedule",
+      "run_id": 50270863141,
+      "run_url": "https://github.com/FreeTAKTeam/LXMF-rs/actions/runs/50270863141",
+      "status": "completed"
+    },
+    {
+      "created_at_utc": "2026-12-17T10:15:18Z",
+      "event": "schedule",
+      "run_id": 50029310359,
+      "run_url": "https://github.com/FreeTAKTeam/LXMF-rs/actions/runs/50029310359",
+      "status": "queued"
+    },
+    {
+      "conclusion": "cancelled",
+      "created_at_utc": "2026-12-16T14:42:01Z",
+      "event": "schedule",
+      "run_id": 49822859434,
+      "run_url": "https://github.com/FreeTAKTeam/LXMF-rs/actions/runs/49822859434",
+      "status": "completed"
+    },
+    {
+      "conclusion": "cancelled",
+      "created_at_utc": "2026-12-15T23:34:52Z",
+      "event": "schedule",
+      "run_id": 49675143400,
+      "run_url": "https://github.com/FreeTAKTeam/LXMF-rs/actions/runs/49675143400",
+      "status": "completed"
+    },
+    {
+      "conclusion": "cancelled",
+      "created_at_utc": "2026-12-14T19:49:48Z",
+      "event": "schedule",
+      "run_id": 49377297648,
+      "run_url": "https://github.com/FreeTAKTeam/LXMF-rs/actions/runs/49377297648",
+      "status": "completed"
+    },
+    {
+      "conclusion": "cancelled",
+      "created_at_utc": "2026-12-13T18:09:58Z",
+      "event": "schedule",
+      "run_id": 49145041381,
+      "run_url": "https://github.com/FreeTAKTeam/LXMF-rs/actions/runs/49145041381",
+      "status": "completed"
+    }
+  ],
+  "schema": "lxmf-rs-hil-public-summary-v1",
+  "source_run": {
+    "attempt": 1,
+    "commit_sha": "f7d3935ec45b7b28b89a7734d76d4e9fd1723dad",
+    "run_id": 46752158979,
+    "run_url": "https://github.com/FreeTAKTeam/LXMF-rs/actions/runs/46752158979"
+  },
+  "targets": [
+    {
+      "adapter": "rnode",
+      "evidence_class": "physical",
+      "host_os": "linux",
+      "label": "Heltec V3/V4 RNode pair",
+      "last_attempt": {
+        "detail": "no runner with the required labels picked up the job",
+        "finished_at_utc": "2026-12-03T04:26:40Z",
+        "level": "nightly",
+        "outcome": "RUNNER_UNAVAILABLE",
+        "run_id": 46752158979,
+        "run_url": "https://github.com/FreeTAKTeam/LXMF-rs/actions/runs/46752158979"
+      },
+      "profile_id": "heltec",
+      "rnode_pair": true,
+      "state": "STALE",
+      "state_detail": "last attempt RUNNER_UNAVAILABLE finished 19 days before generation"
+    },
+    {
+      "adapter": "rnode",
+      "evidence_class": "physical",
+      "host_os": "linux",
+      "label": "LilyGO T-Beam RNode pair",
+      "last_attempt": {
+        "detail": "no runner with the required labels picked up the job",
+        "finished_at_utc": "2026-12-04T04:26:40Z",
+        "level": "nightly",
+        "outcome": "RUNNER_UNAVAILABLE",
+        "run_id": 46752158979,
+        "run_url": "https://github.com/FreeTAKTeam/LXMF-rs/actions/runs/46752158979"
+      },
+      "profile_id": "tbeam",
+      "rnode_pair": true,
+      "state": "STALE",
+      "state_detail": "last attempt RUNNER_UNAVAILABLE finished 18 days before generation"
+    },
+    {
+      "adapter": "rnode",
+      "evidence_class": "physical",
+      "host_os": "linux",
+      "label": "VR-N76",
+      "last_attempt": {
+        "detail": "no runner with the required labels picked up the job",
+        "finished_at_utc": "2026-12-05T04:26:40Z",
+        "level": "nightly",
+        "outcome": "RUNNER_UNAVAILABLE",
+        "run_id": 46752158979,
+        "run_url": "https://github.com/FreeTAKTeam/LXMF-rs/actions/runs/46752158979"
+      },
+      "profile_id": "vr-n76",
+      "rnode_pair": false,
+      "state": "STALE",
+      "state_detail": "last attempt RUNNER_UNAVAILABLE finished 17 days before generation"
+    },
+    {
+      "adapter": "kiss",
+      "evidence_class": "physical",
+      "host_os": "linux",
+      "label": "KISS TNC",
+      "last_attempt": {
+        "detail": "no runner with the required labels picked up the job",
+        "finished_at_utc": "2026-12-06T04:26:40Z",
+        "level": "nightly",
+        "outcome": "RUNNER_UNAVAILABLE",
+        "run_id": 46752158979,
+        "run_url": "https://github.com/FreeTAKTeam/LXMF-rs/actions/runs/46752158979"
+      },
+      "profile_id": "kiss",
+      "rnode_pair": false,
+      "state": "STALE",
+      "state_detail": "last attempt RUNNER_UNAVAILABLE finished 16 days before generation"
+    },
+    {
+      "adapter": "ax25",
+      "evidence_class": "physical",
+      "host_os": "linux",
+      "label": "AX.25 modem",
+      "last_attempt": {
+        "detail": "no runner with the required labels picked up the job",
+        "finished_at_utc": "2026-12-07T04:26:41Z",
+        "level": "nightly",
+        "outcome": "RUNNER_UNAVAILABLE",
+        "run_id": 46752158979,
+        "run_url": "https://github.com/FreeTAKTeam/LXMF-rs/actions/runs/46752158979"
+      },
+      "profile_id": "ax25",
+      "rnode_pair": false,
+      "state": "STALE",
+      "state_detail": "last attempt RUNNER_UNAVAILABLE finished 15 days before generation"
+    },
+    {
+      "adapter": "serial",
+      "evidence_class": "physical",
+      "host_os": "linux",
+      "label": "Serial interface",
+      "last_attempt": {
+        "detail": "no runner with the required labels picked up the job",
+        "finished_at_utc": "2026-12-08T04:26:41Z",
+        "level": "nightly",
+        "outcome": "RUNNER_UNAVAILABLE",
+        "run_id": 46752158979,
+        "run_url": "https://github.com/FreeTAKTeam/LXMF-rs/actions/runs/46752158979"
+      },
+      "profile_id": "serial",
+      "rnode_pair": false,
+      "state": "STALE",
+      "state_detail": "last attempt RUNNER_UNAVAILABLE finished 14 days before generation"
+    },
+    {
+      "adapter": "tcp",
+      "evidence_class": "physical",
+      "host_os": "linux",
+      "label": "TCP interface",
+      "last_attempt": {
+        "detail": "no runner with the required labels picked up the job",
+        "finished_at_utc": "2026-12-09T04:26:41Z",
+        "level": "nightly",
+        "outcome": "RUNNER_UNAVAILABLE",
+        "run_id": 46752158979,
+        "run_url": "https://github.com/FreeTAKTeam/LXMF-rs/actions/runs/46752158979"
+      },
+      "profile_id": "tcp",
+      "rnode_pair": false,
+      "state": "STALE",
+      "state_detail": "last attempt RUNNER_UNAVAILABLE finished 13 days before generation"
+    },
+    {
+      "adapter": "ble",
+      "evidence_class": "physical",
+      "host_os": "linux",
+      "label": "Bluetooth LE interface",
+      "last_attempt": {
+        "detail": "no runner with the required labels picked up the job",
+        "finished_at_utc": "2026-12-10T04:26:42Z",
+        "level": "nightly",
+        "outcome": "RUNNER_UNAVAILABLE",
+        "run_id": 46752158979,
+        "run_url": "https://github.com/FreeTAKTeam/LXMF-rs/actions/runs/46752158979"
+      },
+      "profile_id": "ble",
+      "rnode_pair": false,
+      "state": "STALE",
+      "state_detail": "last attempt RUNNER_UNAVAILABLE finished 12 days before generation"
+    },
+    {
+      "adapter": "spp",
+      "evidence_class": "physical",
+      "host_os": "windows",
+      "label": "Bluetooth SPP interface",
+      "last_attempt": {
+        "detail": "no runner with the required labels picked up the job",
+        "finished_at_utc": "2026-12-03T04:26:40Z",
+        "level": "nightly",
+        "outcome": "RUNNER_UNAVAILABLE",
+        "run_id": 46752158979,
+        "run_url": "https://github.com/FreeTAKTeam/LXMF-rs/actions/runs/46752158979"
+      },
+      "profile_id": "spp",
+      "rnode_pair": false,
+      "state": "STALE",
+      "state_detail": "last attempt RUNNER_UNAVAILABLE finished 19 days before generation"
+    },
+    {
+      "adapter": "android",
+      "evidence_class": "physical",
+      "host_os": "android",
+      "label": "Android Bluetooth/RNode",
+      "last_attempt": {
+        "detail": "no runner with the required labels picked up the job",
+        "finished_at_utc": "2026-12-03T04:26:40Z",
+        "level": "nightly",
+        "outcome": "RUNNER_UNAVAILABLE",
+        "run_id": 46752158979,
+        "run_url": "https://github.com/FreeTAKTeam/LXMF-rs/actions/runs/46752158979"
+      },
+      "profile_id": "android",
+      "rnode_pair": false,
+      "state": "STALE",
+      "state_detail": "last attempt RUNNER_UNAVAILABLE finished 19 days before generation"
+    },
+    {
+      "adapter": "windows",
+      "evidence_class": "physical",
+      "host_os": "windows",
+      "label": "Windows host interface",
+      "last_attempt": {
+        "detail": "no runner with the required labels picked up the job",
+        "finished_at_utc": "2026-12-04T04:26:40Z",
+        "level": "nightly",
+        "outcome": "RUNNER_UNAVAILABLE",
+        "run_id": 46752158979,
+        "run_url": "https://github.com/FreeTAKTeam/LXMF-rs/actions/runs/46752158979"
+      },
+      "profile_id": "windows",
+      "rnode_pair": false,
+      "state": "STALE",
+      "state_detail": "last attempt RUNNER_UNAVAILABLE finished 18 days before generation"
+    },
+    {
+      "adapter": "prepared-esp32",
+      "evidence_class": "physical",
+      "host_os": "linux",
+      "label": "ESP32 prepared host",
+      "last_attempt": {
+        "detail": "no runner with the required labels picked up the job",
+        "finished_at_utc": "2026-12-11T04:26:42Z",
+        "level": "nightly",
+        "outcome": "RUNNER_UNAVAILABLE",
+        "run_id": 46752158979,
+        "run_url": "https://github.com/FreeTAKTeam/LXMF-rs/actions/runs/46752158979"
+      },
+      "profile_id": "esp32",
+      "rnode_pair": false,
+      "state": "STALE",
+      "state_detail": "last attempt RUNNER_UNAVAILABLE finished 11 days before generation"
+    },
+    {
+      "adapter": "prepared-i2p",
+      "evidence_class": "physical",
+      "host_os": "linux",
+      "label": "I2P prepared host",
+      "last_attempt": {
+        "detail": "no runner with the required labels picked up the job",
+        "finished_at_utc": "2026-12-12T04:26:42Z",
+        "level": "nightly",
+        "outcome": "RUNNER_UNAVAILABLE",
+        "run_id": 46752158979,
+        "run_url": "https://github.com/FreeTAKTeam/LXMF-rs/actions/runs/46752158979"
+      },
+      "profile_id": "i2p",
+      "rnode_pair": false,
+      "state": "STALE",
+      "state_detail": "last attempt RUNNER_UNAVAILABLE finished 10 days before generation"
+    },
+    {
+      "adapter": "prepared-i2p-pair",
+      "evidence_class": "physical",
+      "host_os": "linux",
+      "label": "I2P prepared pair",
+      "last_attempt": {
+        "detail": "no runner with the required labels picked up the job",
+        "finished_at_utc": "2026-12-13T04:26:42Z",
+        "level": "nightly",
+        "outcome": "RUNNER_UNAVAILABLE",
+        "run_id": 46752158979,
+        "run_url": "https://github.com/FreeTAKTeam/LXMF-rs/actions/runs/46752158979"
+      },
+      "profile_id": "i2p-pair",
+      "rnode_pair": false,
+      "state": "STALE",
+      "state_detail": "last attempt RUNNER_UNAVAILABLE finished 9 days before generation"
+    },
+    {
+      "adapter": "prepared-auto-interface",
+      "evidence_class": "physical",
+      "host_os": "linux",
+      "label": "AutoInterface prepared host",
+      "last_attempt": {
+        "detail": "no runner with the required labels picked up the job",
+        "finished_at_utc": "2026-12-14T04:26:42Z",
+        "level": "nightly",
+        "outcome": "RUNNER_UNAVAILABLE",
+        "run_id": 46752158979,
+        "run_url": "https://github.com/FreeTAKTeam/LXMF-rs/actions/runs/46752158979"
+      },
+      "profile_id": "auto-interface",
+      "rnode_pair": false,
+      "state": "STALE",
+      "state_detail": "last attempt RUNNER_UNAVAILABLE finished 8 days before generation"
+    },
+    {
+      "adapter": "prepared-rnode-multi",
+      "evidence_class": "physical",
+      "host_os": "linux",
+      "label": "RNodeMulti prepared host",
+      "last_attempt": {
+        "detail": "no runner with the required labels picked up the job",
+        "finished_at_utc": "2026-12-15T04:26:43Z",
+        "level": "nightly",
+        "outcome": "RUNNER_UNAVAILABLE",
+        "run_id": 46752158979,
+        "run_url": "https://github.com/FreeTAKTeam/LXMF-rs/actions/runs/46752158979"
+      },
+      "profile_id": "rnode-multi",
+      "rnode_pair": false,
+      "state": "STALE",
+      "state_detail": "last attempt RUNNER_UNAVAILABLE finished 7 days before generation"
+    },
+    {
+      "adapter": "prepared-rnode",
+      "evidence_class": "physical",
+      "host_os": "linux",
+      "label": "RNode prepared host",
+      "last_attempt": {
+        "detail": "no runner with the required labels picked up the job",
+        "finished_at_utc": "2026-12-16T04:26:43Z",
+        "level": "nightly",
+        "outcome": "RUNNER_UNAVAILABLE",
+        "run_id": 46752158979,
+        "run_url": "https://github.com/FreeTAKTeam/LXMF-rs/actions/runs/46752158979"
+      },
+      "profile_id": "rnode-prepared",
+      "rnode_pair": false,
+      "state": "STALE",
+      "state_detail": "last attempt RUNNER_UNAVAILABLE finished 6 days before generation"
+    },
+    {
+      "adapter": "prepared-interface-matrix",
+      "evidence_class": "physical",
+      "host_os": "linux",
+      "label": "Reticulum interface matrix",
+      "last_attempt": {
+        "detail": "no runner with the required labels picked up the job",
+        "finished_at_utc": "2026-12-17T04:26:43Z",
+        "level": "nightly",
+        "outcome": "RUNNER_UNAVAILABLE",
+        "run_id": 46752158979,
+        "run_url": "https://github.com/FreeTAKTeam/LXMF-rs/actions/runs/46752158979"
+      },
+      "profile_id": "reticulum-interface-matrix",
+      "rnode_pair": false,
+      "state": "STALE",
+      "state_detail": "last attempt RUNNER_UNAVAILABLE finished 5 days before generation"
+    },
+    {
+      "adapter": "prepared-weave",
+      "evidence_class": "physical",
+      "host_os": "linux",
+      "label": "Weave prepared host",
+      "last_attempt": {
+        "detail": "no runner with the required labels picked up the job",
+        "finished_at_utc": "2026-12-18T04:26:43Z",
+        "level": "nightly",
+        "outcome": "RUNNER_UNAVAILABLE",
+        "run_id": 46752158979,
+        "run_url": "https://github.com/FreeTAKTeam/LXMF-rs/actions/runs/46752158979"
+      },
+      "profile_id": "weave",
+      "rnode_pair": false,
+      "state": "STALE",
+      "state_detail": "last attempt RUNNER_UNAVAILABLE finished 4 days before generation"
+    },
+    {
+      "adapter": "virtual",
+      "evidence_class": "simulated",
+      "host_os": "any",
+      "label": "Virtual linked peers",
+      "last_attempt": {
+        "detail": "job failed; no result evidence was available to the publisher",
+        "finished_at_utc": "2026-12-02T04:28:54Z",
+        "level": "nightly",
+        "outcome": "FAIL",
+        "run_id": 46752158979,
+        "run_url": "https://github.com/FreeTAKTeam/LXMF-rs/actions/runs/46752158979"
+      },
+      "profile_id": "virtual",
+      "rnode_pair": false,
+      "state": "STALE",
+      "state_detail": "last attempt FAIL finished 20 days before generation"
+    },
+    {
+      "adapter": "python-rns",
+      "evidence_class": "simulated",
+      "host_os": "linux",
+      "label": "Pinned Python Reticulum/LXMF",
+      "last_attempt": {
+        "detail": "job succeeded; no result evidence was available to the publisher",
+        "finished_at_utc": "2026-12-02T04:50:06Z",
+        "level": "nightly",
+        "outcome": "NO_EVIDENCE",
+        "run_id": 46752158979,
+        "run_url": "https://github.com/FreeTAKTeam/LXMF-rs/actions/runs/46752158979"
+      },
+      "profile_id": "python-reference",
+      "rnode_pair": false,
+      "state": "STALE",
+      "state_detail": "last attempt NO_EVIDENCE finished 20 days before generation"
+    }
+  ],
+  "unreadable_evidence_files": 0,
+  "workflow": "hil-nightly"
+}
