@@ -230,6 +230,10 @@ import RNS.vendor.umsgpack as msgpack
 rpc_addr, method, params_json = sys.argv[1:4]
 params = None if params_json == "null" else json.loads(params_json)
 host, port = rpc_addr.split(":", 1)
+# Remote propagation calls hold the request open for their own timeout_secs, so the
+# socket must keep reading that long; a shorter read would time out and re-send it.
+remote_timeout = params.get("timeout_secs", 0) if isinstance(params, dict) else 0
+socket_timeout = max(30.0, float(remote_timeout or 0) + 30.0)
 
 def is_rate_limited(error):
     if error == "SDK_SECURITY_RATE_LIMITED":
@@ -269,7 +273,7 @@ for attempt in range(60):
     ).encode("utf-8") + frame
     try:
         started_ns = time.time_ns()
-        with socket.create_connection((host, int(port)), timeout=30) as sock:
+        with socket.create_connection((host, int(port)), timeout=socket_timeout) as sock:
             sock.sendall(request)
             response = bytearray()
             while True:
