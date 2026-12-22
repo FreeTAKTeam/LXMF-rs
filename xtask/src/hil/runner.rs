@@ -214,6 +214,22 @@ async fn run_case_attempt(
         );
     }
 
+    let evidence_dir = match std::path::absolute(output) {
+        Ok(path) => path,
+        Err(error) => {
+            return CaseResult {
+                case_id: case.id.clone(),
+                profile_id: profile.id.clone(),
+                result: ResultClass::FailLab,
+                reason: format!("resolve HIL evidence directory {}: {error}", output.display()),
+                duration_ms: 0,
+                attempts: 1,
+                seed,
+                command: None,
+                artifacts: Vec::new(),
+            };
+        }
+    };
     let safe_case_id = case.id.replace(|character: char| !character.is_ascii_alphanumeric(), "_");
     let stdout_path =
         output.join("device-logs").join(format!("{safe_case_id}-{}-stdout.log", attempt));
@@ -235,6 +251,8 @@ async fn run_case_attempt(
     command.env("HIL_EXECUTION_LEVEL", level.to_string());
     command.env("HIL_RANDOM_SEED", seed.to_string());
     command.env("HIL_ATTEMPT", attempt.to_string());
+    // Executors may add structured evidence, such as radio metrics, to the run artifact.
+    command.env("HIL_EVIDENCE_DIR", &evidence_dir);
     command.stdout(Stdio::piped());
     command.stderr(Stdio::piped());
     command.kill_on_drop(true);
