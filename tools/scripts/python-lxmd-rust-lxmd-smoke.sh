@@ -36,6 +36,17 @@ REMOTE_CONTROL_PATH_TIMEOUT_SECS="${REMOTE_CONTROL_PATH_TIMEOUT_SECS:-120}"
 REMOTE_CONTROL_SETTLE_SECS="${REMOTE_CONTROL_SETTLE_SECS:-2}"
 REMOTE_STATUS_PREFLIGHT="${REMOTE_STATUS_PREFLIGHT:-0}"
 COMPAT_CASE="${COMPAT_CASE:-direct_python_to_rust}"
+# restart_direct_rust_to_python (#825) runs the direct case, then restarts the
+# Rust lxmd on the same storage and delivers again with no fresh Python announce.
+RESTART_CASE=""
+if [[ "${COMPAT_CASE}" == "restart_direct_rust_to_python" ]]; then
+  RESTART_CASE="${COMPAT_CASE}"
+  COMPAT_CASE="direct_rust_to_python"
+fi
+# RUST_BIN_DIR runs a prebuilt candidate (an extracted release archive's bin/)
+# instead of building the workspace, so release qualification tests the shipped
+# binaries (#825).
+RUST_BIN_DIR="${RUST_BIN_DIR:-}"
 PROPAGATION_PEERING_COST="${PROPAGATION_PEERING_COST:-8}"
 RUST_ANNOUNCE_AT_START="yes"
 RUST_ANNOUNCE_INTERVAL_LINE="announce_interval = 1"
@@ -48,6 +59,14 @@ fi
 if [[ "${COMPAT_CASE}" == "rns_path_request_rust_to_python" || "${COMPAT_CASE}" == "rns_path_request_rust_to_python_scoped_refresh" ]]; then
   PY_ANNOUNCE_AT_START="no"
   PY_ANNOUNCE_INTERVAL_LINE=""
+fi
+# Python announces once, at start, so the delivery after the Rust restart has to
+# come from what Rust kept, or from a path request, not a periodic announce.
+PY_DELIVERY_STAMP_COST_LINE=""
+if [[ -n "${RESTART_CASE}" ]]; then
+  PY_ANNOUNCE_INTERVAL_LINE=""
+  PY_DELIVERY_STAMP_COST="${PY_DELIVERY_STAMP_COST:-12}"
+  PY_DELIVERY_STAMP_COST_LINE="stamp_cost = ${PY_DELIVERY_STAMP_COST}"
 fi
 
 RUST_RPC_ADDR="${RUST_RPC_ADDR:-127.0.0.1:$((42430 + ($$ % 1000)))}"
@@ -971,6 +990,88 @@ kill_process_tree() {
   kill "${pid}" >/dev/null 2>&1 || true
 }
 
+# Check the stamp Python stored with a message against the cost Python announced.
+validate_python_stored_stamp() {
+  local message_file="$1"
+  local required_cost="$2"
+  local output_json="$3"
+  "${PYTHON_BIN}" - <<'PY' "${message_file}" "${required_cost}" "${output_json}"
+import json
+import sys
+from pathlib import Path
+
+import LXMF
+
+message_file, required_cost, output_json = sys.argv[1], float(sys.argv[2]), Path(sys.argv[3])
+with open(message_file, "rb") as handle:
+    message = LXMF.LXMessage.unpack_from_file(handle)
+valid = bool(message.validate_stamp(required_cost))
+output_json.write_text(json.dumps({
+    "message_file": message_file,
+    "required_cost": required_cost,
+    "has_stamp": message.stamp is not None,
+    "stamp_valid": valid,
+    "stamp_value": getattr(message, "stamp_value", None),
+}, indent=2) + "\n", encoding="utf-8")
+if not valid:
+    raise SystemExit(f"stored message carries no stamp valid at cost {required_cost}: {message_file}")
+PY
+}
+
+# Restart the Rust lxmd on its existing storage and deliver to Python again,
+# without triggering a Python announce. Python must still receive the exact
+# content with a delivery stamp at the cost it announced before the restart.
+run_restart_delivery() {
+  local restart_log="${TMP_ROOT}/rust-lxmd-restart.log"
+  local restart_marker="smoke-message-${RESTART_CASE}-$(date +%s)"
+  local restart_id="rust-smoke-${RESTART_CASE}-$(date +%s)"
+  local restart_stored_json="${TMP_ROOT}/restart-stored-message.json"
+  local restart_file=""
+
+  validate_python_stored_stamp "${HOOK_MESSAGE_FILE}" "${PY_DELIVERY_STAMP_COST}" \
+    "${TMP_ROOT}/restart-stamp-before.json"
+
+  kill_process_tree "${RUST_PID}"
+  wait "${RUST_PID}" >/dev/null 2>&1 || true
+  echo "[python-lxmd-rust-lxmd-smoke] Rust lxmd stopped for restart"
+
+  RUST_LOG="${RUST_LOG}" SHELL="${HOST_BASH}" "${RUST_LXMD_BIN}" \
+    --config "${RUST_DIR}/launcher.toml" >"${restart_log}" 2>&1 &
+  RUST_PID=$!
+  # Point the failure excerpt at the restarted daemon.
+  RUST_LXMD_LOG="${restart_log}"
+  if ! wait_for_file_pattern "${restart_log}" "listening on http://" "${TIMEOUT_SECS}"; then
+    echo "restarted Rust lxmd RPC listener did not become ready" >&2
+    exit 1
+  fi
+
+  rpc_call "${RUST_RPC_ADDR}" "send_message_v2" "$(cat <<JSON
+{"id":"${restart_id}","source":"${RUST_DELIVERY_HASH}","destination":"${PY_DELIVERY_HASH}","title":"","content":"${restart_marker}","method":"direct"}
+JSON
+)" >"${TMP_ROOT}/restart-send.json"
+
+  for _ in $(seq 1 "${TIMEOUT_SECS}"); do
+    if restart_file="$(record_python_stored_message "${PY_DIR}/storage/messages" "${restart_marker}" "${restart_stored_json}" 2>/dev/null)"; then
+      break
+    fi
+    restart_file=""
+    sleep 1
+  done
+  if [[ -z "${restart_file}" ]]; then
+    echo "Python did not store the message Rust sent after its restart" >&2
+    exit 1
+  fi
+  assert_contains "${restart_stored_json}" '"exact_content_match": *true' "post-restart Python stored LXMF exact content"
+  assert_contains "${restart_stored_json}" "\"destination\": *\"${PY_DELIVERY_HASH}\"" "post-restart Python stored LXMF destination hash"
+  if ! wait_rust_trace_status "${restart_id}" "delivered" "${TIMEOUT_SECS}"; then
+    echo "restarted Rust daemon did not record a delivered receipt" >&2
+    exit 1
+  fi
+  validate_python_stored_stamp "${restart_file}" "${PY_DELIVERY_STAMP_COST}" \
+    "${TMP_ROOT}/restart-stamp-after.json"
+  echo "[python-lxmd-rust-lxmd-smoke] delivery after Rust restart verified (stamp cost ${PY_DELIVERY_STAMP_COST})"
+}
+
 cleanup() {
   local status=$?
   local rust_process_state="not-started"
@@ -1012,7 +1113,12 @@ require_python_modules
 
 if [[ "${COMPAT_CASE}" == "lxm_interchange" ]]; then
   mkdir -p "${TMP_ROOT}/lxm"
-  cargo build -p reticulumd --bin lxm-interchange --quiet
+  LXM_INTERCHANGE_BIN="${REPO_ROOT}/target/debug/lxm-interchange"
+  if [[ -n "${RUST_BIN_DIR}" ]]; then
+    LXM_INTERCHANGE_BIN="${RUST_BIN_DIR}/lxm-interchange"
+  else
+    cargo build -p reticulumd --bin lxm-interchange --quiet
+  fi
 
   LXM_PATH="$("${PYTHON_BIN}" - <<'PY' "${TMP_ROOT}/lxm"
 import sys
@@ -1045,7 +1151,7 @@ print(written)
 PY
 )"
 
-  DECODED_JSON="$("${REPO_ROOT}/target/debug/lxm-interchange" --file "${LXM_PATH}")"
+  DECODED_JSON="$("${LXM_INTERCHANGE_BIN}" --file "${LXM_PATH}")"
   "${PYTHON_BIN}" - <<'PY' "${DECODED_JSON}" "${REPORT_PATH}" "${COMPAT_CASE}"
 import base64
 import json
@@ -1232,10 +1338,24 @@ print("[python-lxmd-rust-lxmd-smoke] Python stamp enforcement configured")
 PY
 fi
 
-cargo build "${RUST_DAEMON_PROFILE[@]}" -p reticulumd --bin reticulumd --quiet
-cargo build "${RUST_DAEMON_PROFILE[@]}" -p lxmf-cli --bin lxmd --quiet
+if [[ -n "${RUST_BIN_DIR}" ]]; then
+  RUST_LXMD_BIN="${RUST_BIN_DIR}/lxmd"
+  # lxmd would otherwise look for reticulumd beside itself; name it explicitly.
+  export RETICULUMD_BIN="${RUST_BIN_DIR}/reticulumd"
+  for binary in "${RUST_LXMD_BIN}" "${RETICULUMD_BIN}"; do
+    if [[ ! -x "${binary}" ]]; then
+      echo "candidate binary is missing or not executable: ${binary}" >&2
+      exit 1
+    fi
+  done
+  echo "[python-lxmd-rust-lxmd-smoke] candidate binaries from ${RUST_BIN_DIR}"
+else
+  cargo build "${RUST_DAEMON_PROFILE[@]}" -p reticulumd --bin reticulumd --quiet
+  cargo build "${RUST_DAEMON_PROFILE[@]}" -p lxmf-cli --bin lxmd --quiet
+  RUST_LXMD_BIN="${REPO_ROOT}/target/${RUST_DAEMON_DIR}/lxmd"
+fi
 
-RUST_LOG="${RUST_LOG}" SHELL="${HOST_BASH}" "${REPO_ROOT}/target/${RUST_DAEMON_DIR}/lxmd" \
+RUST_LOG="${RUST_LOG}" SHELL="${HOST_BASH}" "${RUST_LXMD_BIN}" \
   --config "${RUST_DIR}/launcher.toml" >"${RUST_LXMD_LOG}" 2>&1 &
 RUST_PID=$!
 
@@ -1587,6 +1707,7 @@ delivery_transfer_max_accepted_size = 1000
 announce_at_start = ${PY_ANNOUNCE_AT_START}
 ${PY_ANNOUNCE_INTERVAL_LINE}
 on_inbound = ${PY_DIR}/on_inbound.sh
+${PY_DELIVERY_STAMP_COST_LINE}
 
 [logging]
 loglevel = 4
@@ -1976,7 +2097,7 @@ if [[ "${REMOTE_STATUS_PREFLIGHT}" == "1" && "${COMPAT_CASE}" != "propagated_pyt
 
   RUST_REMOTE_STATUS_OK=0
   for _ in $(seq 1 "${REMOTE_STATUS_ATTEMPTS}"); do
-    if SHELL="${HOST_BASH}" "${REPO_ROOT}/target/${RUST_DAEMON_DIR}/lxmd" \
+    if SHELL="${HOST_BASH}" "${RUST_LXMD_BIN}" \
         --config "${RUST_DIR}/launcher.toml" \
         --timeout "${REMOTE_STATUS_TIMEOUT_SECS}" \
         --remote "${PY_PROPAGATION_HASH}" \
@@ -3368,6 +3489,10 @@ PY
     exit 1
   fi
 
+fi
+
+if [[ -n "${RESTART_CASE}" ]]; then
+  run_restart_delivery
 fi
 
 write_report

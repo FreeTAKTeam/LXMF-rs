@@ -63,7 +63,10 @@ prepare ─► build (matrix: linux-musl x3, windows, macos x2)
 4. Record the exact tag/commit and terminal outcomes for platform/OCI and
    crates.io publication, independent interoperability, and performance.
    Verify public downloads, checksums and provenance before describing the
-   release as verified. Update the roadmap, release notes and installation
+   release as verified. Run **Fabric release qualification** on the published
+   tag and link its report from the release notes before claiming compatibility
+   with stamp-enforcing RNS 1.6.2 / LXMF 1.3.2 peers
+   ([runbook](runbooks/release-qualification.md)). Update the roadmap, release notes and installation
    examples without promoting unrelated hardware or production claims.
 
 Pre-release tags containing `-rc`, `-alpha`, `-beta`, or `preview` are

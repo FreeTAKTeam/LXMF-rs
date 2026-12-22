@@ -1,0 +1,239 @@
+name: Fabric release qualification (RNS 1.6.2 / LXMF 1.3.2)
+
+# Qualifies one downloadable Fabric archive, identified by its SHA-256, against
+# stamp-enforcing Python RNS 1.6.2 and LXMF 1.3.2 (#825). Each scenario runs in
+# its own job, so one failure cannot hide another's outcome.
+#
+# - workflow_dispatch: qualify a published release's linux-x86_64 archive.
+#   This is the release evidence; attach_to_release uploads the report to it.
+# - pull_request (qualification files only): qualify a CI-built archive of the
+#   PR head. That proves the harness, never a release.
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Published release tag to qualify, for example v0.20.0
+        required: true
+      attach_to_release:
+        description: Upload the qualification report to the release
+        type: boolean
+        default: false
+  pull_request:
+    paths:
+      - .github/workflows/fabric-release-qualification.yml
+      - tools/scripts/fabric_release_qualification.py
+      - tools/scripts/test_fabric_release_qualification.py
+      - tools/scripts/python_compat_harness.py
+      - tools/scripts/python-lxmd-rust-lxmd-smoke.sh
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fabric-release-qualification-${{ github.ref }}-${{ inputs.release_tag || 'pr' }}
+  cancel-in-progress: true
+
+env:
+  # Keep in step with RETICULUM_REFERENCE / LXMF_REFERENCE in
+  # tools/scripts/fabric_release_qualification.py.
+  PYTHON_RETICULUM_STAMPS_REF: 88bbf939a8e2a3b61f2504d011cfd685c9de290c
+  PYTHON_LXMF_STAMPS_REF: 15ca16fc37e7992cbc6c18cc936479befebad91c
+  ARCHIVE_SUFFIX: linux-x86_64
+
+jobs:
+  candidate:
+    name: Candidate archive
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    outputs:
+      scenarios: ${{ steps.scenarios.outputs.scenarios }}
+      source_ref: ${{ steps.source.outputs.ref }}
+    steps:
+      - name: Select source revision
+        id: source
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [[ "${{ github.event_name }}" == workflow_dispatch ]]; then
+            echo "ref=${RELEASE_TAG}" >> "$GITHUB_OUTPUT"
+          else
+            echo "ref=${PR_HEAD_SHA}" >> "$GITHUB_OUTPUT"
+          fi
+      # The harness comes from the revision that runs this workflow, so a
+      # release can be qualified with the current scenario catalogue.
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Test the qualification tooling
+        run: python3 -m unittest tools/scripts/test_fabric_release_qualification.py
+
+      - name: Download the published archive
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          mkdir -p candidate
+          gh release download "${RELEASE_TAG}" --repo "${{ github.repository }}" --dir candidate \
+            --pattern "fabric_*_${ARCHIVE_SUFFIX}.tar.gz" --pattern SHA256SUMS.txt
+          ls -l candidate
+
+      - uses: dtolnay/rust-toolchain@stable
+        if: github.event_name == 'pull_request'
+      - uses: Swatinem/rust-cache@v2
+        if: github.event_name == 'pull_request'
+        with:
+          key: fabric-release-qualification
+      - name: Build a CI candidate archive in the release layout
+        if: github.event_name == 'pull_request'
+        run: |
+          set -euo pipefail
+          version="$(cat VERSION)"
+          cargo build --locked --release -p lxmf-cli --bins
+          cargo build --locked --release -p reticulumd --bins
+          cargo build --locked --release -p rns-tools --bin rnsd --bin rnstatus-rs --bin rnx
+          mkdir -p dist/bin candidate
+          for binary in lxmd lxmf lxmf-cli reticulumd lxm-interchange rnsd rnstatus-rs rnx; do
+            cp "target/release/${binary}" dist/bin/
+          done
+          cp README.md dist/README.md
+          archive="fabric_${version}_${ARCHIVE_SUFFIX}.tar.gz"
+          tar -C dist -czf "candidate/${archive}" bin README.md
+          (cd candidate && sha256sum "${archive}" > SHA256SUMS.txt)
+
+      - name: Verify the archive digest and record provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          SOURCE_REF: ${{ steps.source.outputs.ref }}
+        run: |
+          set -euo pipefail
+          archive="$(find candidate -maxdepth 1 -name "fabric_*_${ARCHIVE_SUFFIX}.tar.gz" -print -quit)"
+          test -n "${archive}"
+          origin=ci-build
+          if [[ "${{ github.event_name }}" == workflow_dispatch ]]; then origin=release; fi
+          source_revision="${SOURCE_REF}"
+          if [[ "${origin}" == release ]]; then
+            source_revision="$(gh api "repos/${{ github.repository }}/commits/${SOURCE_REF}" --jq .sha)"
+          fi
+          python3 tools/scripts/fabric_release_qualification.py verify-artifact \
+            --archive "${archive}" --sums candidate/SHA256SUMS.txt \
+            --extract-to "${RUNNER_TEMP}/candidate-check" --output candidate/provenance.json \
+            --origin "${origin}" --release-tag "${RELEASE_TAG}" --source-revision "${source_revision}"
+      - id: scenarios
+        run: echo "scenarios=$(python3 tools/scripts/fabric_release_qualification.py scenarios)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qualification-candidate
+          path: candidate/
+          if-no-files-found: error
+
+  scenario:
+    name: Strict ${{ matrix.scenario }}
+    needs: candidate
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: ${{ fromJSON(needs.candidate.outputs.scenarios) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Checkout pinned Python Reticulum 1.6.2
+        uses: actions/checkout@v4
+        with:
+          repository: markqvist/Reticulum
+          ref: ${{ env.PYTHON_RETICULUM_STAMPS_REF }}
+          path: reference/Reticulum
+      - name: Checkout pinned Python LXMF 1.3.2
+        uses: actions/checkout@v4
+        with:
+          repository: markqvist/LXMF
+          ref: ${{ env.PYTHON_LXMF_STAMPS_REF }}
+          path: reference/LXMF
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Python reference dependencies
+        run: python -m pip install 'cryptography>=3.4.7' 'pyserial>=3.5' 'msgpack>=1.0.8'
+      - uses: actions/download-artifact@v4
+        with:
+          name: qualification-candidate
+          path: candidate
+      - name: Re-check the digest and extract the candidate
+        run: |
+          set -euo pipefail
+          (cd candidate && sha256sum --check --ignore-missing --strict SHA256SUMS.txt)
+          mkdir -p "${RUNNER_TEMP}/candidate"
+          tar -C "${RUNNER_TEMP}/candidate" -xzf candidate/fabric_*_"${ARCHIVE_SUFFIX}".tar.gz
+          chmod 0755 "${RUNNER_TEMP}"/candidate/bin/*
+      - name: Run ${{ matrix.scenario }} against the candidate
+        env:
+          LXMF_PYTHON_BIN: python
+        run: |
+          python3 tools/scripts/fabric_release_qualification.py run \
+            --scenario "${{ matrix.scenario }}" \
+            --bin-dir "${RUNNER_TEMP}/candidate/bin" \
+            --rns-repo reference/Reticulum --lxmf-repo reference/LXMF \
+            --output "target/qualification/${{ matrix.scenario }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qualification-result-${{ matrix.scenario }}
+          path: target/qualification/${{ matrix.scenario }}
+          if-no-files-found: warn
+
+  report:
+    name: Qualification report
+    needs: [candidate, scenario]
+    if: ${{ !cancelled() && needs.candidate.result == 'success' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          name: qualification-candidate
+          path: candidate
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: qualification-result-*
+          path: results
+      - name: Build the per-scenario table
+        id: report
+        run: |
+          set +e
+          python3 tools/scripts/fabric_release_qualification.py report \
+            --provenance candidate/provenance.json --results results \
+            --json fabric-release-qualification.json \
+            --markdown fabric-release-qualification.md \
+            --run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          echo "exit=$?" >> "$GITHUB_OUTPUT"
+          cat fabric-release-qualification.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fabric-release-qualification
+          path: |
+            fabric-release-qualification.json
+            fabric-release-qualification.md
+            candidate/provenance.json
+      - name: Attach the report to the release
+        if: github.event_name == 'workflow_dispatch' && inputs.attach_to_release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          gh release upload "${RELEASE_TAG}" --repo "${{ github.repository }}" --clobber \
+            fabric-release-qualification.json fabric-release-qualification.md
+      - name: Require every supported scenario to pass
+        if: steps.report.outputs.exit != '0'
+        run: |
+          echo "::error::The candidate is not qualified; see the job summary."
+          exit 1
