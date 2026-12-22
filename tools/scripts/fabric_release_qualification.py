@@ -97,6 +97,9 @@ EXCLUSIONS = [
     "scenario uses the reference default, which needs the 12.5 fallback only.",
     "The intermittent invalid-stamp rejection in propagated_rust_to_python is tracked "
     "in #824; a failure there is still reported as a failure.",
+    "The path request scenarios read the result with a source-built rnpath-rs, which "
+    "the archive does not ship; the path request itself comes from the candidate "
+    "reticulumd.",
     "Only the linux-x86_64 archive is exercised; other archives share the source "
     "revision but are not qualified by this run.",
 ]

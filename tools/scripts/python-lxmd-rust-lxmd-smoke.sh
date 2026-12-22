@@ -28,7 +28,14 @@ else
 fi
 PERFORMANCE_START_NS=""
 PERFORMANCE_END_NS=""
-PATH_DISCOVERY_TIMEOUT_SECS="${PATH_DISCOVERY_TIMEOUT_SECS:-20}"
+# An enforcing Python RNS 1.6.x answers a path request for a destination that
+# has not announced yet only after mining that destination's 25.0 stamp, which
+# took longer than 20 s on a two-core runner (#825); allow the stamp wait.
+if [[ "${LXMF_COMPAT_ENFORCE_STAMPS:-0}" == "1" ]]; then
+  PATH_DISCOVERY_TIMEOUT_SECS="${PATH_DISCOVERY_TIMEOUT_SECS:-${STAMP_MINING_TIMEOUT_SECS:-300}}"
+else
+  PATH_DISCOVERY_TIMEOUT_SECS="${PATH_DISCOVERY_TIMEOUT_SECS:-20}"
+fi
 PATH_DISCOVERY_QUIET_SECS="${PATH_DISCOVERY_QUIET_SECS:-2}"
 REMOTE_STATUS_TIMEOUT_SECS="${REMOTE_STATUS_TIMEOUT_SECS:-300}"
 REMOTE_STATUS_ATTEMPTS="${REMOTE_STATUS_ATTEMPTS:-2}"
