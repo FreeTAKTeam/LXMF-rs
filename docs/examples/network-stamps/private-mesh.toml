@@ -1,0 +1,19 @@
+# Isolated private mesh: an explicit opt-in for emergency or field networks
+# where every node is known and devices are slow or battery powered.
+#
+# No proof of work is mined or required, so a new node announces and opens
+# Links at once. Use this only on a mesh with no path to public Reticulum
+# networks: stock RNS 1.6.2 peers drop this node's unstamped traffic, and
+# this node accepts unstamped traffic from anyone who can reach it.
+#
+# Signatures, encryption, IFAC and access controls are unchanged.
+
+[reticulum]
+enable_transport = true
+share_instance = false
+
+[stamps]
+enforce_stamps = false
+stamp_destinations = false
+stamp_prs = false
+stamp_lrs = false

@@ -523,6 +523,7 @@ fn select_tcp_server_bind_uses_single_enabled_interface_when_transport_not_set()
     let args = test_args(PathBuf::from("/tmp/db"), None, None, false);
     let config = reticulum_daemon::config::DaemonConfig {
         connectors: Vec::new(),
+        stamps: Default::default(),
         display_name: None,
         announce_capabilities: Vec::new(),
         propagation_node: None,
@@ -549,6 +550,7 @@ fn select_tcp_server_bind_uses_single_backbone_listener_when_transport_not_set()
     let args = test_args(PathBuf::from("/tmp/db"), None, None, false);
     let config = reticulum_daemon::config::DaemonConfig {
         connectors: Vec::new(),
+        stamps: Default::default(),
         display_name: None,
         announce_capabilities: Vec::new(),
         propagation_node: None,
@@ -622,6 +624,7 @@ fn select_tcp_server_bind_uses_single_local_listener_when_transport_not_set() {
     let args = test_args(PathBuf::from("/tmp/db"), None, None, false);
     let config = reticulum_daemon::config::DaemonConfig {
         connectors: Vec::new(),
+        stamps: Default::default(),
         display_name: None,
         announce_capabilities: Vec::new(),
         propagation_node: None,
@@ -650,6 +653,7 @@ fn select_tcp_server_bind_ignores_unix_local_listener() {
     let args = test_args(PathBuf::from("/tmp/db"), None, None, false);
     let config = reticulum_daemon::config::DaemonConfig {
         connectors: Vec::new(),
+        stamps: Default::default(),
         display_name: None,
         announce_capabilities: Vec::new(),
         propagation_node: None,
@@ -679,6 +683,7 @@ fn select_tcp_server_bind_attaches_local_listener_when_port_in_use() {
     let args = test_args(PathBuf::from("/tmp/db"), None, None, false);
     let config = reticulum_daemon::config::DaemonConfig {
         connectors: Vec::new(),
+        stamps: Default::default(),
         display_name: None,
         announce_capabilities: Vec::new(),
         propagation_node: None,
@@ -709,6 +714,7 @@ fn select_tcp_server_bind_prefers_transport_override() {
     let args = test_args(PathBuf::from("/tmp/db"), None, Some("127.0.0.1:4333".to_string()), false);
     let config = reticulum_daemon::config::DaemonConfig {
         connectors: Vec::new(),
+        stamps: Default::default(),
         display_name: None,
         announce_capabilities: Vec::new(),
         propagation_node: None,
@@ -742,6 +748,7 @@ fn select_tcp_server_bind_rejects_multiple_enabled_servers_without_override() {
     let args = test_args(PathBuf::from("/tmp/db"), None, None, false);
     let config = reticulum_daemon::config::DaemonConfig {
         connectors: Vec::new(),
+        stamps: Default::default(),
         display_name: None,
         announce_capabilities: Vec::new(),
         propagation_node: None,
@@ -777,6 +784,7 @@ fn select_tcp_server_bind_allows_implicit_shared_local_with_tcp_server() {
     let args = test_args(PathBuf::from("/tmp/db"), None, None, false);
     let config = reticulum_daemon::config::DaemonConfig {
         connectors: Vec::new(),
+        stamps: Default::default(),
         display_name: None,
         announce_capabilities: Vec::new(),
         propagation_node: None,

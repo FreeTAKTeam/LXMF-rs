@@ -15,6 +15,8 @@ mod path_restore;
 mod policy_tests;
 #[path = "bootstrap_transport_reconnect_synthesizer.rs"]
 mod reconnect_synthesizer;
+#[path = "bootstrap_transport_stamps.rs"]
+mod stamps;
 pub(crate) use configured_restore::ConfiguredStartupRuntime;
 #[path = "bootstrap_transport_tcp_server_adapter.rs"]
 mod tcp_server_adapter;
@@ -167,10 +169,11 @@ pub(super) async fn start_transport_and_interfaces(
         if let Some(capacity) = announce_cache_capacity {
             config.set_announce_cache_capacity(capacity);
         }
-        // RNS 1.6.2 defaults: stamp own announces (kept under
+        // `[stamps]`: by default stamp own announces (kept under
         // <storage>/stamps as upstream does), own path requests and every
-        // Link request, since RNS 1.6.2 peers enforce all three (#818).
-        config.enable_network_stamp_emission(Some(reticulum_storage_path.join("stamps")));
+        // Link request, since RNS 1.6.2 peers enforce all three (#818);
+        // inbound enforcement only when the operator turns it on (#827).
+        stamps::apply_stamp_policy(&mut config, daemon_config, reticulum_storage_path);
         let mut transport_instance = Transport::new(config);
         match transport_instance.restore_packet_hashlist(reticulum_storage_path).await {
             Ok(restored) if restored > 0 => {
