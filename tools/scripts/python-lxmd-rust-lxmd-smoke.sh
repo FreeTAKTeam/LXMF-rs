@@ -999,8 +999,10 @@ cleanup() {
     echo "[python-lxmd-rust-lxmd-smoke] rust_process=${rust_process_state}" >&2
     if [[ -n "${RUST_LXMD_LOG:-}" && -f "${RUST_LXMD_LOG}" ]]; then
       echo "[python-lxmd-rust-lxmd-smoke] Rust startup/error log:" >&2
+      # Successful RPC access lines carry "error":null; left in, they fill the
+      # excerpt and push the case's own failure reason out of the CI log tail.
       grep -Ei 'error|warn|panic|failed|exception|listening on http|delivery destination hash' \
-        "${RUST_LXMD_LOG}" | tail -n 80 >&2 || true
+        "${RUST_LXMD_LOG}" | grep -v '"error":null' | tail -n 40 >&2 || true
     fi
   fi
 }
