@@ -140,6 +140,7 @@ jobs:
           name: hil-nightly-${{ matrix.profile }}-${{ github.run_id }}
           path: target/hil/runs/${{ matrix.profile }}-${{ github.run_id }}/**
           if-no-files-found: error
+          retention-days: 14
 
   windows-lab:
     name: Windows physical ${{ matrix.profile }}
@@ -172,6 +173,7 @@ jobs:
           name: hil-nightly-${{ matrix.profile }}-${{ github.run_id }}
           path: target/hil/runs/${{ matrix.profile }}-${{ github.run_id }}/**
           if-no-files-found: error
+          retention-days: 14
 
   android-lab:
     name: Android physical
@@ -199,6 +201,7 @@ jobs:
           name: hil-nightly-android-${{ github.run_id }}
           path: target/hil/runs/android-${{ github.run_id }}/**
           if-no-files-found: error
+          retention-days: 14
 
   report:
     name: Generate nightly support matrix
@@ -206,6 +209,9 @@ jobs:
     needs: [virtual, python-reference, linux-lab, windows-lab, android-lab]
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -221,3 +227,30 @@ jobs:
           name: hil-nightly-report-${{ github.run_id }}
           path: target/hil/report/**
           if-no-files-found: error
+      - name: Record job outcomes for the public summary
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p target/hil
+          gh api --paginate "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}/jobs?per_page=100" --jq '.jobs[]' > target/hil/jobs.json
+          gh api "repos/${{ github.repository }}/actions/workflows/hil-nightly.yml/runs?per_page=10" > target/hil/recent-runs.json
+      - name: Publish sanitized hardware validation summary
+        if: always()
+        run: |
+          python3 tools/scripts/hil_publish.py build \
+            --evidence target/hil/runs \
+            --jobs target/hil/jobs.json \
+            --recent-runs target/hil/recent-runs.json \
+            --run-id "${{ github.run_id }}" --run-attempt "${{ github.run_attempt }}" \
+            --level nightly --workflow hil-nightly --commit "${{ github.sha }}" \
+            --previous docs/status/hardware-validation.json \
+            --output-dir target/hil/public
+          cat target/hil/public/hardware-validation.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hil-nightly-public-summary-${{ github.run_id }}
+          path: target/hil/public/**
+          if-no-files-found: error
+          retention-days: 90

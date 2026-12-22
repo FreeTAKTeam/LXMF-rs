@@ -154,6 +154,9 @@ jobs:
     needs: [virtual-reference, linux-lab, windows-lab, android-lab]
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@v4
         with:
@@ -171,3 +174,32 @@ jobs:
           name: hil-release-report-${{ github.run_id }}
           path: target/hil/report/**
           if-no-files-found: error
+      - name: Record job outcomes for the public summary
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p target/hil
+          gh api --paginate "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}/jobs?per_page=100" --jq '.jobs[]' > target/hil/jobs.json
+          gh api "repos/${{ github.repository }}/actions/workflows/hil-release.yml/runs?per_page=10" > target/hil/recent-runs.json
+      - name: Publish sanitized release hardware validation summary
+        if: always()
+        env:
+          CANDIDATE_REF: ${{ inputs.candidate_ref }}
+        run: |
+          python3 tools/scripts/hil_publish.py build \
+            --evidence target/hil/runs \
+            --jobs target/hil/jobs.json \
+            --recent-runs target/hil/recent-runs.json \
+            --run-id "${{ github.run_id }}" --run-attempt "${{ github.run_attempt }}" \
+            --level release --workflow hil-release \
+            --commit "$(git rev-parse HEAD)" --candidate-ref "$CANDIDATE_REF" \
+            --output-dir target/hil/public
+          cat target/hil/public/hardware-validation.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hil-release-public-summary-${{ github.run_id }}
+          path: target/hil/public/**
+          if-no-files-found: error
+          retention-days: 90
