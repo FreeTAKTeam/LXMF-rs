@@ -3,7 +3,7 @@ impl RpcDaemon {
         &self,
         payload_hex: &str,
         transient_id: Option<&str>,
-        stamp_cost: u32,
+        stamp_cost: PropagationCost,
     ) -> Result<String, std::io::Error> {
         let normalized_payload = if !payload_hex.is_empty() {
             Some(normalize_propagation_payload_hex(payload_hex, stamp_cost)?)
@@ -90,7 +90,7 @@ impl RpcDaemon {
         &self,
         payload: &[u8],
         transient_id: Option<&str>,
-        stamp_cost: u32,
+        stamp_cost: PropagationCost,
     ) -> Result<String, std::io::Error> {
         let payload_hex = hex::encode(payload);
         self.ingest_propagation_payload_hex_at_cost(payload_hex.as_str(), transient_id, stamp_cost)
@@ -100,7 +100,7 @@ impl RpcDaemon {
         &self,
         payload: &[u8],
         transient_id: Option<&str>,
-        stamp_cost: u32,
+        stamp_cost: PropagationCost,
     ) -> Result<String, std::io::Error> {
         let (canonical_transient_id, normalized_payload) =
             normalize_propagation_payload_bytes(payload, stamp_cost)?;
@@ -163,7 +163,7 @@ impl RpcDaemon {
         &self,
         payload: &[u8],
         transient_id: Option<&str>,
-        stamp_cost: u32,
+        stamp_cost: PropagationCost,
         source_peer: &str,
     ) -> Result<String, std::io::Error> {
         let source_peer = source_peer.trim().to_ascii_lowercase();
@@ -229,7 +229,7 @@ impl RpcDaemon {
         &self,
         payload: &[u8],
         transient_id: Option<&str>,
-        stamp_cost: u32,
+        stamp_cost: PropagationCost,
         source_peer: &str,
     ) -> Result<String, std::io::Error> {
         let source_peer = source_peer.trim().to_ascii_lowercase();

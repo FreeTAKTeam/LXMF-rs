@@ -19,9 +19,13 @@ impl RpcDaemon {
                 "node_announce_interval_secs": propagation.node_announce_interval_secs,
                 "transfer_limit_kb": propagation.propagation_limit,
                 "sync_limit_kb": propagation.sync_limit,
-                "stamp_cost": if propagation.target_cost > 0 { propagation.target_cost } else { 16 },
+                "stamp_cost": if propagation.target_cost.is_zero() {
+                    PropagationCost::DEFAULT_TARGET
+                } else {
+                    propagation.target_cost
+                },
                 "stamp_cost_flexibility": propagation.stamp_cost_flexibility,
-                "peering_cost": propagation.peering_cost.unwrap_or(18),
+                "peering_cost": propagation.peering_cost.unwrap_or(PropagationCost::DEFAULT_PEERING),
                 "control_allowed": propagation.control_allowed,
             })
         };

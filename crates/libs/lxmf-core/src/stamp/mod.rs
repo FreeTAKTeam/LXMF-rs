@@ -24,6 +24,7 @@ mod delivery;
 mod mining;
 #[cfg(test)]
 mod mining_tests;
+mod propagation_cost;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -38,6 +39,7 @@ pub use delivery::{
     TICKET_GRACE_SECS, TICKET_INTERVAL_SECS, TICKET_LENGTH, TICKET_RENEW_SECS,
     WORKBLOCK_EXPAND_ROUNDS,
 };
+pub use propagation_cost::{JsonNumber, PropagationCost, PropagationCostError};
 pub use validation::{
     cost_from_integer, validate_against_workblocks, StampWorkblock, ValidatedStamp,
 };
@@ -55,10 +57,11 @@ use mining::{mine, mineable_cost};
 /// (`RNS.Identity.HASHLENGTH // 8`).
 pub const PROPAGATION_STAMP_SIZE: usize = 32;
 
-/// Default stamp cost target used when the relay's announced cost is not
-/// known. Mirrors Python `LXMRouter.PROPAGATION_COST` (16); a stamp at
-/// this value also satisfies the default minimum accepted cost
-/// (`PROPAGATION_COST - PROPAGATION_COST_FLEX` = 13).
+/// Stamp cost mined for a relay whose announced cost is not known. This is
+/// `LXMRouter.PROPAGATION_COST` up to LXMF 1.3.1 (16, minimum accepted 13);
+/// LXMF 1.3.2 raised the default to 22.5 (see [`PropagationCost`]) and fails
+/// the send instead of guessing. A node's own default target is
+/// [`PropagationCost::DEFAULT_TARGET`].
 pub const DEFAULT_PROPAGATION_STAMP_COST: u32 = 16;
 
 /// `LXStamper.WORKBLOCK_EXPAND_ROUNDS_PN_LEGACY`: the expanded

@@ -1,5 +1,5 @@
 //! Stamp costs in delivery and propagation node announces, as LXMF 1.3.1
-//! sends and reads them.
+//! and 1.3.2 send and read them.
 //!
 //! LXMF 1.3.1 (`6e898e6`) moved to fractional stamp costs and, until RNS
 //! 1.6.2, announces them twice: the delivery announce carries `ceil(cost)` in
@@ -79,9 +79,12 @@ pub fn pn_announce_data_is_valid(data: &[u8]) -> bool {
     validate_pn_announce_data(data).is_ok()
 }
 
-/// Python `pn_announce_data_is_valid` as of LXMF 1.3.1: costs may be
+/// Python `pn_announce_data_is_valid` as of LXMF 1.3.2: costs may be
 /// integers or floats, and an eighth element, when present, must hold the
-/// three exact costs.
+/// three exact costs. The timebase and the transfer and sync limits only
+/// have to survive Python `int()`, so a float limit such as the `256.0`
+/// `lxmd` announces after reading `propagation_transfer_max_accepted_size`
+/// with `as_float` is valid.
 pub fn validate_pn_announce_data(data: &[u8]) -> Result<(), PnAnnounceParseError> {
     let decoded = rmp_serde::from_slice::<rmpv::Value>(data)
         .map_err(|_| PnAnnounceParseError::InvalidMsgpack)?;
@@ -91,13 +94,13 @@ pub fn validate_pn_announce_data(data: &[u8]) -> Result<(), PnAnnounceParseError
     if values.len() < 7 {
         return Err(PnAnnounceParseError::InsufficientPeerData);
     }
-    if value_to_i64(&values[1]).is_none() {
+    if !python_int_accepts(&values[1]) {
         return Err(PnAnnounceParseError::InvalidTimebase);
     }
     if !matches!(values[2], rmpv::Value::Boolean(_)) {
         return Err(PnAnnounceParseError::IndeterminatePropagationNodeStatus);
     }
-    if value_to_i64(&values[3]).is_none() || value_to_i64(&values[4]).is_none() {
+    if !python_int_accepts(&values[3]) || !python_int_accepts(&values[4]) {
         return Err(PnAnnounceParseError::InvalidTransferOrSyncLimit);
     }
     check_cost_triple(&values[PN_COSTS_SLOT])?;
@@ -142,6 +145,18 @@ fn pn_cost_values(data: &[u8]) -> Option<alloc::vec::Vec<rmpv::Value>> {
     match values.swap_remove(slot) {
         rmpv::Value::Array(costs) => Some(costs),
         _ => None,
+    }
+}
+
+/// Whether Python's `int(value)` accepts a msgpack value: integers, booleans,
+/// finite floats (truncated) and strings holding an integer.
+fn python_int_accepts(value: &rmpv::Value) -> bool {
+    match value {
+        rmpv::Value::Boolean(_) => true,
+        rmpv::Value::String(text) => {
+            text.as_str().is_some_and(|text| text.trim().parse::<i128>().is_ok())
+        }
+        other => value_to_i64(other).is_some() || number_as_f64(other).is_some(),
     }
 }
 

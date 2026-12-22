@@ -43,7 +43,7 @@ fn propagation_ingest_accepts_reference_cost_16_stamp() {
     let payload = stamped_propagation_payload(&lxm_data, 16);
 
     let result = daemon
-        .ingest_propagation_payload_bytes_at_cost(&payload, Some(&transient_id), 16)
+        .ingest_propagation_payload_bytes_at_cost(&payload, Some(&transient_id), crate::PropagationCost::from_integer(16))
         .expect("cost-16 reference propagation stamp should ingest");
 
     assert_eq!(result, transient_id);

@@ -149,3 +149,59 @@ fn propagation_announce_with_a_malformed_slot_seven_is_invalid() {
     assert_eq!(validate_pn_announce_data(&text), Err(PnAnnounceParseError::InvalidStampCostValues));
     assert_eq!(pn_stamp_cost_from_app_data(Some(&text)), None);
 }
+
+/// `LXMRouter.get_propagation_node_app_data` in LXMF 1.3.2 (`15ca16f`) with
+/// the default costs and the limits `lxmd` reads with `as_float` (256.0 and
+/// 10240.0), at timebase 1766000000: `[False, 1766000000, True, 256.0,
+/// 10240.0, [23, 3, 24], {impl: "lxmd", version: "1.3.2"}, [22.5, 3.0,
+/// 23.2]]`. Generated with the pinned reference; Python validates it.
+const LXMF_1_3_2_PN_APP_DATA: &str = "98c2ce69430580c3cb4070000000000000cb40c40000000000009317031882ccfea46c786d6400a5312e332e3293cb4036800000000000cb4008000000000000cb4037333333333333";
+
+#[test]
+fn propagation_announce_from_lxmf_1_3_2_with_float_limits_is_valid() {
+    let data = hex::decode(LXMF_1_3_2_PN_APP_DATA).expect("hex");
+    assert_eq!(validate_pn_announce_data(&data), Ok(()));
+    assert_eq!(pn_stamp_cost_from_app_data(Some(&data)), Some(23));
+    assert_eq!(
+        pn_stamp_costs_value_from_app_data(Some(&data)),
+        Some(PnStampCosts {
+            stamp_cost: cost(22.5),
+            flexibility: cost(3.0),
+            peering_cost: cost(23.2),
+        })
+    );
+}
+
+#[test]
+fn propagation_announce_limits_follow_python_int() {
+    let with_limits = |transfer: Value, sync: Value| {
+        let values = vec![
+            Value::Boolean(false),
+            Value::from(1_766_000_000_i64),
+            Value::Boolean(true),
+            transfer,
+            sync,
+            triple(Value::from(16), Value::from(3), Value::from(18)),
+            Value::Map(Vec::new()),
+        ];
+        encode(&Value::Array(values))
+    };
+    for (transfer, sync) in [
+        (Value::F64(0.38), Value::F64(10240.5)),
+        (Value::Boolean(true), Value::from(10240)),
+        (Value::from("256"), Value::from(" 10240 ")),
+    ] {
+        assert_eq!(validate_pn_announce_data(&with_limits(transfer, sync)), Ok(()));
+    }
+    for (transfer, sync) in [
+        (Value::F64(f64::NAN), Value::from(10240)),
+        (Value::from(256), Value::F64(f64::INFINITY)),
+        (Value::from("256.0"), Value::from(10240)),
+        (Value::Nil, Value::from(10240)),
+    ] {
+        assert_eq!(
+            validate_pn_announce_data(&with_limits(transfer, sync)),
+            Err(PnAnnounceParseError::InvalidTransferOrSyncLimit)
+        );
+    }
+}

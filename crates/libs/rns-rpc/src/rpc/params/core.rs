@@ -171,9 +171,9 @@ struct PropagationEnableParams {
     #[serde(default)]
     store_root: Option<String>,
     #[serde(default)]
-    target_cost: Option<u32>,
+    target_cost: Option<PropagationCost>,
     #[serde(default)]
-    stamp_cost_flexibility: Option<u32>,
+    stamp_cost_flexibility: Option<PropagationCost>,
     #[serde(default)]
     message_storage_limit_mb: Option<u64>,
     #[serde(default)]
@@ -207,9 +207,9 @@ struct PropagationEnableParams {
     #[serde(default)]
     retain_synced_on_node: Option<bool>,
     #[serde(default)]
-    peering_cost: Option<u32>,
+    peering_cost: Option<PropagationCost>,
     #[serde(default)]
-    remote_peering_cost_max: Option<u32>,
+    remote_peering_cost_max: Option<PropagationCost>,
     #[serde(default)]
     control_allowed: Option<Vec<String>>,
 }

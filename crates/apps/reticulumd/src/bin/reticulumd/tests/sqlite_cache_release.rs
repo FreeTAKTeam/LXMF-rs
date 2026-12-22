@@ -11,9 +11,10 @@ async fn sqlite_cache_release_timer_preserves_manual_and_disabled_paths() {
         None,
         500,
         500,
-        16,
-        3,
-        0,
+        rns_rpc::PropagationCost::from_integer(16),
+        rns_rpc::PropagationCost::from_integer(3),
+        rns_rpc::PropagationCost::ZERO,
+        rns_rpc::PropagationCost::DEFAULT_MAX_PEERING,
         Vec::new(),
         Some(64),
         100,
@@ -23,7 +24,7 @@ async fn sqlite_cache_release_timer_preserves_manual_and_disabled_paths() {
         10,
         300,
     );
-    daemon.set_propagation_state(false, None, 16);
+    daemon.set_propagation_state(false, None, rns_rpc::PropagationCost::from_integer(16));
     let releases =
         || daemon.metrics_snapshot()["storage"]["maintenance"]["sqlite_cache_release"].clone();
     bootstrap::spawn_storage_maintenance(std::sync::Arc::clone(&daemon));
@@ -36,7 +37,7 @@ async fn sqlite_cache_release_timer_preserves_manual_and_disabled_paths() {
 
     daemon.maintain_propagation_storage().expect("manual maintenance");
     assert_eq!(releases()["attempts_total"], 0, "manual behavior is unchanged");
-    daemon.set_propagation_state(true, None, 16);
+    daemon.set_propagation_state(true, None, rns_rpc::PropagationCost::from_integer(16));
     tokio::time::advance(std::time::Duration::from_secs(1)).await;
     tokio::task::yield_now().await;
     tokio::time::advance(std::time::Duration::from_secs(300)).await;
@@ -56,7 +57,7 @@ async fn sqlite_cache_release_timer_preserves_manual_and_disabled_paths() {
     for phase in ["expiry", "quota", "payload"] {
         assert_eq!(phases[phase]["runs_total"], 2, "release follows every original phase");
     }
-    daemon.set_propagation_state(false, None, 16);
+    daemon.set_propagation_state(false, None, rns_rpc::PropagationCost::from_integer(16));
     tokio::time::advance(std::time::Duration::from_secs(600)).await;
     for _ in 0..100 {
         tokio::task::yield_now().await;

@@ -9,9 +9,10 @@ impl RpcDaemon {
         node_announce_interval_secs: Option<u64>,
         transfer_limit_kb: u32,
         sync_limit_kb: u32,
-        stamp_cost: u32,
-        stamp_cost_flexibility: u32,
-        peering_cost: u32,
+        stamp_cost: PropagationCost,
+        stamp_cost_flexibility: PropagationCost,
+        peering_cost: PropagationCost,
+        remote_peering_cost_max: PropagationCost,
         control_allowed: Vec<String>,
         message_storage_limit_mb: Option<u64>,
         peer_entry_limit: u64,
@@ -32,6 +33,7 @@ impl RpcDaemon {
         guard.target_cost = stamp_cost;
         guard.stamp_cost_flexibility = stamp_cost_flexibility;
         guard.peering_cost = Some(peering_cost);
+        guard.remote_peering_cost_max = Some(remote_peering_cost_max);
         guard.control_allowed = control_allowed;
         guard.message_storage_limit_mb = message_storage_limit_mb;
         guard.peer_entry_limit = peer_entry_limit.max(1);

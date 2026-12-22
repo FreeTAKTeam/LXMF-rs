@@ -1029,15 +1029,15 @@ pub lxmf_sdk::domain::PropagationEnableRequest::enabled: bool
 pub lxmf_sdk::domain::PropagationEnableRequest::from_static_only: core::option::Option<bool>
 pub lxmf_sdk::domain::PropagationEnableRequest::max_peers: core::option::Option<u32>
 pub lxmf_sdk::domain::PropagationEnableRequest::message_storage_limit_mb: core::option::Option<u64>
-pub lxmf_sdk::domain::PropagationEnableRequest::peering_cost: core::option::Option<u32>
+pub lxmf_sdk::domain::PropagationEnableRequest::peering_cost: core::option::Option<f64>
 pub lxmf_sdk::domain::PropagationEnableRequest::propagation_limit: core::option::Option<u32>
-pub lxmf_sdk::domain::PropagationEnableRequest::remote_peering_cost_max: core::option::Option<u32>
+pub lxmf_sdk::domain::PropagationEnableRequest::remote_peering_cost_max: core::option::Option<f64>
 pub lxmf_sdk::domain::PropagationEnableRequest::retain_synced_on_node: core::option::Option<bool>
-pub lxmf_sdk::domain::PropagationEnableRequest::stamp_cost_flexibility: core::option::Option<u32>
+pub lxmf_sdk::domain::PropagationEnableRequest::stamp_cost_flexibility: core::option::Option<f64>
 pub lxmf_sdk::domain::PropagationEnableRequest::static_peers: core::option::Option<alloc::vec::Vec<alloc::string::String>>
 pub lxmf_sdk::domain::PropagationEnableRequest::store_root: core::option::Option<alloc::string::String>
 pub lxmf_sdk::domain::PropagationEnableRequest::sync_limit: core::option::Option<u32>
-pub lxmf_sdk::domain::PropagationEnableRequest::target_cost: core::option::Option<u32>
+pub lxmf_sdk::domain::PropagationEnableRequest::target_cost: core::option::Option<f64>
 #[non_exhaustive] pub struct lxmf_sdk::domain::PropagationFetchRequest
 pub lxmf_sdk::domain::PropagationFetchRequest::transient_id: alloc::string::String
 #[non_exhaustive] pub struct lxmf_sdk::domain::PropagationFetchResult
@@ -1069,9 +1069,9 @@ pub lxmf_sdk::domain::PropagationNodeConfig::node_announce_at_start: bool
 pub lxmf_sdk::domain::PropagationNodeConfig::node_announce_interval_secs: core::option::Option<u64>
 pub lxmf_sdk::domain::PropagationNodeConfig::peer_announce_at_start: bool
 pub lxmf_sdk::domain::PropagationNodeConfig::peer_announce_interval_secs: core::option::Option<u64>
-pub lxmf_sdk::domain::PropagationNodeConfig::peering_cost: u32
-pub lxmf_sdk::domain::PropagationNodeConfig::stamp_cost: u32
-pub lxmf_sdk::domain::PropagationNodeConfig::stamp_cost_flexibility: u32
+pub lxmf_sdk::domain::PropagationNodeConfig::peering_cost: f64
+pub lxmf_sdk::domain::PropagationNodeConfig::stamp_cost: f64
+pub lxmf_sdk::domain::PropagationNodeConfig::stamp_cost_flexibility: f64
 pub lxmf_sdk::domain::PropagationNodeConfig::sync_limit_kb: u32
 pub lxmf_sdk::domain::PropagationNodeConfig::transfer_limit_kb: u32
 impl core::default::Default for lxmf_sdk::domain::PropagationNodeConfig
@@ -1159,12 +1159,12 @@ pub lxmf_sdk::domain::PropagationPeerSyncResult::postpone_reason: core::option::
 pub lxmf_sdk::domain::PropagationPeerSyncResult::postponed: bool
 pub lxmf_sdk::domain::PropagationPeerSyncResult::propagation: serde_json::value::Value
 pub lxmf_sdk::domain::PropagationPeerSyncResult::queue: lxmf_sdk::domain::PropagationPeerQueueSnapshot
-pub lxmf_sdk::domain::PropagationPeerSyncResult::stamp_cost_flexibility: core::option::Option<u64>
+pub lxmf_sdk::domain::PropagationPeerSyncResult::stamp_cost_flexibility: core::option::Option<f64>
 pub lxmf_sdk::domain::PropagationPeerSyncResult::status_type: core::option::Option<alloc::string::String>
 pub lxmf_sdk::domain::PropagationPeerSyncResult::sync_backoff: core::option::Option<u64>
 pub lxmf_sdk::domain::PropagationPeerSyncResult::sync_limit: core::option::Option<u64>
 pub lxmf_sdk::domain::PropagationPeerSyncResult::synced: bool
-pub lxmf_sdk::domain::PropagationPeerSyncResult::target_stamp_cost: core::option::Option<u64>
+pub lxmf_sdk::domain::PropagationPeerSyncResult::target_stamp_cost: core::option::Option<f64>
 pub lxmf_sdk::domain::PropagationPeerSyncResult::timed_out: bool
 pub lxmf_sdk::domain::PropagationPeerSyncResult::transfer_limit: core::option::Option<u64>
 impl<'de> serde_core::de::Deserialize<'de> for lxmf_sdk::domain::PropagationPeerSyncResult
@@ -1188,22 +1188,22 @@ pub lxmf_sdk::domain::PropagationRecoveryStateResult::last_sync_started: core::o
 pub lxmf_sdk::domain::PropagationRecoveryStateResult::max_peers: core::option::Option<u64>
 pub lxmf_sdk::domain::PropagationRecoveryStateResult::message_storage_limit_mb: core::option::Option<u64>
 pub lxmf_sdk::domain::PropagationRecoveryStateResult::next_sync_attempt: core::option::Option<i64>
-pub lxmf_sdk::domain::PropagationRecoveryStateResult::peering_cost: core::option::Option<u64>
+pub lxmf_sdk::domain::PropagationRecoveryStateResult::peering_cost: core::option::Option<f64>
 pub lxmf_sdk::domain::PropagationRecoveryStateResult::propagation: serde_json::value::Value
 pub lxmf_sdk::domain::PropagationRecoveryStateResult::propagation_limit: core::option::Option<u64>
 pub lxmf_sdk::domain::PropagationRecoveryStateResult::queue_depth: u64
-pub lxmf_sdk::domain::PropagationRecoveryStateResult::remote_peering_cost_max: core::option::Option<u64>
+pub lxmf_sdk::domain::PropagationRecoveryStateResult::remote_peering_cost_max: core::option::Option<f64>
 pub lxmf_sdk::domain::PropagationRecoveryStateResult::retain_synced_on_node: core::option::Option<bool>
 pub lxmf_sdk::domain::PropagationRecoveryStateResult::retry_count: u64
 pub lxmf_sdk::domain::PropagationRecoveryStateResult::selected_node: core::option::Option<alloc::string::String>
-pub lxmf_sdk::domain::PropagationRecoveryStateResult::stamp_cost_flexibility: core::option::Option<u64>
+pub lxmf_sdk::domain::PropagationRecoveryStateResult::stamp_cost_flexibility: core::option::Option<f64>
 pub lxmf_sdk::domain::PropagationRecoveryStateResult::state_name: core::option::Option<alloc::string::String>
 pub lxmf_sdk::domain::PropagationRecoveryStateResult::static_peers: alloc::vec::Vec<alloc::string::String>
 pub lxmf_sdk::domain::PropagationRecoveryStateResult::store_root: core::option::Option<alloc::string::String>
 pub lxmf_sdk::domain::PropagationRecoveryStateResult::sync_limit: core::option::Option<u64>
 pub lxmf_sdk::domain::PropagationRecoveryStateResult::sync_progress: core::option::Option<f64>
 pub lxmf_sdk::domain::PropagationRecoveryStateResult::sync_state: u32
-pub lxmf_sdk::domain::PropagationRecoveryStateResult::target_cost: core::option::Option<u64>
+pub lxmf_sdk::domain::PropagationRecoveryStateResult::target_cost: core::option::Option<f64>
 pub lxmf_sdk::domain::PropagationRecoveryStateResult::timed_out: bool
 pub lxmf_sdk::domain::PropagationRecoveryStateResult::timestamp: core::option::Option<i64>
 pub lxmf_sdk::domain::PropagationRecoveryStateResult::total_ingested: u64
@@ -1215,12 +1215,12 @@ pub lxmf_sdk::domain::PropagationRemoteClientStats::received: core::option::Opti
 pub lxmf_sdk::domain::PropagationRemoteClientStats::served: core::option::Option<u64>
 #[non_exhaustive] pub struct lxmf_sdk::domain::PropagationRemoteLimitStats
 pub lxmf_sdk::domain::PropagationRemoteLimitStats::delivery_limit: core::option::Option<u64>
-pub lxmf_sdk::domain::PropagationRemoteLimitStats::max_peering_cost: core::option::Option<u64>
-pub lxmf_sdk::domain::PropagationRemoteLimitStats::peering_cost: core::option::Option<u64>
+pub lxmf_sdk::domain::PropagationRemoteLimitStats::max_peering_cost: core::option::Option<f64>
+pub lxmf_sdk::domain::PropagationRemoteLimitStats::peering_cost: core::option::Option<f64>
 pub lxmf_sdk::domain::PropagationRemoteLimitStats::propagation_limit: core::option::Option<u64>
-pub lxmf_sdk::domain::PropagationRemoteLimitStats::stamp_cost_flexibility: core::option::Option<u64>
+pub lxmf_sdk::domain::PropagationRemoteLimitStats::stamp_cost_flexibility: core::option::Option<f64>
 pub lxmf_sdk::domain::PropagationRemoteLimitStats::sync_limit: core::option::Option<u64>
-pub lxmf_sdk::domain::PropagationRemoteLimitStats::target_stamp_cost: core::option::Option<u64>
+pub lxmf_sdk::domain::PropagationRemoteLimitStats::target_stamp_cost: core::option::Option<f64>
 #[non_exhaustive] pub struct lxmf_sdk::domain::PropagationRemoteMessageStoreStats
 pub lxmf_sdk::domain::PropagationRemoteMessageStoreStats::bytes: core::option::Option<u64>
 pub lxmf_sdk::domain::PropagationRemoteMessageStoreStats::count: core::option::Option<u64>
@@ -3017,15 +3017,15 @@ pub lxmf_sdk::PropagationEnableRequest::enabled: bool
 pub lxmf_sdk::PropagationEnableRequest::from_static_only: core::option::Option<bool>
 pub lxmf_sdk::PropagationEnableRequest::max_peers: core::option::Option<u32>
 pub lxmf_sdk::PropagationEnableRequest::message_storage_limit_mb: core::option::Option<u64>
-pub lxmf_sdk::PropagationEnableRequest::peering_cost: core::option::Option<u32>
+pub lxmf_sdk::PropagationEnableRequest::peering_cost: core::option::Option<f64>
 pub lxmf_sdk::PropagationEnableRequest::propagation_limit: core::option::Option<u32>
-pub lxmf_sdk::PropagationEnableRequest::remote_peering_cost_max: core::option::Option<u32>
+pub lxmf_sdk::PropagationEnableRequest::remote_peering_cost_max: core::option::Option<f64>
 pub lxmf_sdk::PropagationEnableRequest::retain_synced_on_node: core::option::Option<bool>
-pub lxmf_sdk::PropagationEnableRequest::stamp_cost_flexibility: core::option::Option<u32>
+pub lxmf_sdk::PropagationEnableRequest::stamp_cost_flexibility: core::option::Option<f64>
 pub lxmf_sdk::PropagationEnableRequest::static_peers: core::option::Option<alloc::vec::Vec<alloc::string::String>>
 pub lxmf_sdk::PropagationEnableRequest::store_root: core::option::Option<alloc::string::String>
 pub lxmf_sdk::PropagationEnableRequest::sync_limit: core::option::Option<u32>
-pub lxmf_sdk::PropagationEnableRequest::target_cost: core::option::Option<u32>
+pub lxmf_sdk::PropagationEnableRequest::target_cost: core::option::Option<f64>
 #[non_exhaustive] pub struct lxmf_sdk::PropagationFetchRequest
 pub lxmf_sdk::PropagationFetchRequest::transient_id: alloc::string::String
 #[non_exhaustive] pub struct lxmf_sdk::PropagationFetchResult
@@ -3057,9 +3057,9 @@ pub lxmf_sdk::PropagationNodeConfig::node_announce_at_start: bool
 pub lxmf_sdk::PropagationNodeConfig::node_announce_interval_secs: core::option::Option<u64>
 pub lxmf_sdk::PropagationNodeConfig::peer_announce_at_start: bool
 pub lxmf_sdk::PropagationNodeConfig::peer_announce_interval_secs: core::option::Option<u64>
-pub lxmf_sdk::PropagationNodeConfig::peering_cost: u32
-pub lxmf_sdk::PropagationNodeConfig::stamp_cost: u32
-pub lxmf_sdk::PropagationNodeConfig::stamp_cost_flexibility: u32
+pub lxmf_sdk::PropagationNodeConfig::peering_cost: f64
+pub lxmf_sdk::PropagationNodeConfig::stamp_cost: f64
+pub lxmf_sdk::PropagationNodeConfig::stamp_cost_flexibility: f64
 pub lxmf_sdk::PropagationNodeConfig::sync_limit_kb: u32
 pub lxmf_sdk::PropagationNodeConfig::transfer_limit_kb: u32
 impl core::default::Default for lxmf_sdk::domain::PropagationNodeConfig
@@ -3126,12 +3126,12 @@ pub lxmf_sdk::PropagationPeerSyncResult::postpone_reason: core::option::Option<a
 pub lxmf_sdk::PropagationPeerSyncResult::postponed: bool
 pub lxmf_sdk::PropagationPeerSyncResult::propagation: serde_json::value::Value
 pub lxmf_sdk::PropagationPeerSyncResult::queue: lxmf_sdk::domain::PropagationPeerQueueSnapshot
-pub lxmf_sdk::PropagationPeerSyncResult::stamp_cost_flexibility: core::option::Option<u64>
+pub lxmf_sdk::PropagationPeerSyncResult::stamp_cost_flexibility: core::option::Option<f64>
 pub lxmf_sdk::PropagationPeerSyncResult::status_type: core::option::Option<alloc::string::String>
 pub lxmf_sdk::PropagationPeerSyncResult::sync_backoff: core::option::Option<u64>
 pub lxmf_sdk::PropagationPeerSyncResult::sync_limit: core::option::Option<u64>
 pub lxmf_sdk::PropagationPeerSyncResult::synced: bool
-pub lxmf_sdk::PropagationPeerSyncResult::target_stamp_cost: core::option::Option<u64>
+pub lxmf_sdk::PropagationPeerSyncResult::target_stamp_cost: core::option::Option<f64>
 pub lxmf_sdk::PropagationPeerSyncResult::timed_out: bool
 pub lxmf_sdk::PropagationPeerSyncResult::transfer_limit: core::option::Option<u64>
 impl<'de> serde_core::de::Deserialize<'de> for lxmf_sdk::domain::PropagationPeerSyncResult
@@ -3155,22 +3155,22 @@ pub lxmf_sdk::PropagationRecoveryStateResult::last_sync_started: core::option::O
 pub lxmf_sdk::PropagationRecoveryStateResult::max_peers: core::option::Option<u64>
 pub lxmf_sdk::PropagationRecoveryStateResult::message_storage_limit_mb: core::option::Option<u64>
 pub lxmf_sdk::PropagationRecoveryStateResult::next_sync_attempt: core::option::Option<i64>
-pub lxmf_sdk::PropagationRecoveryStateResult::peering_cost: core::option::Option<u64>
+pub lxmf_sdk::PropagationRecoveryStateResult::peering_cost: core::option::Option<f64>
 pub lxmf_sdk::PropagationRecoveryStateResult::propagation: serde_json::value::Value
 pub lxmf_sdk::PropagationRecoveryStateResult::propagation_limit: core::option::Option<u64>
 pub lxmf_sdk::PropagationRecoveryStateResult::queue_depth: u64
-pub lxmf_sdk::PropagationRecoveryStateResult::remote_peering_cost_max: core::option::Option<u64>
+pub lxmf_sdk::PropagationRecoveryStateResult::remote_peering_cost_max: core::option::Option<f64>
 pub lxmf_sdk::PropagationRecoveryStateResult::retain_synced_on_node: core::option::Option<bool>
 pub lxmf_sdk::PropagationRecoveryStateResult::retry_count: u64
 pub lxmf_sdk::PropagationRecoveryStateResult::selected_node: core::option::Option<alloc::string::String>
-pub lxmf_sdk::PropagationRecoveryStateResult::stamp_cost_flexibility: core::option::Option<u64>
+pub lxmf_sdk::PropagationRecoveryStateResult::stamp_cost_flexibility: core::option::Option<f64>
 pub lxmf_sdk::PropagationRecoveryStateResult::state_name: core::option::Option<alloc::string::String>
 pub lxmf_sdk::PropagationRecoveryStateResult::static_peers: alloc::vec::Vec<alloc::string::String>
 pub lxmf_sdk::PropagationRecoveryStateResult::store_root: core::option::Option<alloc::string::String>
 pub lxmf_sdk::PropagationRecoveryStateResult::sync_limit: core::option::Option<u64>
 pub lxmf_sdk::PropagationRecoveryStateResult::sync_progress: core::option::Option<f64>
 pub lxmf_sdk::PropagationRecoveryStateResult::sync_state: u32
-pub lxmf_sdk::PropagationRecoveryStateResult::target_cost: core::option::Option<u64>
+pub lxmf_sdk::PropagationRecoveryStateResult::target_cost: core::option::Option<f64>
 pub lxmf_sdk::PropagationRecoveryStateResult::timed_out: bool
 pub lxmf_sdk::PropagationRecoveryStateResult::timestamp: core::option::Option<i64>
 pub lxmf_sdk::PropagationRecoveryStateResult::total_ingested: u64
@@ -3182,12 +3182,12 @@ pub lxmf_sdk::PropagationRemoteClientStats::received: core::option::Option<u64>
 pub lxmf_sdk::PropagationRemoteClientStats::served: core::option::Option<u64>
 #[non_exhaustive] pub struct lxmf_sdk::PropagationRemoteLimitStats
 pub lxmf_sdk::PropagationRemoteLimitStats::delivery_limit: core::option::Option<u64>
-pub lxmf_sdk::PropagationRemoteLimitStats::max_peering_cost: core::option::Option<u64>
-pub lxmf_sdk::PropagationRemoteLimitStats::peering_cost: core::option::Option<u64>
+pub lxmf_sdk::PropagationRemoteLimitStats::max_peering_cost: core::option::Option<f64>
+pub lxmf_sdk::PropagationRemoteLimitStats::peering_cost: core::option::Option<f64>
 pub lxmf_sdk::PropagationRemoteLimitStats::propagation_limit: core::option::Option<u64>
-pub lxmf_sdk::PropagationRemoteLimitStats::stamp_cost_flexibility: core::option::Option<u64>
+pub lxmf_sdk::PropagationRemoteLimitStats::stamp_cost_flexibility: core::option::Option<f64>
 pub lxmf_sdk::PropagationRemoteLimitStats::sync_limit: core::option::Option<u64>
-pub lxmf_sdk::PropagationRemoteLimitStats::target_stamp_cost: core::option::Option<u64>
+pub lxmf_sdk::PropagationRemoteLimitStats::target_stamp_cost: core::option::Option<f64>
 #[non_exhaustive] pub struct lxmf_sdk::PropagationRemoteMessageStoreStats
 pub lxmf_sdk::PropagationRemoteMessageStoreStats::bytes: core::option::Option<u64>
 pub lxmf_sdk::PropagationRemoteMessageStoreStats::count: core::option::Option<u64>

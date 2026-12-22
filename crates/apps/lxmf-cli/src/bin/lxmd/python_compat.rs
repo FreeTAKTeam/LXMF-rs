@@ -105,9 +105,10 @@ pub(crate) fn apply_python_compat_config(
         rpc_client::rpc_call(
             rpc_addr,
             "stamp_policy_set",
+            // The daemon's stamp policy holds whole costs.
             Some(json!({
-                "target_cost": compat.propagation_stamp_cost_target,
-                "flexibility": compat.propagation_stamp_cost_flexibility,
+                "target_cost": compat.propagation_stamp_cost_target.map(ceil_cost),
+                "flexibility": compat.propagation_stamp_cost_flexibility.map(ceil_cost),
             })),
         )?;
     }
@@ -123,7 +124,8 @@ pub(crate) fn apply_python_compat_config(
                     .config_dir
                     .as_ref()
                     .map(|path| path.join("storage").display().to_string()),
-                "target_cost": compat.propagation_stamp_cost_target,
+                "target_cost": compat.propagation_stamp_cost_target.map(raise_to_min_target),
+                "stamp_cost_flexibility": compat.propagation_stamp_cost_flexibility,
                 "message_storage_limit_mb": compat.message_storage_limit_mb,
                 "autopeer": compat.autopeer,
                 "autopeer_maxdepth": compat.autopeer_maxdepth,
@@ -143,4 +145,38 @@ pub(crate) fn apply_python_compat_config(
     }
 
     Ok(())
+}
+
+/// `LXMRouter.PROPAGATION_COST_MIN`: `lxmd` and `LXMRouter` raise a lower
+/// configured propagation stamp target to it.
+const PROPAGATION_COST_MIN: f64 = 13.0;
+
+fn raise_to_min_target(cost: f64) -> f64 {
+    cost.max(PROPAGATION_COST_MIN)
+}
+
+/// A non-negative finite cost rounded up to the whole number a stamp mined to
+/// it meets.
+fn ceil_cost(cost: f64) -> u32 {
+    // `parse_python_cost` only keeps finite, non-negative costs; the stamp
+    // cost cap keeps them far below `u32::MAX`.
+    cost.ceil().min(f64::from(u32::MAX)) as u32
+}
+
+#[cfg(test)]
+mod cost_tests {
+    use super::*;
+
+    #[test]
+    fn propagation_target_is_raised_to_the_lxmf_minimum() {
+        assert_eq!(raise_to_min_target(0.0), 13.0);
+        assert_eq!(raise_to_min_target(22.5), 22.5);
+    }
+
+    #[test]
+    fn whole_policy_costs_round_up() {
+        assert_eq!(ceil_cost(22.5), 23);
+        assert_eq!(ceil_cost(3.0), 3);
+        assert_eq!(ceil_cost(0.0), 0);
+    }
 }

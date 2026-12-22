@@ -1,6 +1,19 @@
 use super::*;
 use serde_json::Number;
 
+/// A propagation cost from the daemon status as Python `lxmd` reports it: the
+/// configured number (fractional since LXMF 1.3.2), or the LXMF 1.3.2
+/// default when unset. A zero target means no propagation node is
+/// configured, which Python never reports.
+fn status_cost(propagation: &Value, key: &str, default: rns_rpc::PropagationCost) -> Value {
+    let cost = propagation
+        .get(key)
+        .and_then(|value| serde_json::from_value::<rns_rpc::PropagationCost>(value.clone()).ok())
+        .filter(|cost| key != "target_cost" || !cost.is_zero())
+        .unwrap_or(default);
+    serde_json::to_value(cost).unwrap_or(Value::Null)
+}
+
 pub(super) fn compose_python_status(
     daemon: &RpcDaemon,
     control: &PropagationControlContext,
@@ -156,10 +169,10 @@ pub(super) fn compose_python_status(
         "delivery_limit": propagation.get("delivery_limit").and_then(Value::as_u64).unwrap_or(1000),
         "propagation_limit": propagation.get("propagation_limit").and_then(Value::as_u64).unwrap_or(256),
         "sync_limit": propagation.get("sync_limit").and_then(Value::as_u64).unwrap_or(10240),
-        "target_stamp_cost": propagation.get("target_cost").and_then(Value::as_u64).unwrap_or(16),
-        "stamp_cost_flexibility": propagation.get("stamp_cost_flexibility").and_then(Value::as_u64).unwrap_or(3),
-        "peering_cost": propagation.get("peering_cost").and_then(Value::as_u64).unwrap_or(18),
-        "max_peering_cost": propagation.get("remote_peering_cost_max").and_then(Value::as_u64).unwrap_or(26),
+        "target_stamp_cost": status_cost(&propagation, "target_cost", rns_rpc::PropagationCost::DEFAULT_TARGET),
+        "stamp_cost_flexibility": status_cost(&propagation, "stamp_cost_flexibility", rns_rpc::PropagationCost::DEFAULT_FLEXIBILITY),
+        "peering_cost": status_cost(&propagation, "peering_cost", rns_rpc::PropagationCost::DEFAULT_PEERING),
+        "max_peering_cost": status_cost(&propagation, "remote_peering_cost_max", rns_rpc::PropagationCost::DEFAULT_MAX_PEERING),
         "autopeer": propagation.get("autopeer").and_then(Value::as_bool).unwrap_or(true),
         "autopeer_maxdepth": propagation.get("autopeer_maxdepth").and_then(Value::as_u64).unwrap_or(6),
         "from_static_only": propagation.get("from_static_only").and_then(Value::as_bool).unwrap_or(false),
