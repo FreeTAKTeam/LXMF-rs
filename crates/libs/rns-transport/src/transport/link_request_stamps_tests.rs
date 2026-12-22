@@ -198,3 +198,63 @@ async fn a_destination_link_cost_is_what_its_stamped_announce_carries() {
     let (emission, _) = handler.stamp_emission(&other).expect("stamping on");
     assert_eq!(emission.link_cost, StampCost::LINK_REQUEST_COST);
 }
+
+/// #818: RNS 1.6.2 `ALWAYS_STAMP_LRS`. With no announced cost in memory (for
+/// example after a restart) a request is still stamped, to 12.5, which also
+/// meets the lower costs LXMF destinations announce.
+#[tokio::test]
+async fn network_stamp_emission_stamps_requests_without_an_announced_cost() {
+    let mut config =
+        TransportConfig::new("lr-always", &PrivateIdentity::new_from_rand(OsRng), true);
+    config.enable_network_stamp_emission(None);
+    let transport = Transport::new(config);
+    let destination = AddressHash::new([3; 16]);
+    assert_eq!(
+        transport.handler.lock().await.link_request_stamp_cost(&destination),
+        Some(StampCost::LINK_REQUEST_COST)
+    );
+}
+
+/// #818: RNS 1.6.2 drops unstamped announces, so a destination without a
+/// stamp yet announces at once and then again, stamped, as soon as its stamp
+/// is mined, rather than only at its next scheduled announce.
+#[tokio::test]
+async fn a_stamped_announce_follows_once_the_stamp_is_mined() {
+    use crate::destination_stamp::AnnounceStampEmission;
+    let mut config =
+        TransportConfig::new("announce-restamp", &PrivateIdentity::new_from_rand(OsRng), true);
+    let value = StampCost::from_cost(8.0).expect("cost");
+    config.set_announce_stamp_emission(Some(AnnounceStampEmission {
+        value,
+        ..AnnounceStampEmission::default()
+    }));
+    let transport = Transport::new(config);
+    let mut channel = transport
+        .iface_manager()
+        .lock()
+        .await
+        .new_channel_with_role(8, crate::iface::IfaceRole::Unicast);
+    let destination = transport
+        .add_destination(
+            PrivateIdentity::new_from_rand(OsRng),
+            DestinationName::new("lxmf", "restamp"),
+        )
+        .await;
+
+    transport.send_announce(&destination, Some(b"restamp".as_slice())).await;
+    let mut stamped = None;
+    for _ in 0..2 {
+        let announce = tokio::time::timeout(Duration::from_secs(30), channel.tx_channel.recv())
+            .await
+            .expect("announce sent")
+            .expect("announce")
+            .packet;
+        let info = DestinationAnnounce::validate_with_stamp_cost(&announce, value).expect("valid");
+        assert_eq!(info.app_data, b"restamp");
+        if info.stamp.is_valid() {
+            stamped = Some(());
+            break;
+        }
+    }
+    assert!(stamped.is_some(), "a stamped announce follows the unstamped first one");
+}

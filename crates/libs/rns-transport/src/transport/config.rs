@@ -153,6 +153,25 @@ impl TransportConfig {
     pub fn set_destination_stamp_store_path(&mut self, path: Option<PathBuf>) {
         self.announce_stamps.store_path = path;
     }
+
+    /// Emits every network stamp RNS 1.6.2 peers enforce by default
+    /// (`STAMP_DESTINATIONS`, `STAMP_PRS`, `STAMP_LRS` and `ALWAYS_STAMP_LRS`):
+    /// own announces at 25.0 with the default Link cost, own path requests at
+    /// 15.8, and every Link request at the destination's announced Link cost,
+    /// else 12.5. Mined destination stamps are kept under `stamp_store` when
+    /// given. Ingest enforcement is left as configured (#818).
+    pub fn enable_network_stamp_emission(&mut self, stamp_store: Option<PathBuf>) {
+        self.set_announce_stamp_emission(Some(AnnounceStampEmission::default()));
+        self.set_destination_stamp_store_path(stamp_store);
+        self.set_path_request_stamp_emission(Some(StampCost::PATH_REQUEST_VALUE));
+        let enforced = self.link_request_stamps.enforced;
+        self.set_link_request_stamps(LinkRequestStampSettings {
+            stamp_requests: true,
+            always: true,
+            enforced,
+            ..Default::default()
+        });
+    }
 }
 
 impl Default for TransportConfig {

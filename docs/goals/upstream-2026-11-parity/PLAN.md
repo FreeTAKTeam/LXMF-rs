@@ -128,13 +128,19 @@ The strict-stamp CI matrix now pins these two releases.
   cost; Rust mines to exact fractional costs but keeps the expanded
   workblocks, which LXMF 1.3.2 still accepts and 1.2.x/0.9.6 require, until
   upstream drops the legacy check.
-- RNS: the first announce of a destination is held until its stamp is
-  mined (piece 2b's unstamped first announce is dropped by 1.6.2 peers);
+- RNS: a destination with no stamp yet still announces unstamped at once
+  (Rust and pre-1.6.2 peers hear it without waiting) and now announces again,
+  stamped, as soon as its stamp is mined, instead of at its next scheduled
+  announce (1.6.2 peers drop the unstamped one; upstream holds it);
   `TransportConfig::enable_network_stamp_emission` turns on all emission
-  with `ALWAYS_STAMP_LRS`, used by `reticulumd` and the Rust tools; discovery
-  stamps are emitted non-expanded and the 20-round form is still accepted.
+  with `ALWAYS_STAMP_LRS`, used by `reticulumd`; discovery
+  ingest accepts the 1.6.2 non-expanded stamps before the 20-round ones,
+  while Rust keeps mining the 20-round form RNS 1.5.x requires.
 - Still open: ingest enforcement defaults and the `[stamps]` section
-  (piece 5), stamp code in `rns-embedded-*`, persisted announced Link costs
+  (piece 5), stamping in the Rust tools (`rncp`, `rnsh`, `rngit`, interop
+  node: needs a persistent stamp store, since mining 25.0 per run slowed the
+  tools' Python interop tests past their timeouts on CI), stamp code in
+  `rns-embedded-*`, persisted announced Link costs
   above 12.5 across restarts, the unstamped fallback after a Link request
   stamp search times out (upstream fails the Link), and LXMF 1.3.2 default
   propagation-node costs (22.5 / 23.2 / 31.5).
