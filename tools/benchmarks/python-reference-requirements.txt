@@ -1,0 +1,4 @@
+# Python packages for the pinned Python RNS/LXMF references in the cross-implementation
+# benchmark (#826). The reference code itself is checked out at the revisions pinned in
+# tools/benchmarks/cross-implementation.toml, not installed from PyPI.
+cryptography==51.0.1
