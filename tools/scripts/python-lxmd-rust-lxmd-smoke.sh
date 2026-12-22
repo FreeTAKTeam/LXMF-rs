@@ -1809,12 +1809,15 @@ if [[ "${COMPAT_CASE}" == "rns_path_request_python_to_rust" ]]; then
   # announce to its local clients within PATHFINDER_RW (0.5 s) and retries
   # PATHFINDER_G (5 s) later, which would hand the helper below the path it
   # is meant to request at whatever moment mining ends. Let both go out
-  # before the helper connects.
-  if ! wait_for_file_pattern "${RUST_LXMD_LOG}" "mined announce stamp for /${RUST_DELIVERY_HASH}/" "${STAMP_MINING_TIMEOUT_SECS:-300}"; then
-    echo "Rust did not mine the delivery announce stamp before the Python path request case" >&2
-    exit 1
+  # before the helper connects. A Rust node started from the strict-stamp
+  # fixture already has its stamp, mines nothing and sends no second announce.
+  if [[ "${RUST_STAMPS_SEEDED}" != "1" ]]; then
+    if ! wait_for_file_pattern "${RUST_LXMD_LOG}" "mined announce stamp for /${RUST_DELIVERY_HASH}/" "${STAMP_MINING_TIMEOUT_SECS:-300}"; then
+      echo "Rust did not mine the delivery announce stamp before the Python path request case" >&2
+      exit 1
+    fi
+    sleep "${STAMPED_ANNOUNCE_SETTLE_SECS:-8}"
   fi
-  sleep "${STAMPED_ANNOUNCE_SETTLE_SECS:-8}"
 
   PYTHON_PATH_REQUEST_RESULT="$(request_python_destination_path_json "${RUST_DELIVERY_HASH}" "${PATH_DISCOVERY_TIMEOUT_SECS}" "${PATH_DISCOVERY_QUIET_SECS}")"
   # The helper stamps request and arrival itself, excluding its Reticulum startup.
