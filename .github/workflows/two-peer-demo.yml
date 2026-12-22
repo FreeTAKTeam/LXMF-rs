@@ -1,0 +1,118 @@
+name: Two-peer demo
+
+# Runs the documented five-minute demo (examples/two-peer-demo) the way a new
+# developer does: download the published release, verify its checksum, start
+# two loopback peers, check an encrypted delivery with its receipt and an
+# offline recovery. A second job builds the standalone Rust consumer against
+# the published crates and sends through the demo's sender. See #829.
+on:
+  pull_request:
+    paths:
+      - examples/two-peer-demo/**
+      - .github/workflows/two-peer-demo.yml
+  workflow_run:
+    workflows: ["Publish crates.io"]
+    types: [completed]
+  schedule:
+    - cron: "41 6 * * *"
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Release to run against (a version such as 0.19.0, or latest)
+        required: false
+        default: latest
+
+permissions:
+  contents: read
+
+concurrency:
+  group: two-peer-demo-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  demo:
+    name: Demo on published binaries (${{ matrix.platform }})
+    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux-x86_64
+            runner: ubuntu-latest
+          - platform: linux-aarch64
+            runner: ubuntu-24.04-arm
+          - platform: macos-aarch64
+            runner: macos-latest
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run the demo
+        env:
+          DEMO_RELEASE: ${{ inputs.release || 'latest' }}
+        run: |
+          examples/two-peer-demo/fabric-demo.sh --release "$DEMO_RELEASE" \
+            --report "$RUNNER_TEMP/demo-report.json"
+      - name: Check the five-minute budget and summarize
+        if: always()
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          report="$RUNNER_TEMP/demo-report.json"
+          if [[ ! -f "$report" ]]; then
+            echo "### Two-peer demo on $PLATFORM: no report (the demo did not start)" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          perl -MJSON::PP -e '
+            local $/; open my $fh, "<", $ARGV[0] or die; my $r = decode_json(<$fh>);
+            printf "### Two-peer demo on %s: %s in %.1f s\n\n", $ARGV[1], $r->{outcome}, $r->{total_ms} / 1000;
+            print "Release: $r->{release}\n\n";
+            print "Failure: $r->{detail}\n\n" if $r->{detail};
+            print "| Step | Time | Delivery mode | Duplicates | Encryption |\n|---|---:|---|---:|---|\n";
+            printf "| %s | %d ms | %s | %d | %s |\n", @{$_}{qw(step ms delivery_mode duplicates encryption)}
+              for @{ $r->{steps} };
+            exit(($r->{outcome} eq "passed" && $r->{total_ms} < 300000) ? 0 : 1);
+          ' "$report" "$PLATFORM" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: two-peer-demo-${{ matrix.platform }}
+          path: ${{ runner.temp }}/demo-report.json
+          if-no-files-found: ignore
+          retention-days: 30
+
+  consumer:
+    name: Standalone Rust consumer against the demo
+    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build the consumer from crates.io
+        run: cargo build --locked --manifest-path examples/two-peer-demo/consumer/Cargo.toml
+      - name: Send through the demo's sender
+        env:
+          DEMO_RELEASE: ${{ inputs.release || 'latest' }}
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/demo-hold.log"
+          examples/two-peer-demo/fabric-demo.sh --release "$DEMO_RELEASE" --hold > "$log" 2>&1 &
+          demo_pid=$!
+          for _ in $(seq 1 120); do
+            grep -q 'Press Ctrl-C' "$log" && break
+            kill -0 "$demo_pid" 2> /dev/null || { cat "$log"; exit 1; }
+            sleep 1
+          done
+          cat "$log"
+          eval "$(sed -n 's/^  export /export /p' "$log")"
+          status=0
+          timeout 120 cargo run --locked --quiet \
+            --manifest-path examples/two-peer-demo/consumer/Cargo.toml || status=$?
+          kill -TERM "$demo_pid"
+          wait "$demo_pid" || status=1
+          exit "$status"
