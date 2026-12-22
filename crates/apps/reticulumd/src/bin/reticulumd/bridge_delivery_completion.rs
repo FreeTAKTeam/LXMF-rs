@@ -147,6 +147,8 @@ pub(super) async fn await_custody_commit(
                         if let Err(error) = result {
                             log::error!("custody persistence unavailable message_id={}; retaining owner until shutdown: {error}", task.message_id);
                             wait_for_shutdown(stopping).await;
+                        } else {
+                            task.receipt_tx.retire_custody(&task.message_id);
                         }
                     },
                     _ = stopping.changed() => {},

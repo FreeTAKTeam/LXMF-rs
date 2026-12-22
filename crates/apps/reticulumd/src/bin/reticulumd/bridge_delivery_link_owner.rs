@@ -402,13 +402,21 @@ async fn run_inner(
                     {
                         continue;
                     }
+                    // No announce was ever heard: nothing can be encrypted for this recipient,
+                    // directly or for propagation, so name that instead of the Link budget.
+                    let Some(known) =
+                        while_ready(task, task.discovery_ready(task.destination_hash)).await
+                    else {
+                        return;
+                    };
+                    let reason = if known {
+                        "failed: Link delivery attempts exhausted"
+                    } else {
+                        "failed: Recipient identity unknown (no announce received)"
+                    };
                     publish(
                         task,
-                        ReceiptEvent::new(
-                            &task.message_id,
-                            "failed: Link delivery attempts exhausted",
-                        )
-                        .with_method(method.name()),
+                        ReceiptEvent::new(&task.message_id, reason).with_method(method.name()),
                         stopping,
                     )
                     .await;

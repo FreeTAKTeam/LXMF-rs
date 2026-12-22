@@ -34,6 +34,7 @@ async fn paired_admission_rolls_back_and_custody_retirement_does_not_exhaust_que
             "final outcome retained"
         );
         assert_eq!(publisher.sender.capacity(), 2);
+        publisher.retire_custody(&id);
         assert!(publisher.reservations.lock().unwrap().is_empty());
     }
 }
@@ -77,6 +78,7 @@ async fn paired_outcomes_survive_saturation_duplicates_and_both_commit_orders() 
             );
             publisher.complete_terminal("message");
         }
+        publisher.retire_custody("message");
         assert!(publisher.reservations.lock().unwrap().is_empty());
     }
 }
@@ -170,4 +172,29 @@ async fn refused_legacy_terminal_does_not_create_pending_work() {
     receiver.recv().await.unwrap();
     publisher.try_send(ReceiptEvent::new("legacy", "failed")).unwrap();
     assert!(publisher.terminal_pending("legacy").unwrap());
+}
+
+// A proved Link packet reaches both the native proof callback and the retained
+// delivery owner. When the callback's custody commits first, the owner's later
+// publication must observe that commit, not record "sent: propagated" again.
+#[tokio::test]
+async fn custody_published_after_commit_is_not_enqueued_again() {
+    let (sender, mut receiver) = tokio::sync::mpsc::channel(4);
+    let publisher = ReceiptPublisher::from(sender);
+    publisher.reserve_completion("message", true).unwrap();
+    let packet = || {
+        ReceiptEvent::propagation_custody("message", rns_rpc::broker::PropagationCustody::Packet)
+    };
+
+    let mut proof_path = publisher.publish_custody(packet()).unwrap();
+    assert_eq!(receiver.recv().await.unwrap().status, "sent: propagated");
+    publisher.complete_custody("message", CustodyCommit::Stored);
+    assert_eq!(proof_path.wait().await.unwrap(), CustodyCommit::Stored);
+
+    let owner_path = publisher.publish_custody(packet()).unwrap();
+    assert!(receiver.try_recv().is_err(), "committed custody was enqueued a second time");
+    assert_eq!(owner_path.current(), Some(CustodyCommit::Stored));
+
+    publisher.retire_custody("message");
+    assert!(publisher.reservations.lock().unwrap().is_empty());
 }
