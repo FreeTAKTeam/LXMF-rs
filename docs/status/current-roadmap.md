@@ -3976,6 +3976,28 @@ configuration part of #821 item 2; per-interface costs, `lr_cost`, worker
 settings, the Link stamp timeout fallback and tool and embedded stamping
 remain with #821.
 
+## LXMF 1.3.2 propagation node costs (#821, 2026-12-22)
+
+A propagation node's own costs are fractional, as in LXMF 1.3.2, and default
+to its values: stamp target 22.5, flexibility 3.0, peering cost 23.2 and
+remote peering cost maximum 31.5 (previously 16 / 3 / 18, with no maximum
+applied). `reticulumd` `[propagation_node]` and the Rust `lxmd` launcher read
+`22.5`-style values instead of falling back to the defaults, raise a target
+below 13.0 to 13.0 as `LXMRouter` does, and `reticulumd` gains
+`remote_peering_cost_max`. Ingest validates propagation stamps at the exact
+fractional minimum (target minus flexibility, 19.5 by default) and peering
+keys at the exact peering cost. The node announces the ceiled costs in slot 5
+and the exact ones in slot 7, as LXMF 1.3.2 does. `lxmf-wire` accepts
+propagation announces whose transfer and sync limits are floats (Python
+checks them with `int()`, and `lxmd` sends `256.0` after reading
+`propagation_transfer_max_accepted_size` with `as_float`); before, such a
+Python node was ignored. Status and SDK surfaces report the costs as numbers
+(integers when whole). Pinned evidence: a byte-for-byte LXMF 1.3.2
+`get_propagation_node_app_data` vector and the 9.25-cost LXMF 1.3.2 stamp
+vector accepted at 9.25. Remote peers' costs are still kept as the ceiled
+slot-5 integers, so Rust mines a peering key or propagation stamp for a remote
+node at `ceil(cost)`, which the remote accepts.
+
 ## Network stamps in the Rust tools (#821, 2026-12-22)
 
 `rncp`, `rnsh` and `rngit` (service and client) now stamp their announces,

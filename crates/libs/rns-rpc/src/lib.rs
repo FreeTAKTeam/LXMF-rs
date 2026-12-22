@@ -19,10 +19,10 @@ pub use rpc::{
     AnnounceBridge, DeliveryPolicy, DeliveryTraceEntry, EventSinkBridge, InterfaceMutationBridge,
     InterfaceMutationFailure, InterfaceRecord, MetricsProvider, OutboundBridge,
     OutboundDeliveryOptions, PaperDecodeOutcome, PaperEncodeEnvelope, PathLookupBridge, PeerRecord,
-    ProbeReceiptRegistry, PropagationState, RNodeManagementBridge, RemoteControlBridge, RpcDaemon,
-    RpcError, RpcEvent, RpcEventSinkEnvelope, RpcRequest, RpcResponse, SdkCustomOperationSpec,
-    ServiceIdentityBridge, ServiceIdentityRecord, ServiceIdentitySpec, StampPolicy, TicketRecord,
-    WeaveDisplayControlBridge,
+    ProbeReceiptRegistry, PropagationCost, PropagationState, RNodeManagementBridge,
+    RemoteControlBridge, RpcDaemon, RpcError, RpcEvent, RpcEventSinkEnvelope, RpcRequest,
+    RpcResponse, SdkCustomOperationSpec, ServiceIdentityBridge, ServiceIdentityRecord,
+    ServiceIdentitySpec, StampPolicy, TicketRecord, WeaveDisplayControlBridge,
 };
 pub use storage::messages::{user_icons::UserIcon, AnnounceRecord, MessageRecord, MessagesStore};
 

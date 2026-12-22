@@ -36,7 +36,7 @@ fn propagation_peer_sync_uses_zmq_sdk_envelope_and_preserves_queue_state() {
                     "propagation": {
                         "transfer_limit": 42500,
                         "sync_limit": 84000,
-                        "target_stamp_cost": 8,
+                        "target_stamp_cost": 22.5,
                         "stamp_cost_flexibility": 2,
                         "offered": 2,
                         "transferred": 1,
@@ -82,8 +82,8 @@ fn propagation_peer_sync_uses_zmq_sdk_envelope_and_preserves_queue_state() {
     assert_eq!(result.next_sync_attempt, Some(1_700_000_700));
     assert_eq!(result.transfer_limit, Some(42_500));
     assert_eq!(result.sync_limit, Some(84_000));
-    assert_eq!(result.target_stamp_cost, Some(8));
-    assert_eq!(result.stamp_cost_flexibility, Some(2));
+    assert_eq!(result.target_stamp_cost, Some(22.5));
+    assert_eq!(result.stamp_cost_flexibility, Some(2.0));
     assert_eq!(result.queue.offered, 2);
     assert_eq!(result.queue.outgoing, 1);
     assert_eq!(result.queue.unhandled, 1);
@@ -153,10 +153,10 @@ fn propagation_remote_lifecycle_uses_zmq_sdk_envelopes_and_preserves_raw_state()
                             "delivery_limit": 1000,
                             "propagation_limit": 256,
                             "sync_limit": 10240,
-                            "target_stamp_cost": 16,
-                            "stamp_cost_flexibility": 3,
-                            "peering_cost": 18,
-                            "max_peering_cost": 26,
+                            "target_stamp_cost": 22.5,
+                            "stamp_cost_flexibility": 3.0,
+                            "peering_cost": 23.2,
+                            "max_peering_cost": 31.5,
                             "messagestore": {
                                 "count": 5,
                                 "bytes": 4096,
@@ -411,10 +411,10 @@ fn propagation_remote_lifecycle_uses_zmq_sdk_envelopes_and_preserves_raw_state()
     assert_eq!(status.stats.limits.delivery_limit, Some(1000));
     assert_eq!(status.stats.limits.propagation_limit, Some(256));
     assert_eq!(status.stats.limits.sync_limit, Some(10240));
-    assert_eq!(status.stats.limits.target_stamp_cost, Some(16));
-    assert_eq!(status.stats.limits.stamp_cost_flexibility, Some(3));
-    assert_eq!(status.stats.limits.peering_cost, Some(18));
-    assert_eq!(status.stats.limits.max_peering_cost, Some(26));
+    assert_eq!(status.stats.limits.target_stamp_cost, Some(22.5));
+    assert_eq!(status.stats.limits.stamp_cost_flexibility, Some(3.0));
+    assert_eq!(status.stats.limits.peering_cost, Some(23.2));
+    assert_eq!(status.stats.limits.max_peering_cost, Some(31.5));
     assert_eq!(fetch.result["imported_ids"], json!(["id-a", "id-b"]));
     assert!(fetch.transfer_state.synced);
     assert_eq!(fetch.transfer_state.imported_count, 2);
@@ -831,7 +831,7 @@ fn propagation_local_lifecycle_uses_zmq_sdk_envelopes_and_preserves_policy_state
                             "queue_depth": 4,
                             "auth_required": true,
                             "store_root": "propagation-store",
-                            "target_cost": 12,
+                            "target_cost": 22.5,
                             "stamp_cost_flexibility": 4,
                             "message_storage_limit_mb": 256,
                             "delivery_limit": 16,
@@ -843,8 +843,8 @@ fn propagation_local_lifecycle_uses_zmq_sdk_envelopes_and_preserves_policy_state
                             "max_peers": 8,
                             "from_static_only": true,
                             "retain_synced_on_node": false,
-                            "peering_cost": 10,
-                            "remote_peering_cost_max": 20,
+                            "peering_cost": 23.2,
+                            "remote_peering_cost_max": 31.5,
                             "control_allowed": ["00112233445566778899aabbccddeeff"]
                         }
                     }
@@ -932,8 +932,8 @@ fn propagation_local_lifecycle_uses_zmq_sdk_envelopes_and_preserves_policy_state
             enabled: true,
             auth_required: Some(true),
             store_root: Some("propagation-store".to_string()),
-            target_cost: Some(12),
-            stamp_cost_flexibility: Some(4),
+            target_cost: Some(22.5),
+            stamp_cost_flexibility: Some(4.0),
             message_storage_limit_mb: Some(256),
             delivery_limit: Some(16),
             propagation_limit: Some(32),
@@ -944,8 +944,8 @@ fn propagation_local_lifecycle_uses_zmq_sdk_envelopes_and_preserves_policy_state
             max_peers: Some(8),
             from_static_only: Some(true),
             retain_synced_on_node: Some(false),
-            peering_cost: Some(10),
-            remote_peering_cost_max: Some(20),
+            peering_cost: Some(23.2),
+            remote_peering_cost_max: Some(31.5),
             control_allowed: Some(vec!["00112233445566778899aabbccddeeff".to_string()]),
         })
         .expect("propagation enable");
@@ -973,8 +973,8 @@ fn propagation_local_lifecycle_uses_zmq_sdk_envelopes_and_preserves_policy_state
     assert_eq!(enabled.recovery_state.queue_depth, 4);
     assert!(enabled.recovery_state.auth_required);
     assert_eq!(enabled.recovery_state.store_root.as_deref(), Some("propagation-store"));
-    assert_eq!(enabled.recovery_state.target_cost, Some(12));
-    assert_eq!(enabled.recovery_state.stamp_cost_flexibility, Some(4));
+    assert_eq!(enabled.recovery_state.target_cost, Some(22.5));
+    assert_eq!(enabled.recovery_state.stamp_cost_flexibility, Some(4.0));
     assert_eq!(enabled.recovery_state.message_storage_limit_mb, Some(256));
     assert_eq!(enabled.recovery_state.delivery_limit, Some(16));
     assert_eq!(enabled.recovery_state.propagation_limit, Some(32));
@@ -985,8 +985,8 @@ fn propagation_local_lifecycle_uses_zmq_sdk_envelopes_and_preserves_policy_state
     assert_eq!(enabled.recovery_state.max_peers, Some(8));
     assert_eq!(enabled.recovery_state.from_static_only, Some(true));
     assert_eq!(enabled.recovery_state.retain_synced_on_node, Some(false));
-    assert_eq!(enabled.recovery_state.peering_cost, Some(10));
-    assert_eq!(enabled.recovery_state.remote_peering_cost_max, Some(20));
+    assert_eq!(enabled.recovery_state.peering_cost, Some(23.2));
+    assert_eq!(enabled.recovery_state.remote_peering_cost_max, Some(31.5));
     assert_eq!(
         enabled.recovery_state.control_allowed,
         vec!["00112233445566778899aabbccddeeff".to_string()]
@@ -1048,8 +1048,8 @@ fn propagation_local_lifecycle_uses_zmq_sdk_envelopes_and_preserves_policy_state
             "enabled": true,
             "auth_required": true,
             "store_root": "propagation-store",
-            "target_cost": 12,
-            "stamp_cost_flexibility": 4,
+            "target_cost": 22.5,
+            "stamp_cost_flexibility": 4.0,
             "message_storage_limit_mb": 256,
             "delivery_limit": 16,
             "propagation_limit": 32,
@@ -1060,8 +1060,8 @@ fn propagation_local_lifecycle_uses_zmq_sdk_envelopes_and_preserves_policy_state
             "max_peers": 8,
             "from_static_only": true,
             "retain_synced_on_node": false,
-            "peering_cost": 10,
-            "remote_peering_cost_max": 20,
+            "peering_cost": 23.2,
+            "remote_peering_cost_max": 31.5,
             "control_allowed": ["00112233445566778899aabbccddeeff"]
         })
     );

@@ -40,12 +40,13 @@ pub struct PropagationNodeConfig {
     pub transfer_limit_kb: u32,
     #[serde(default = "default_propagation_node_sync_limit_kb")]
     pub sync_limit_kb: u32,
+    /// Fractional since LXMF 1.3.2 (default 22.5).
     #[serde(default = "default_propagation_node_stamp_cost")]
-    pub stamp_cost: u32,
+    pub stamp_cost: f64,
     #[serde(default = "default_propagation_node_stamp_cost_flexibility")]
-    pub stamp_cost_flexibility: u32,
+    pub stamp_cost_flexibility: f64,
     #[serde(default = "default_propagation_node_peering_cost")]
-    pub peering_cost: u32,
+    pub peering_cost: f64,
     #[serde(default)]
     pub control_allowed: Vec<String>,
 }
@@ -163,16 +164,19 @@ fn default_propagation_node_sync_limit_kb() -> u32 {
     10240
 }
 
-fn default_propagation_node_stamp_cost() -> u32 {
-    16
+/// `LXMRouter.PROPAGATION_COST` in LXMF 1.3.2.
+fn default_propagation_node_stamp_cost() -> f64 {
+    22.5
 }
 
-fn default_propagation_node_stamp_cost_flexibility() -> u32 {
-    3
+/// `LXMRouter.PROPAGATION_COST_FLEX`.
+fn default_propagation_node_stamp_cost_flexibility() -> f64 {
+    3.0
 }
 
-fn default_propagation_node_peering_cost() -> u32 {
-    18
+/// `LXMRouter.PEERING_COST` in LXMF 1.3.2.
+fn default_propagation_node_peering_cost() -> f64 {
+    23.2
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Default)]
@@ -317,9 +321,9 @@ mod propagation_node_tests {
                     "node_announce_interval_secs": 300,
                     "transfer_limit_kb": 512,
                     "sync_limit_kb": 20480,
-                    "stamp_cost": 21,
+                    "stamp_cost": 22.5,
                     "stamp_cost_flexibility": 4,
-                    "peering_cost": 23,
+                    "peering_cost": 23.2,
                     "control_allowed": ["00112233445566778899aabbccddeeff"]
                 }
             }
@@ -333,9 +337,9 @@ mod propagation_node_tests {
         assert_eq!(result.node_config.node_announce_interval_secs, Some(300));
         assert_eq!(result.node_config.transfer_limit_kb, 512);
         assert_eq!(result.node_config.sync_limit_kb, 20480);
-        assert_eq!(result.node_config.stamp_cost, 21);
-        assert_eq!(result.node_config.stamp_cost_flexibility, 4);
-        assert_eq!(result.node_config.peering_cost, 23);
+        assert_eq!(result.node_config.stamp_cost, 22.5);
+        assert_eq!(result.node_config.stamp_cost_flexibility, 4.0);
+        assert_eq!(result.node_config.peering_cost, 23.2);
         assert_eq!(
             result.node_config.control_allowed,
             vec!["00112233445566778899aabbccddeeff".to_string()]
