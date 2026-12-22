@@ -230,6 +230,10 @@ import RNS.vendor.umsgpack as msgpack
 rpc_addr, method, params_json = sys.argv[1:4]
 params = None if params_json == "null" else json.loads(params_json)
 host, port = rpc_addr.split(":", 1)
+# Remote propagation calls hold the request open for their own timeout_secs, so the
+# socket must keep reading that long; a shorter read would time out and re-send it.
+remote_timeout = params.get("timeout_secs", 0) if isinstance(params, dict) else 0
+socket_timeout = max(30.0, float(remote_timeout or 0) + 30.0)
 
 def is_rate_limited(error):
     if error == "SDK_SECURITY_RATE_LIMITED":
@@ -269,7 +273,7 @@ for attempt in range(60):
     ).encode("utf-8") + frame
     try:
         started_ns = time.time_ns()
-        with socket.create_connection((host, int(port)), timeout=30) as sock:
+        with socket.create_connection((host, int(port)), timeout=socket_timeout) as sock:
             sock.sendall(request)
             response = bytearray()
             while True:
@@ -425,7 +429,9 @@ proof = propagation_metadata(bytes.fromhex(record["app_data_hex"]),
                              "lxmd" if target else None, target)
 for key, value in zip(("stamp_cost", "stamp_cost_flexibility", "peering_cost"), proof["stamp_costs"]):
     assert record[key] == value, record
-if target:
+# A `from_static_only` node announces node_state off, so Rust lists it as an
+# announce but not as a peer.
+if target and os.environ.get("PY_PN_STATIC_ONLY") != "1":
     observed = next((row for row in json.loads((root / "rust-peers.json").read_text())["peers"] if row["peer"] == peer), None)
     if observed is None:
         raise SystemExit(75)
@@ -993,8 +999,10 @@ cleanup() {
     echo "[python-lxmd-rust-lxmd-smoke] rust_process=${rust_process_state}" >&2
     if [[ -n "${RUST_LXMD_LOG:-}" && -f "${RUST_LXMD_LOG}" ]]; then
       echo "[python-lxmd-rust-lxmd-smoke] Rust startup/error log:" >&2
+      # Successful RPC access lines carry "error":null; left in, they fill the
+      # excerpt and push the case's own failure reason out of the CI log tail.
       grep -Ei 'error|warn|panic|failed|exception|listening on http|delivery destination hash' \
-        "${RUST_LXMD_LOG}" | tail -n 80 >&2 || true
+        "${RUST_LXMD_LOG}" | grep -v '"error":null' | tail -n 40 >&2 || true
     fi
   fi
 }
@@ -1549,9 +1557,19 @@ if [[ "${COMPAT_CASE}" == link_* ]]; then
   run_link_case
 fi
 
+# LXMF 1.3.x: a `from_static_only` node accepts propagation Resources from a
+# peer outside `static_peers` only when they carry the RNS 1.6 `app_flag`,
+# which LXMF sets on client uploads (#822).
+PY_FROM_STATIC_ONLY_LINE=""
+if [[ "${COMPAT_CASE}" == "propagated_static_only_rust_to_python" ]]; then
+  PY_FROM_STATIC_ONLY_LINE="from_static_only = yes"
+  export PY_PN_STATIC_ONLY=1
+fi
+
 cat > "${PY_DIR}/config" <<EOF
 [propagation]
 enable_node = yes
+${PY_FROM_STATIC_ONLY_LINE}
 announce_at_start = ${PY_ANNOUNCE_AT_START}
 ${PY_ANNOUNCE_INTERVAL_LINE}
 propagation_stamp_cost_target = 0
@@ -1943,7 +1961,7 @@ if [[ "${COMPAT_CASE}" == "propagation_remote_status_bidir" || "${COMPAT_CASE}" 
   REMOTE_STATUS_PREFLIGHT=1
 fi
 
-if [[ "${REMOTE_STATUS_PREFLIGHT}" == "1" && "${COMPAT_CASE}" != "propagated_python_to_rust" && "${COMPAT_CASE}" != "propagated_rust_to_python" ]]; then
+if [[ "${REMOTE_STATUS_PREFLIGHT}" == "1" && "${COMPAT_CASE}" != "propagated_python_to_rust" && "${COMPAT_CASE}" != "propagated_rust_to_python" && "${COMPAT_CASE}" != "propagated_static_only_rust_to_python" ]]; then
   rpc_call "${RUST_RPC_ADDR}" "announce_now" "null" >/dev/null
   if ! wait_for_python_remote_control "${RUST_PROPAGATION_HASH}" "${REMOTE_CONTROL_PATH_TIMEOUT_SECS}"; then
     echo "Python lxmd did not learn Rust propagation control path" >&2
@@ -2971,7 +2989,8 @@ fi
 
 SMOKE_MESSAGE_MARKER="smoke-message-${COMPAT_CASE}-$(date +%s)"
 SMOKE_MESSAGE_CONTENT="${SMOKE_MESSAGE_MARKER}"
-if [[ "${COMPAT_CASE}" == "resource_transfer" ]]; then
+if [[ "${COMPAT_CASE}" == "resource_transfer" || "${COMPAT_CASE}" == "propagated_static_only_rust_to_python" ]]; then
+  # Large enough to go as a Resource, which is what `from_static_only` gates.
   SMOKE_MESSAGE_CONTENT="${SMOKE_MESSAGE_MARKER}:$(printf 'x%.0s' $(seq 1 16384))"
 fi
 if (( PERFORMANCE_PAYLOAD_BYTES > 0 )); then
@@ -3207,7 +3226,7 @@ else
     opportunistic_rust_to_python)
       RUST_SEND_METHOD="opportunistic"
       ;;
-    propagated_rust_to_python)
+    propagated_rust_to_python|propagated_static_only_rust_to_python)
       RUST_SEND_METHOD="propagated"
       record_python_pn_metadata
       rpc_call "${RUST_RPC_ADDR}" "set_outbound_propagation_node" "{\"peer\":\"${PY_PROPAGATION_HASH}\"}" >/dev/null
@@ -3319,7 +3338,7 @@ PY
       "${RUST_EVIDENCE_DIR}/${RUST_MESSAGE_ID}/message_delivery_trace.json" \
       '"status": *"delivered"' \
       "Rust resource transfer trace"
-  elif [[ "${COMPAT_CASE}" == "propagated_rust_to_python" ]]; then
+  elif [[ "${COMPAT_CASE}" == "propagated_rust_to_python" || "${COMPAT_CASE}" == "propagated_static_only_rust_to_python" ]]; then
     if ! wait_rust_native_completion "${RUST_MESSAGE_ID}" "custody" "auto" "propagation" "${PY_PROPAGATION_HASH}"; then
       echo "Rust daemon did not record native propagation custody for propagated transfer" >&2
       exit 1

@@ -13,6 +13,7 @@ SMOKE_SCRIPT_CASES = {
     "opportunistic_python_to_rust",
     "opportunistic_rust_to_python",
     "propagated_rust_to_python",
+    "propagated_static_only_rust_to_python",
     "propagated_python_to_rust",
     "propagation_remote_status_bidir",
     "propagation_remote_fetch_rust_to_python",

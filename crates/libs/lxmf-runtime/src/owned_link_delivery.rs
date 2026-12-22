@@ -137,10 +137,15 @@ async fn send_resource(
     let mut events = transport.resource_events();
     let mut registered = None;
     let dispatch = {
-        let send =
-            transport.send_resource_observed(&link_id, request.payload.clone(), None, |hash| {
-                registered = Some(hash)
-            });
+        // LXMF marks propagated uploads with the Resource `app_flag`.
+        let app_flag = matches!(request.method, DeliveryMethod::Propagated);
+        let send = transport.send_resource_observed_with_app_flag(
+            &link_id,
+            request.payload.clone(),
+            None,
+            app_flag,
+            |hash| registered = Some(hash),
+        );
         tokio::pin!(send);
         tokio::select! {
             result=&mut send=>result.map(|_|()).map_err(|error|transport_error(format!("resource dispatch: {error:?}"))),

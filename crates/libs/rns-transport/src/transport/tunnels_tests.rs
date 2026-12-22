@@ -105,4 +105,51 @@ mod tests {
         assert_eq!(paths[0].random_blobs, vec![random_blob(42)]);
         assert_eq!(paths[0].packet_hash, packet_hash);
     }
+
+    fn remote_info() -> RemoteTransportInfo {
+        RemoteTransportInfo {
+            implementation: "RNS".into(),
+            version: vec![1, 6, 2],
+            transport_enabled: true,
+            destination_cost: rns_core::stamp::StampCost::DESTINATION_COST,
+            path_request_cost: rns_core::stamp::StampCost::PATH_REQUEST_COST,
+        }
+    }
+
+    fn remote_of(table: &TunnelTable, iface: &AddressHash) -> Option<RemoteTransportInfo> {
+        table.remote_transports().into_iter().find(|(i, _)| i == iface).map(|(_, info)| info)
+    }
+
+    #[test]
+    fn extended_synthesis_is_answered_once_and_recorded() {
+        let mut table = TunnelTable::new();
+        let iface = AddressHash::new_from_slice(&[9u8; 16]);
+        let first = table.note_received_synthesis(iface, Some(remote_info()));
+        assert_eq!(first, SynthesisAction { reverse: true, register: true });
+        assert_eq!(remote_of(&table, &iface), Some(remote_info()));
+        let again = table.note_received_synthesis(iface, Some(remote_info()));
+        assert_eq!(again, SynthesisAction { reverse: false, register: true });
+    }
+
+    #[test]
+    fn legacy_synthesis_gets_no_answer() {
+        let mut table = TunnelTable::new();
+        let iface = AddressHash::new_from_slice(&[9u8; 16]);
+        let action = table.note_received_synthesis(iface, None);
+        assert_eq!(action, SynthesisAction { reverse: false, register: true });
+        assert!(remote_of(&table, &iface).is_none());
+    }
+
+    #[test]
+    fn answer_to_own_synthesis_is_not_a_tunnel() {
+        let mut table = TunnelTable::new();
+        let iface = AddressHash::new_from_slice(&[9u8; 16]);
+        table.note_local_synthesis(iface);
+        let action = table.note_received_synthesis(iface, Some(remote_info()));
+        assert_eq!(action, SynthesisAction { reverse: false, register: false });
+        assert_eq!(remote_of(&table, &iface), Some(remote_info()));
+        table.note_local_synthesis(iface);
+        assert!(remote_of(&table, &iface).is_none());
+    }
 }
+

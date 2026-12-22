@@ -37,8 +37,15 @@ pub(crate) async fn send_link_payload(
     let (actual_representation, receipt_hash) = if matches!(representation, MessageMethod::Resource)
     {
         let link_id = *link.lock().await.id();
+        let app_flag = matches!(method, DeliveryMethod::Propagated);
         let resource_hash = transport
-            .send_resource(&link_id, payload.to_vec(), None)
+            .send_resource_observed_with_app_flag(
+                &link_id,
+                payload.to_vec(),
+                None,
+                app_flag,
+                |_| {},
+            )
             .await
             .map_err(|err| transport_error(format!("resource send failed: {err:?}")))?;
         await_resource_completion_with_cancel(

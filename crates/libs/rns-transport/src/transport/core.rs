@@ -474,11 +474,12 @@ impl Transport {
 
     pub async fn synthesize_tunnel_on_interface(&self, iface: AddressHash) -> bool {
         let packet = {
-            let handler = self.handler.lock().await;
-            let iface_manager = handler.iface_manager.lock().await;
-            let Some(interface_hash) = iface_manager.full_hash(&iface) else {
+            let mut handler = self.handler.lock().await;
+            let interface_hash = handler.iface_manager.lock().await.full_hash(&iface);
+            let Some(interface_hash) = interface_hash else {
                 return false;
             };
+            handler.tunnel_table.note_local_synthesis(iface);
             super::tunnels::synthesize_tunnel_packet(&handler.config.identity, interface_hash)
         };
 

@@ -2,7 +2,7 @@ use crate::direct_backchannel::DirectBackchannelLinks;
 
 use rns_rpc::{RpcDaemon, RpcRequest};
 
-use rns_transport::destination::link::LinkEvent;
+use rns_transport::destination::link::{LinkEvent, LinkStatus};
 use rns_transport::destination::{DestinationName, SingleInputDestination};
 
 use rns_transport::hash::AddressHash;
@@ -124,11 +124,18 @@ pub(super) fn spawn_inbound_worker_with_resource_events(
                                 if complete.is_response {
                                     continue;
                                 }
-                                let remote_peer = remote_propagation_peer_for_link(
-                                    transport.as_ref(),
-                                    &event.link_id,
-                                )
-                                .await;
+                                let remote_peer = match complete.peer_identity_hash {
+                                    Some(identity_hash) => {
+                                        Some(propagation_destination_hash(&identity_hash))
+                                    }
+                                    None => {
+                                        remote_propagation_peer_for_link(
+                                            transport.as_ref(),
+                                            &event.link_id,
+                                        )
+                                        .await
+                                    }
+                                };
                                 let peer_link_validated =
                                     match resource_control.validated_peer_links.lock() {
                                         Ok(guard) => guard.contains(&event.link_id),
@@ -218,28 +225,31 @@ fn resource_progress_status(hash: &str, link_id: &str, progress: &ResourceProgre
     )
 }
 
+/// Fallback for transfers the peer never identified on, such as responses on
+/// links we opened, where the peer is the destination we linked to.
 async fn remote_propagation_peer_for_link(
     transport: &Transport,
     link_id: &AddressHash,
 ) -> Option<String> {
-    if let Some(link) = transport.find_in_link(link_id).await {
-        let guard = link.lock().await;
-        let identity = guard.identified_peer_identity().unwrap_or_else(|| guard.peer_identity());
-        return Some(propagation_destination_hash_for_identity(identity));
+    let link = match transport.find_in_link(link_id).await {
+        Some(link) => link,
+        None => transport.find_out_link(link_id).await?,
+    };
+    let guard = link.lock().await;
+    // A closed link has already reset its peer identity; hashing it would name
+    // a peer that does not exist.
+    if guard.status() == LinkStatus::Closed {
+        return None;
     }
-    if let Some(link) = transport.find_out_link(link_id).await {
-        let guard = link.lock().await;
-        let identity = guard.identified_peer_identity().unwrap_or_else(|| guard.peer_identity());
-        return Some(propagation_destination_hash_for_identity(identity));
-    }
-    None
+    let identity = guard.identified_peer_identity().unwrap_or_else(|| guard.peer_identity());
+    Some(propagation_destination_hash(&identity.address_hash))
 }
 
-fn propagation_destination_hash_for_identity(identity: &Identity) -> String {
+fn propagation_destination_hash(identity_hash: &AddressHash) -> String {
     let name = DestinationName::new("lxmf", "propagation");
     let hash = sha2::Sha256::new()
         .chain_update(name.as_name_hash_slice())
-        .chain_update(identity.address_hash.as_slice())
+        .chain_update(identity_hash.as_slice())
         .finalize();
     hex::encode(&hash[..16])
 }

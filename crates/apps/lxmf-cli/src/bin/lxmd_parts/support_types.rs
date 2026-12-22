@@ -236,7 +236,7 @@ fn maybe_handle_query_mode(args: &EffectiveArgs) -> Option<ExitCode> {
             }
         };
         if let Some(peer) = args.sync.as_deref() {
-            rpc_client::rpc_call(
+            rpc_client::rpc_call_with_remote_timeout(
                 &rpc_addr,
                 "propagation_remote_sync",
                 Some(json!({
@@ -245,12 +245,13 @@ fn maybe_handle_query_mode(args: &EffectiveArgs) -> Option<ExitCode> {
                     "identity_private_key_hex": identity_private_key_hex,
                     "timeout_secs": args.timeout_secs,
                 })),
+                args.timeout_secs,
             )
             .inspect(|_value| {
                 println!("Sync requested for peer {peer} on remote node {remote}");
             })
         } else if let Some(peer) = args.unpeer.as_deref() {
-            rpc_client::rpc_call(
+            rpc_client::rpc_call_with_remote_timeout(
                 &rpc_addr,
                 "propagation_remote_unpeer",
                 Some(json!({
@@ -259,6 +260,7 @@ fn maybe_handle_query_mode(args: &EffectiveArgs) -> Option<ExitCode> {
                     "identity_private_key_hex": identity_private_key_hex,
                     "timeout_secs": args.timeout_secs,
                 })),
+                args.timeout_secs,
             )
             .inspect(|_value| {
                 println!("Broke peering with {peer} on remote node {remote}");

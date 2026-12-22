@@ -53,7 +53,7 @@ pub(crate) fn show_remote_status_and_peers(
     show_status: bool,
     show_peers: bool,
 ) -> Result<serde_json::Value, String> {
-    let response = unwrap_rpc_result(crate::rpc_client::rpc_call(
+    let response = unwrap_rpc_result(crate::rpc_client::rpc_call_with_remote_timeout(
         rpc_addr,
         "propagation_remote_status",
         Some(json!({
@@ -61,6 +61,7 @@ pub(crate) fn show_remote_status_and_peers(
             "identity_private_key_hex": identity_private_key_hex,
             "timeout_secs": timeout_secs,
         })),
+        timeout_secs,
     )?);
     let status = response.get("status").cloned().unwrap_or(response.clone());
 

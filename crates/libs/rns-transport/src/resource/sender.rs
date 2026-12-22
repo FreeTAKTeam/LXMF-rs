@@ -12,6 +12,7 @@ struct ResourceSender {
     map_hashes: Vec<[u8; MAPHASH_LEN]>,
     hashmap_segment_len: usize,
     expected_proof: Hash,
+    advertisement: ResourceAdvertisement,
     advertisement_packet: Packet,
     last_activity: Instant,
     adv_sent: Instant,
@@ -198,12 +199,7 @@ impl ResourceSender {
             },
             hashmap: slice_hashmap_segment(&map_hashes, 0, hashmap_segment_len),
         };
-        let advertisement_packet = build_link_packet(
-            link,
-            PacketType::Data,
-            PacketContext::ResourceAdvrtisement,
-            &advertisement.pack()?,
-        )?;
+        let advertisement_packet = advertisement_packet(link, &advertisement)?;
         let now = Instant::now();
 
         Ok(Self {
@@ -217,6 +213,7 @@ impl ResourceSender {
             map_hashes,
             hashmap_segment_len,
             expected_proof,
+            advertisement,
             advertisement_packet,
             last_activity: now,
             adv_sent: now,
@@ -230,6 +227,13 @@ impl ResourceSender {
 
     fn advertisement_packet(&self) -> Packet {
         self.advertisement_packet.clone()
+    }
+
+    /// Sets RNS 1.6 `app_flag` on this segment's advertisement.
+    fn set_app_flag(&mut self, link: &Link) -> Result<(), RnsError> {
+        self.advertisement.flags |= FLAG_APP;
+        self.advertisement_packet = advertisement_packet(link, &self.advertisement)?;
+        Ok(())
     }
 
     fn mark_advertised(&mut self, retry_limit: u8) {
@@ -339,15 +343,21 @@ impl ResourceSender {
         );
 
         if request.hashmap_exhausted {
-            if let Some(last_hash) = request.last_map_hash {
-                let part_index = self.map_hashes[search_start..search_end]
-                    .iter()
-                    .position(|entry| *entry == last_hash)
-                    .map(|index| search_start + index + 1)
-                    .unwrap_or(search_end);
+            // `HASHMAP_IS_EMPTY` carries no hash: serve the segment at the
+            // receiver's floor, as RNS 1.6 does.
+            let empty = request.last_map_hash.is_none();
+            {
+                let part_index = match request.last_map_hash {
+                    Some(last_hash) => self.map_hashes[search_start..search_end]
+                        .iter()
+                        .position(|entry| *entry == last_hash)
+                        .map(|index| search_start + index + 1)
+                        .unwrap_or(search_end),
+                    None => self.receiver_min_consecutive_height,
+                };
                 self.receiver_min_consecutive_height =
                     part_index.saturating_sub(1 + WINDOW_MAX_FAST);
-                if !part_index.is_multiple_of(self.hashmap_segment_len) {
+                if !empty && !part_index.is_multiple_of(self.hashmap_segment_len) {
                     log::error!(
                         "resource sequencing error hash={} part_index={} segment_len={}",
                         self.resource_hash,
@@ -474,4 +484,8 @@ where
         let expected_proof = Hash::new(copy_hash(&proof_hasher.finalize())?);
         return Ok((random_hash, map_hashes, resource_hash, expected_proof));
     }
+}
+
+fn advertisement_packet(link: &Link, advertisement: &ResourceAdvertisement) -> Result<Packet, RnsError> {
+    build_link_packet(link, PacketType::Data, PacketContext::ResourceAdvrtisement, &advertisement.pack()?)
 }
