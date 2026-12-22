@@ -1290,6 +1290,20 @@ if [[ "${LXMF_COMPAT_ENFORCE_STAMPS:-0}" == "1" ]]; then
   PY_STAMPS_SECTION=$'[stamps]\n  enforce_stamps = yes\n'
 fi
 
+# Strict cases start Rust from an identity whose three LXMF destinations
+# (delivery, propagation, propagation control) already have 25.0 stamps
+# (fixtures/strict-stamps-rust), so its first announces are stamped. Mining
+# them fresh on a two-core runner took from 1 s to over 300 s per destination,
+# and the long tail failed whichever case it landed in.
+# STRICT_STAMPS_MINE=1 starts from a fresh identity instead, to time mining.
+RUST_STAMPS_SEEDED=0
+if [[ -n "${PY_STAMPS_SECTION}" && "${STRICT_STAMPS_MINE:-0}" != "1" ]]; then
+  cp "${SCRIPT_DIR}/fixtures/strict-stamps-rust/identity" "${RUST_DIR}/identity"
+  mkdir -p "${RUST_DIR}/storage/stamps"
+  cp "${SCRIPT_DIR}/fixtures/strict-stamps-rust/stamps/"*.dstamp "${RUST_DIR}/storage/stamps/"
+  RUST_STAMPS_SEEDED=1
+fi
+
 cat > "${PY_RNS_DIR}/config" <<EOF
 [reticulum]
   enable_transport = true
@@ -1376,7 +1390,9 @@ RUST_PROPAGATION_HASH="$(destination_hash_from_identity "${RUST_DIR}/identity" "
 RUST_CONTROL_HASH="$(destination_hash_from_identity "${RUST_DIR}/identity" "lxmf" "propagation" "control")"
 RUST_CONTROL_IDENTITY_HASH="$(identity_hash_from_file "${RUST_DIR}/identity")"
 
-if [[ -n "${PY_STAMPS_SECTION}" ]]; then
+if [[ "${RUST_STAMPS_SEEDED}" == "1" ]]; then
+  echo "[python-lxmd-rust-lxmd-smoke] Rust announce stamps loaded from fixtures/strict-stamps-rust"
+elif [[ -n "${PY_STAMPS_SECTION}" ]]; then
   # An enforcing peer drops Rust's first, unstamped announces and only hears a
   # destination once its 25.0 stamp exists: from the next scheduled announce
   # or a path response. Rust mines one destination at a time at niceness 16,
