@@ -3975,3 +3975,17 @@ measured timings: [network stamps](../network-stamps.md). This lands the
 configuration part of #821 item 2; per-interface costs, `lr_cost`, worker
 settings, the Link stamp timeout fallback and tool and embedded stamping
 remain with #821.
+
+## Link request stamp edge cases (#821, 2026-12-22)
+
+A Link request whose stamped-key search runs past `lr_stamp_timeout` is no
+longer sent unstamped: the Link closes with the new
+`LinkCloseReason::StampFailure` (`0x04`, Python `Link.STAMP_FAILURE`) and no
+request goes out, as `Link.__stamp_failed` does; the next attempt retires it
+and searches again. The Link cost a destination announced is now restored
+from its cached announce when the persisted path table is restored, judged
+against the node's own announce stamp cost, so after a restart a request to a
+destination that asked for more than 12.5 is still stamped to its cost
+instead of falling back to 12.5 and being refused. A cost heard from a newer
+announce since start is kept. Upstream also keeps the cost for known
+destinations without a stored path; Fabric does not yet.

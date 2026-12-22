@@ -258,3 +258,127 @@ async fn a_stamped_announce_follows_once_the_stamp_is_mined() {
     }
     assert!(stamped.is_some(), "a stamped announce follows the unstamped first one");
 }
+
+#[tokio::test]
+async fn a_key_search_that_times_out_fails_the_link_without_a_request() {
+    // `Link.__stamp_failed`: no unstamped fallback; the Link closes with
+    // STAMP_FAILURE and nothing goes out.
+    let settings = LinkRequestStampSettings {
+        stamp_requests: true,
+        timeout: Duration::from_millis(20),
+        ..Default::default()
+    };
+    let transport = transport(settings);
+    let mut channel = transport
+        .iface_manager()
+        .lock()
+        .await
+        .new_channel_with_role(8, crate::iface::IfaceRole::Unicast);
+    let mut events = transport.out_link_events();
+    let remote = PrivateIdentity::new_from_rand(OsRng);
+    let destination = DestinationDesc {
+        identity: *remote.as_identity(),
+        address_hash: remote.as_identity().address_hash,
+        name: DestinationName::new("lxmf", "delivery"),
+    };
+    // A 40.0 key search cannot finish in 20 ms.
+    let cost = StampCost::from_cost(40.0).expect("cost");
+    transport.handler.lock().await.record_link_cost(destination.address_hash, Some(cost));
+
+    let link = transport.link(destination).await;
+    {
+        let link = link.lock().await;
+        assert_eq!(link.status(), LinkStatus::Closed);
+        assert_eq!(
+            link.close_reason(),
+            Some(crate::destination::link::LinkCloseReason::StampFailure)
+        );
+        assert_eq!(link.close_reason().map(|reason| reason.as_u8()), Some(0x04));
+    }
+    let closed = tokio::time::timeout(Duration::from_secs(1), events.recv())
+        .await
+        .expect("closed event in time")
+        .expect("event");
+    assert!(matches!(closed.event, crate::destination::link::LinkEvent::Closed));
+    assert_eq!(closed.close_reason, Some(crate::destination::link::LinkCloseReason::StampFailure));
+    assert!(
+        tokio::time::timeout(Duration::from_millis(100), channel.tx_channel.recv()).await.is_err(),
+        "no Link request is sent"
+    );
+
+    // The next attempt retires the failed Link and searches again.
+    transport
+        .handler
+        .lock()
+        .await
+        .record_link_cost(destination.address_hash, Some(StampCost::from_cost(4.0).expect("cost")));
+    let retry = transport.link(destination).await;
+    assert!(!Arc::ptr_eq(&link, &retry));
+    assert_ne!(retry.lock().await.status(), LinkStatus::Closed);
+    channel.tx_channel.recv().await.expect("the retry sends a request");
+}
+
+#[tokio::test]
+async fn an_announced_link_cost_survives_a_restart_with_the_path_table() {
+    // Python keeps the announced Link cost in `known_destinations`, so after
+    // a restart a request to a destination that asked for more than 12.5 is
+    // still stamped to its cost instead of being refused.
+    let temp = tempfile::tempdir().expect("tempdir");
+    let local = PrivateIdentity::new_from_rand(OsRng);
+    let settings =
+        LinkRequestStampSettings { stamp_requests: true, always: true, ..Default::default() };
+    let build = || {
+        let mut config = TransportConfig::new("lr-restart", &local, true);
+        config.set_retransmit(true);
+        config.set_link_request_stamps(settings);
+        // Any stamp meets a zero announce cost, so the test needs no mining.
+        config.set_announce_stamp_policy(rns_core::stamp::AnnounceStampPolicy {
+            required: StampCost::ZERO,
+            enforced: false,
+        });
+        Transport::new(config)
+    };
+
+    let before = build();
+    let iface = *before.iface_manager().lock().await.new_channel(16).address();
+    let mut remote = SingleInputDestination::new(
+        PrivateIdentity::new_from_rand(OsRng),
+        DestinationName::new("lxmf", "delivery"),
+    );
+    let announced = StampCost::from_cost(18.75).expect("cost");
+    remote.set_announce_stamp(Some(rns_core::stamp::AnnounceStampExtension {
+        flags: 0,
+        stamp: [0; rns_core::stamp::STAMP_LENGTH],
+        link_cost: announced,
+    }));
+    let announce = remote.announce(OsRng, None).expect("announce");
+    let destination = announce.destination;
+    super::announce::handle_announce(
+        &announce,
+        before.get_handler().lock().await,
+        iface,
+        crate::iface::IfaceSource::None,
+    )
+    .await;
+    assert_eq!(before.handler.lock().await.link_request_stamp_cost(&destination), Some(announced));
+    assert_eq!(before.save_reticulum_path_table(temp.path()).await.expect("save"), 1);
+
+    let after = build();
+    after.iface_manager().lock().await.new_channel(16);
+    assert_eq!(
+        after.handler.lock().await.link_request_stamp_cost(&destination),
+        Some(StampCost::LINK_REQUEST_COST),
+        "before restore only the 12.5 fallback is known"
+    );
+    let report = after.restore_reticulum_path_table_report(temp.path()).await.expect("restore");
+    assert_eq!(report.restored_active_paths, 1);
+    assert_eq!(after.handler.lock().await.link_request_stamp_cost(&destination), Some(announced));
+
+    // A cost heard since start is newer than the cached announce's.
+    let newer = StampCost::from_cost(14.0).expect("cost");
+    let again = build();
+    again.iface_manager().lock().await.new_channel(16);
+    again.handler.lock().await.record_link_cost(destination, Some(newer));
+    again.restore_reticulum_path_table_report(temp.path()).await.expect("restore");
+    assert_eq!(again.handler.lock().await.link_request_stamp_cost(&destination), Some(newer));
+}

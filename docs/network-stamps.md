@@ -102,8 +102,12 @@ initiator identifies itself, if at all, only inside the established Link.
 The remote peer sets the requirement. An RNS 1.6.2 destination refuses a
 request whose key misses the Link cost it announced, or 12.5 when it
 announced none. With the defaults this node stamps to the announced cost, or
-12.5 after a restart when the cost is no longer in memory, which also meets
-the lower LXMF costs.
+12.5 for a destination that announced none, which also meets the lower LXMF
+costs. The announced cost is restored with the path table after a restart, as
+upstream keeps it with its known destinations, so a destination that asked
+for more than 12.5 is still stamped to its cost. If the key search runs past
+`lr_stamp_timeout`, no request is sent and the Link closes with
+`STAMP_FAILURE` (`0x04`), as upstream does; the next attempt searches again.
 
 ## Effective settings after startup and restart
 
@@ -174,10 +178,9 @@ hardware with the command above before choosing a profile.
   configurable.
 - Per-interface `destination_cost` and `pr_cost` are not read; the section
   applies to every interface.
-- When a Link request key search runs out (`lr_stamp_timeout`), the request
-  goes out unstamped instead of failing the Link as upstream does; an
-  enforcing responder then refuses it. Announced Link costs are kept in
-  memory only (#821).
+- Announced Link costs survive a restart only for destinations whose path is
+  restored from the persisted path table; upstream also keeps them for known
+  destinations without a path.
 - The Rust tools and embedded nodes do not stamp yet (#821); a strict node
   turns them away.
 - A destination with no stamp yet announces unstamped at once and again,
