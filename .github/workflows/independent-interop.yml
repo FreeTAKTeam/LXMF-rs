@@ -60,6 +60,15 @@ jobs:
             --keep
       - name: Apply explicit compatibility gate
         run: python3 tools/scripts/independent_interop_gate.py "target/independent-${{ matrix.peer }}/independent-interop.json"
+      - name: Cross-implementation benchmark smoke
+        if: matrix.peer == 'rns-rs'
+        timeout-minutes: 15
+        run: |
+          python3 -m pip install -r tools/benchmarks/python-reference-requirements.txt
+          python3 tools/scripts/independent_benchmarks.py \
+            --profile smoke \
+            --strict \
+            --output "target/independent-${{ matrix.peer }}/benchmark-smoke"
       - name: Measure same-runner independent performance
         if: matrix.peer == 'rns-rs' && github.event_name != 'pull_request' && steps.tier.outputs.level != 'pr'
         run: |
@@ -90,6 +99,8 @@ jobs:
             target/independent-${{ matrix.peer }}/independent-interop.json
             target/independent-${{ matrix.peer }}/independent-interop.md
             target/independent-${{ matrix.peer }}/independent-performance.json
+            target/independent-${{ matrix.peer }}/benchmark-smoke/summary.json
+            target/independent-${{ matrix.peer }}/benchmark-smoke/summary.md
             target/independent-${{ matrix.peer }}-raw.tar.gz
             target/independent-${{ matrix.peer }}-raw.tar.gz.sha256
   publish:

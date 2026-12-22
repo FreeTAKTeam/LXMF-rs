@@ -369,6 +369,13 @@ def performance_page(data: dict[str, Any], release: str, scale_data: dict[str, A
     lines.extend(
         [
             "",
+            "## Cross-implementation benchmarks",
+            "",
+            "Pinned per-cell comparisons of Fabric with other Reticulum implementations, with every "
+            "unsupported or pending cell listed and no aggregate ranking, are described in "
+            "[`docs/performance/cross-implementation.md`](performance/cross-implementation.md) "
+            "(methodology, rerun commands, known limitations and results that favour other ports).",
+            "",
             "## Limitations",
             "",
             "- Scheduler noise, CPU frequency changes, and host background work affect tails and resource readings.",
