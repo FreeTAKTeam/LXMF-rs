@@ -333,6 +333,43 @@ raise SystemExit(f"rpc call {method} exhausted retry budget")
 PY
 }
 
+# Seeds a raw propagation payload through `propagation_ingest`. lxmd raises any
+# configured propagation stamp cost below 13 to 13 (LXMRouter.PROPAGATION_COST_MIN,
+# LXMF 0.9 and 1.3.2 alike), so the payload is padded past LXMF's overhead and
+# carries a stamp mined over the 1000-round PN workblock, which every pinned
+# Python release and Rust accept, with 16 leading zero bits.
+stamped_propagation_payload_hex() {
+  "${PYTHON_BIN}" - <<'PY' "$1"
+import hashlib
+import os
+import sys
+
+import RNS
+import RNS.vendor.umsgpack as msgpack
+
+lxm_data = bytes.fromhex(sys.argv[1])
+lxm_data += b"." * max(0, 113 - len(lxm_data))
+transient_id = hashlib.sha256(lxm_data).digest()
+workblock = b"".join(
+    RNS.Cryptography.hkdf(
+        length=256,
+        derive_from=transient_id,
+        salt=hashlib.sha256(transient_id + msgpack.packb(n)).digest(),
+        context=None,
+    )
+    for n in range(1000)
+)
+midstate = hashlib.sha256(workblock)
+while True:
+    stamp = os.urandom(32)
+    digest = midstate.copy()
+    digest.update(stamp)
+    if int.from_bytes(digest.digest(), "big") < 1 << (256 - 16):
+        break
+print((lxm_data + stamp).hex())
+PY
+}
+
 capture_rust_message_evidence() {
   local message_id="$1"
   local out_dir="${RUST_EVIDENCE_DIR}/${message_id}"
@@ -2510,7 +2547,7 @@ payload = bytes.fromhex(sys.argv[1]) + b" python-get-haves-payload"
 print(payload.hex())
 PY
 )"
-  GET_HAVES_INGEST="$(rpc_call "${RUST_RPC_ADDR}" "propagation_ingest" "$("${PYTHON_BIN}" - <<'PY' "${GET_HAVES_PAYLOAD_HEX}"
+  GET_HAVES_INGEST="$(rpc_call "${RUST_RPC_ADDR}" "propagation_ingest" "$("${PYTHON_BIN}" - <<'PY' "$(stamped_propagation_payload_hex "${GET_HAVES_PAYLOAD_HEX}")"
 import json
 import sys
 
@@ -2722,7 +2759,7 @@ payload = destination + b" python-offer-known-payload"
 print(payload.hex())
 PY
 )"
-  KNOWN_INGEST="$(rpc_call "${RUST_RPC_ADDR}" "propagation_ingest" "$("${PYTHON_BIN}" - <<'PY' "${KNOWN_PAYLOAD_HEX}"
+  KNOWN_INGEST="$(rpc_call "${RUST_RPC_ADDR}" "propagation_ingest" "$("${PYTHON_BIN}" - <<'PY' "$(stamped_propagation_payload_hex "${KNOWN_PAYLOAD_HEX}")"
 import json
 import sys
 
