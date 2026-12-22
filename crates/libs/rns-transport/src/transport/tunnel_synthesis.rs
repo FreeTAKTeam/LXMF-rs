@@ -49,11 +49,21 @@ pub(super) struct LocalSynthesisInfo {
 }
 
 impl LocalSynthesisInfo {
-    pub(super) fn from_config(config: &TransportConfig) -> Self {
+    /// What this node says about itself on `iface`: like Python's
+    /// `interface.destination_cost` and `interface.pr_cost`, an interface's
+    /// own costs replace the transport's.
+    pub(super) async fn for_interface(handler: &TransportHandler, iface: &AddressHash) -> Self {
+        let config = &handler.config;
+        let manager = handler.iface_manager.lock().await;
+        let own = manager.shared_config(iface);
         Self {
             transport_enabled: config.transport_enabled,
-            destination_cost: config.announce_stamp_policy().required,
-            path_request_cost: config.path_request_stamps.policy.required,
+            destination_cost: own
+                .and_then(|own| own.destination_cost)
+                .unwrap_or(config.announce_stamp_policy().required),
+            path_request_cost: own
+                .and_then(|own| own.pr_cost)
+                .unwrap_or(config.path_request_stamps.policy.required),
         }
     }
 

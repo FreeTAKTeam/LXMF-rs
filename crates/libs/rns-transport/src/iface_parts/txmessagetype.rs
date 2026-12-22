@@ -161,6 +161,14 @@ pub struct InterfaceSharedConfig {
     /// The reference's per-interface `recursive_prs` (`Interface.py`, default
     /// `False`); RNS 1.5.5 copies it onto spawned children. `None` is `false`.
     pub recursive_prs: Option<bool>,
+    /// The value an announce arriving on this interface must reach, in place
+    /// of the transport-wide one. RNS 1.6.2's per-interface
+    /// `destination_cost` (`Interface.destination_cost`); `None` uses the
+    /// transport's.
+    pub destination_cost: Option<rns_core::stamp::StampCost>,
+    /// The same for path requests arriving on this interface: RNS 1.6.2's
+    /// per-interface `pr_cost`. `None` uses the transport's.
+    pub pr_cost: Option<rns_core::stamp::StampCost>,
     pub ifac_size: Option<u64>,
     pub network_name: Option<String>,
     pub passphrase: Option<String>,

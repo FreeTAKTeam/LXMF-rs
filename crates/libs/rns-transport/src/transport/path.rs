@@ -165,7 +165,10 @@ pub(super) async fn handle_path_request<'a>(
     handler: &mut MutexGuard<'a, TransportHandler>,
     iface: AddressHash,
 ) {
-    if let Some(request) = handler.path_requests.decode(packet.data.as_slice(), iface) {
+    let manager = handler.iface_manager.clone();
+    let cost = manager.lock().await.shared_config(&iface).and_then(|config| config.pr_cost);
+    let decoded = handler.path_requests.decode_with_cost(packet.data.as_slice(), iface, cost);
+    if let Some(request) = decoded {
         handle_decoded_path_request(request, handler, iface).await;
     }
 }

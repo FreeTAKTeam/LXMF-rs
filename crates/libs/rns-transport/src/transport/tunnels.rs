@@ -393,7 +393,7 @@ async fn send_reverse_synthesis(
     let Some(interface_hash) = interface_hash else {
         return;
     };
-    let info = LocalSynthesisInfo::from_config(&handler.config);
+    let info = LocalSynthesisInfo::for_interface(handler, &iface).await;
     let packet = synthesis_packet(&handler.config.identity, interface_hash, Some(info));
     handler.send(TxMessage { tx_type: TxMessageType::Direct(iface), packet }).await;
 }

@@ -32,8 +32,25 @@ impl AnnounceStampSettings {
 }
 
 impl TransportHandler {
-    pub(super) fn stamp_policy(&self) -> AnnounceStampPolicy {
-        self.config.announce_stamps.policy
+    /// The policy for an announce that arrived on `iface`: the transport's,
+    /// with the interface's own `destination_cost` as the required value
+    /// when it has one (RNS 1.6.2 `Interface.destination_cost`).
+    pub(super) async fn stamp_policy(&self, iface: &AddressHash) -> AnnounceStampPolicy {
+        let policy = self.config.announce_stamps.policy;
+        let manager = self.iface_manager.lock().await;
+        match manager.shared_config(iface).and_then(|config| config.destination_cost) {
+            Some(required) => AnnounceStampPolicy { required, ..policy },
+            None => policy,
+        }
+    }
+
+    /// [`validate_stamped`] under the policy for `iface`.
+    pub(super) async fn validate_announce<'a>(
+        &self,
+        packet: &'a Packet,
+        iface: &AddressHash,
+    ) -> Result<Option<AnnounceInfo<'a>>, RnsError> {
+        validate_stamped(packet, self.stamp_policy(iface).await)
     }
 
     pub(super) fn stamp_emission(

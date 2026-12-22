@@ -109,3 +109,6 @@ mod shared_child_data_return;
 
 #[path = "tests/recursive_prs.rs"]
 mod recursive_prs;
+
+#[path = "tests/interface_stamp_costs.rs"]
+mod interface_stamp_costs;
