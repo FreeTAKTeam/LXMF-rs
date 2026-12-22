@@ -494,8 +494,10 @@ jobs:
             --output target/interop/python-compat-matrix/verify-${{ github.run_id }}/matrix.json \
             --timeout 420
 
+      # Runs even when the legacy matrix above failed, so that failure cannot
+      # hide the strict-stamp outcome (#825).
       - name: Run messaging cases against strict-stamp Python RNS 1.6.2 / LXMF 1.3.2
-        if: ${{ matrix.suite == 'compatibility' }}
+        if: ${{ !cancelled() && matrix.suite == 'compatibility' }}
         env:
           RETICULUM_PY_REPO: ${{ github.workspace }}/Reticulum-stamps
           LXMF_PY_REPO: ${{ github.workspace }}/LXMF-stamps
