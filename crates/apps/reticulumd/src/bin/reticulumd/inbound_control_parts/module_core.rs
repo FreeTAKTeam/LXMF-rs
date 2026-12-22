@@ -24,7 +24,7 @@ pub(super) fn spawn_control_worker(
             };
             let payload = match event.event {
                 LinkEvent::Closed => {
-                    clear_validated_peer_link(&control, &event.id);
+                    release_peer_link_after_grace(&control, event.id);
                     continue;
                 }
                 LinkEvent::PeerIdentified(identity) => {
@@ -105,6 +105,20 @@ fn record_identified_peer(
             log::warn!("[daemon-control] failed to lock identified peer map: {err}");
         }
     }
+}
+
+/// How long a closed link keeps its peer validation. An LXMF peer closes the
+/// sync link as soon as it holds the resource proof, while the resource worker
+/// may not yet have handled the completed transfer; clearing at once let a
+/// validated sync reach ingest as unvalidated.
+const CLOSED_PEER_LINK_GRACE: std::time::Duration = std::time::Duration::from_secs(30);
+
+fn release_peer_link_after_grace(control: &PropagationControlContext, link_id: AddressHash) {
+    let control = control.clone();
+    tokio::spawn(async move {
+        tokio::time::sleep(CLOSED_PEER_LINK_GRACE).await;
+        clear_validated_peer_link(&control, &link_id);
+    });
 }
 
 fn clear_validated_peer_link(control: &PropagationControlContext, link_id: &AddressHash) {

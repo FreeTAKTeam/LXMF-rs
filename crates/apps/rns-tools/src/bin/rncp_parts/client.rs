@@ -312,6 +312,7 @@ mod tests {
             is_request: false,
             is_response,
             signal: None,
+            peer_identity_hash: None,
         }
     }
 

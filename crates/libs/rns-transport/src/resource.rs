@@ -271,6 +271,11 @@ pub struct ResourceComplete {
     pub is_response: bool,
     /// The link's last heard signal when the transfer completed.
     pub signal: Option<crate::transport::PacketSignal>,
+    /// Hash of the identity the peer proved with LinkIdentify, as it stood
+    /// when the transfer completed. A sender may close the link as soon as it
+    /// has the proof (LXMF peers do), which clears the link's own identity
+    /// before consumers see this event, so read it from here, not the link.
+    pub peer_identity_hash: Option<AddressHash>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

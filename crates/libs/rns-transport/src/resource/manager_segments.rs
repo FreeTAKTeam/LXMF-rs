@@ -218,8 +218,9 @@ impl ResourceManager {
         segment_hash: Hash,
         link_id: AddressHash,
         payload: ResourcePayload,
-        signal: Option<crate::transport::PacketSignal>,
+        completed_on: CompletedOn,
     ) {
+        let CompletedOn { signal, peer_identity_hash } = completed_on;
         let segment = payload.segmentation;
         if segment.total_segments == 1 {
             let offer = InboundResourceOffer {
@@ -264,6 +265,7 @@ impl ResourceManager {
                     is_request: payload.is_request,
                     is_response: payload.is_response,
                     signal,
+                    peer_identity_hash,
                 }),
             });
             return;
@@ -373,9 +375,18 @@ impl ResourceManager {
                         is_request: assembly.is_request,
                         is_response: assembly.is_response,
                         signal,
+                        peer_identity_hash,
                     }),
                 });
             }
         }
     }
+}
+
+/// Link state captured when an inbound transfer completes, carried on
+/// [`ResourceComplete`] because the link may close before consumers run.
+#[derive(Clone, Copy)]
+struct CompletedOn {
+    signal: Option<crate::transport::PacketSignal>,
+    peer_identity_hash: Option<AddressHash>,
 }
