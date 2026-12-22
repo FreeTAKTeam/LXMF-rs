@@ -70,7 +70,9 @@ now_ms() { perl -MTime::HiRes=time -e 'printf "%d\n", time() * 1000'; }
 log() { printf '[%6.1fs] %s\n' "$(perl -e "print ((\$ARGV[0] - $start_ms) / 1000)" "$(now_ms)")" "$*"; }
 start_ms="$(now_ms)"
 
-work_dir="$(mktemp -d "${TMPDIR:-/tmp}/fabric-demo.XXXXXX")"
+# Under /tmp rather than $TMPDIR: macOS's per-user TMPDIR is long enough that
+# reticulumd's private RPC socket staging path exceeds the Unix socket limit.
+work_dir="$(mktemp -d /tmp/fabric-demo.XXXXXX)"
 pids=()
 interrupted=0
 passed=0
