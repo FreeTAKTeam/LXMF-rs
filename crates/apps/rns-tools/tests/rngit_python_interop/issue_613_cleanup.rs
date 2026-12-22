@@ -201,8 +201,7 @@ if remote_identity is None:
     raise RuntimeError("could not recall page identity")
 destination = RNS.Destination(remote_identity, RNS.Destination.OUT, RNS.Destination.SINGLE, "nomadnetwork", "node")
 ready = threading.Event()
-link = RNS.Link(destination)
-link.set_link_established_callback(lambda _link: ready.set())
+link = RNS.Link(destination, established_callback=lambda _link: ready.set())
 if not ready.wait(30):
     raise RuntimeError("Link establishment timed out")
 if link.request("/media", {"key": b"abrupt-exit", "path": "/media/group/repo/HEAD/valid.png"}) is False:
@@ -251,9 +250,7 @@ def closed(link):
     if not ready.is_set():
         failed.append("link closed before activation")
         ready.set()
-link = RNS.Link(destination)
-link.set_link_established_callback(established)
-link.set_link_closed_callback(closed)
+link = RNS.Link(destination, established_callback=established, closed_callback=closed)
 if not ready.wait(30):
     raise RuntimeError("link establishment timed out")
 if failed:

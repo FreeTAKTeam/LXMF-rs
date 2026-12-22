@@ -439,9 +439,7 @@ class ChannelClient:
             "test",
             "channel",
         )
-        link = RNS.Link(destination)
-        link.set_link_established_callback(self._on_link_established)
-        link.set_link_closed_callback(self._on_link_closed)
+        link = RNS.Link(destination, established_callback=self._on_link_established, closed_callback=self._on_link_closed)
 
         while True:
             with self.lock:
@@ -774,9 +772,7 @@ class ChannelClient:
                         with self.lock:
                             self.link = None
                         active_link.teardown()
-                        reconnect_link = RNS.Link(destination)
-                        reconnect_link.set_link_established_callback(self._on_link_established)
-                        reconnect_link.set_link_closed_callback(self._on_link_closed)
+                        reconnect_link = RNS.Link(destination, established_callback=self._on_link_established, closed_callback=self._on_link_closed)
                         reconnect_deadline = time.time() + timeout
                         while True:
                             with self.lock:
