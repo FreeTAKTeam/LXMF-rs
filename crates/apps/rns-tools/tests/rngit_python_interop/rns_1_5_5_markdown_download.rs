@@ -29,6 +29,7 @@ fn python_1_5_5_link_receives_converted_markdown_download() -> io::Result<()> {
     let port = free_port()?;
     let seed = "rngit-python-1-5-5-markdown";
     let mut server = Command::new(env!("CARGO_BIN_EXE_rngit"))
+        .arg("--no-stamps")
         .args([
             "--root",
             root.to_string_lossy().as_ref(),

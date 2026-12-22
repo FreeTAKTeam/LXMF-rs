@@ -26,6 +26,7 @@ fn rngit_media_validation_denials_return_false_over_python_link() -> io::Result<
     let port = free_port()?;
     let identity_seed = "rngit-python-invalid-media-ref";
     let mut server = Command::new(env!("CARGO_BIN_EXE_rngit"))
+        .arg("--no-stamps")
         .args([
             "--root",
             root.to_string_lossy().as_ref(),

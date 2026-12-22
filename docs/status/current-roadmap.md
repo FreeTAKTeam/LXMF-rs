@@ -3997,3 +3997,33 @@ Python node was ignored. Status and SDK surfaces report the costs as numbers
 vector accepted at 9.25. Remote peers' costs are still kept as the ceiled
 slot-5 integers, so Rust mines a peering key or propagation stamp for a remote
 node at `ceil(cost)`, which the remote accepts.
+
+## Network stamps in the Rust tools (#821, 2026-12-22)
+
+`rncp`, `rnsh` and `rngit` (service and client) now stamp their announces,
+path requests and Link requests as RNS 1.6.2 tools do, so a stamp-enforcing
+1.6.2 peer no longer drops them. Mined announce stamps are kept beside the
+`--identity` file or in `--stamp-store`, so the 25.0 search runs once per
+destination. `--no-stamps` sends everything unstamped for meshes on RNS
+1.6.1 and earlier; the pinned RNS 1.5.4 tool suites use it, because the
+25.0 search at startup stalled the pinned Python `rngit` client about one
+run in five (it sets its Link established callback after sending the
+request, so a proof that arrives first under load is lost). New strict
+tests run `rncp` both ways against Python RNS 1.6.2 with enforcement on,
+starting from stamps mined ahead of time. `independent-interop-node` stays
+unstamped: its peers (rns-rs, reticulum-go) do not use stamps. Embedded
+nodes remain with #821.
+
+## Link request stamp edge cases (#821, 2026-12-22)
+
+A Link request whose stamped-key search runs past `lr_stamp_timeout` is no
+longer sent unstamped: the Link closes with the new
+`LinkCloseReason::StampFailure` (`0x04`, Python `Link.STAMP_FAILURE`) and no
+request goes out, as `Link.__stamp_failed` does; the next attempt retires it
+and searches again. The Link cost a destination announced is now restored
+from its cached announce when the persisted path table is restored, judged
+against the node's own announce stamp cost, so after a restart a request to a
+destination that asked for more than 12.5 is still stamped to its cost
+instead of falling back to 12.5 and being refused. A cost heard from a newer
+announce since start is kept. Upstream also keeps the cost for known
+destinations without a stored path; Fabric does not yet.

@@ -27,8 +27,9 @@ pub struct LinkRequestStampSettings {
     /// Refuse received requests whose key misses this node's Link cost
     /// (`LR_STAMPS_ENFORCED`).
     pub enforced: bool,
-    /// How long a key search may run before the request goes out with an
-    /// ordinary key (`LINK_STAMP_TIMEOUT`).
+    /// How long a key search may run before the Link fails with
+    /// [`LinkCloseReason::StampFailure`](crate::destination::link::LinkCloseReason::StampFailure)
+    /// (`LINK_STAMP_TIMEOUT`).
     pub timeout: Duration,
 }
 
@@ -52,6 +53,15 @@ impl TransportHandler {
             Some(cost) => self.announced_link_costs.insert(destination, cost),
             None => self.announced_link_costs.remove(&destination),
         };
+    }
+
+    /// Restores the Link cost of a destination's cached announce after a
+    /// restart, as Python reads it back from `known_destinations`. A cost an
+    /// announce heard since start already recorded is newer and stays.
+    pub(super) fn restore_link_cost(&mut self, destination: AddressHash, cost: Option<StampCost>) {
+        if let Some(cost) = cost.filter(|cost| cost.fp() > 0) {
+            self.announced_link_costs.entry(destination).or_insert(cost);
+        }
     }
 
     /// The cost to stamp a request to `destination` to, if any.
@@ -91,7 +101,7 @@ impl TransportHandler {
 
 /// Searches, off the runtime, for a key pair whose X25519 key stamps a Link
 /// request to `destination` at `cost`. `None` if the search ran past
-/// `timeout`; the caller then sends an ordinary request.
+/// `timeout`; the caller then fails the Link without sending a request.
 pub(super) async fn stamped_request_identity(
     destination: AddressHash,
     cost: StampCost,
@@ -114,7 +124,7 @@ pub(super) async fn stamped_request_identity(
     });
     let identity = search.await.ok().flatten();
     if identity.is_none() {
-        log::warn!("link request stamp for {destination} not found in time; sending it unstamped");
+        log::warn!("link request stamp for {destination} not found in time; failing the link");
     }
     identity
 }

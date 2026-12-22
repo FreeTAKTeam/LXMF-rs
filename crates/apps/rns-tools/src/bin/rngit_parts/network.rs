@@ -56,7 +56,9 @@ async fn run_async(cli: &Cli) -> io::Result<()> {
     let root = cli.root.canonicalize()?;
     let identity = load_identity(cli)?;
     let identity_hash = *identity.address_hash();
-    let transport = Arc::new(Transport::new(TransportConfig::new("rngit", &identity, true)));
+    let mut config = TransportConfig::new("rngit", &identity, true);
+    crate::network_stamps::apply(&mut config, &cli.stamps, cli.identity.as_deref());
+    let transport = Arc::new(Transport::new(config));
     let destination = transport
         .add_destination(identity.clone(), DestinationName::new("nomadnetwork", "node"))
         .await;
