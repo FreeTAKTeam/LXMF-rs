@@ -21,6 +21,8 @@ pub struct NodeSnapshot {
     pub recent_message_ids: Vec<[u8; 32]>,
     pub telemetry: Vec<TelemetryPoint>,
     pub latest_position: Option<PositionFix>,
+    /// This node's RNS 1.6.2 announce stamp, kept so it is mined only once.
+    pub announce_stamp: Option<[u8; rns_core::stamp::STAMP_LENGTH]>,
 }
 
 pub trait MiniNodeStore {

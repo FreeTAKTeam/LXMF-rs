@@ -4027,3 +4027,17 @@ destination that asked for more than 12.5 is still stamped to its cost
 instead of falling back to 12.5 and being refused. A cost heard from a newer
 announce since start is kept. Upstream also keeps the cost for known
 destinations without a stored path; Fabric does not yet.
+
+## Announce stamps on embedded mini nodes (#821, 2026-12-22)
+
+`rns-embedded-mininode`, the embedded crate that sends Reticulum announces
+itself, now stamps them as RNS 1.6.2 does once it holds a stamp. A stamp
+mined elsewhere over `announce_stamp_material()` is taken with
+`set_announce_stamp` (it must reach 23.5), or the node finds one with
+`search_announce_stamp` in bounded slices of candidates. The stamp is kept in
+the node snapshot and checked against the destination when restored. A
+stamped mini node announce is accepted by Python RNS 1.6.2 with enforcement
+on. Until it holds a stamp the node announces unstamped. The node sends no
+path or Link requests. `rns-embedded-runtime` and `rns-embedded-ffi` speak
+their own framing to a host-side peer and send no Reticulum packets, so RNS
+stamps do not apply to them.

@@ -14,7 +14,7 @@ pub use adapters::{FrameLink, MemoryLink};
 pub use config::MiniNodeConfig;
 pub use error::MiniNodeError;
 pub use event::NodeEvent;
-pub use node::{MessageEnvelope, MiniNode, NeighborRecord};
+pub use node::{MessageEnvelope, MiniNode, NeighborRecord, ANNOUNCE_STAMP_VALUE};
 pub use store::{MemoryStore, MiniNodeStore, NeighborSnapshot, NodeSnapshot};
 pub use telemetry::{
     BatteryStatus, DeviceHealth, LinkStats, PositionFix, TelemetryPoint, TelemetryQuery,

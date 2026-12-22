@@ -43,8 +43,8 @@ open Links at once. Use it only when every node on the mesh is a Fabric node
 or runs RNS 1.6.1 or earlier, and the mesh has no path to public networks.
 
 **Strict** matches stock RNS 1.6.2. It turns away Fabric before 0.19, RNS
-1.6.1 and earlier, embedded nodes (which do not stamp yet, #821), and the
-Rust tools when run with `--no-stamps`.
+1.6.1 and earlier, embedded mini nodes that have no announce stamp yet, and
+the Rust tools when run with `--no-stamps`.
 
 ## Settings
 
@@ -189,6 +189,39 @@ announces nothing. A tool that never sees an enforcing peer can still pay
 for the 25.0 search on every start: about 15 s of up to half the cores in a
 debug build, a few seconds in a release build.
 
+## Embedded nodes
+
+`rns-embedded-mininode` is the embedded crate that puts Reticulum announces
+on the wire itself. Once it holds an announce stamp, every announce carries
+it, signed as RNS 1.6.2 signs it, with the default Link cost (12.5) in the
+trailer. Python RNS 1.6.2 accepts such an announce with enforcement on.
+
+An announce stamp depends only on the destination, so one stamp serves the
+node for good, and it is kept in the node's snapshot. A 25.0 search takes
+seconds on a desktop core and much longer on a microcontroller, so there are
+two ways to get one:
+
+- Provision it: mine a stamp elsewhere over `MiniNode::announce_stamp_material()`
+  and hand it to `MiniNode::set_announce_stamp`. It must reach 23.5, the
+  value an enforcing RNS 1.6.2 peer requires by default; anything less is
+  refused.
+- Search on the device: `MiniNode::search_announce_stamp(rng, max_rounds)`
+  tries a bounded number of candidates toward 25.0 and keeps a stamp when it
+  finds one. Each call is independent, so the node can search in short
+  slices whenever it is idle.
+
+Until it has a stamp, the mini node announces unstamped, as before, and a
+strict node drops those announces. It sends no path requests or Link
+requests, so nothing else needs a stamp. Announces it receives are judged
+against 23.5 and a valid stamp's trailer is removed from the app data, as
+Python does.
+
+`rns-embedded-runtime` and `rns-embedded-ffi` are not affected: they exchange
+their own frames with a host-side peer (such as `rnx`), and their announce
+frame carries the stored identity, not a Reticulum announce. They send no
+Reticulum announces, path requests or Link requests, so RNS stamps do not
+apply to them.
+
 ## Unsupported settings and limitations
 
 - `lr_cost`, `pr_stamp_timeout`, `max_workers` and `worker_niceness` are
@@ -201,7 +234,8 @@ debug build, a few seconds in a release build.
 - Announced Link costs survive a restart only for destinations whose path is
   restored from the persisted path table; upstream also keeps them for known
   destinations without a path.
-- Embedded nodes do not stamp yet (#821); a strict node turns them away.
+- An embedded mini node announces unstamped until it is given or finds a
+  stamp (see "Embedded nodes").
 - A destination with no stamp yet announces unstamped at once and again,
   stamped, once its stamp is mined; upstream holds the first announce.
 - The policy is per daemon, not per peer: there is no allow list of peers

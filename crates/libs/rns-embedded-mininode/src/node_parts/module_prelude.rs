@@ -51,6 +51,7 @@ pub struct MiniNode<S: MiniNodeStore> {
     latest_position: Option<PositionFix>,
     events: VecDeque<NodeEvent>,
     last_announce_ms: Option<u64>,
+    announce_stamp: Option<[u8; rns_core::stamp::STAMP_LENGTH]>,
 }
 
 impl<S: MiniNodeStore> MiniNode<S> {
@@ -94,6 +95,7 @@ impl<S: MiniNodeStore> MiniNode<S> {
             latest_position: None,
             events: VecDeque::new(),
             last_announce_ms: snapshot.last_announce_ms,
+            announce_stamp: None,
         };
         node.restore_snapshot(snapshot);
         node
@@ -142,6 +144,8 @@ impl<S: MiniNodeStore> MiniNode<S> {
             return Ok(());
         }
 
+        let stamped = self.stamped_app_data(app_data);
+        let app_data = stamped.as_deref().or(app_data);
         let packet = self.delivery_destination.announce(rng, app_data)?;
         let bytes = packet.to_bytes()?;
         self.outbound_frames.push_back(bytes);
@@ -384,6 +388,7 @@ impl<S: MiniNodeStore> MiniNode<S> {
     fn restore_snapshot(&mut self, snapshot: NodeSnapshot) {
         self.last_announce_ms = snapshot.last_announce_ms;
         self.latest_position = snapshot.latest_position;
+        self.announce_stamp = self.restored_announce_stamp(snapshot.announce_stamp);
 
         for neighbor in snapshot.neighbors.into_iter().take(self.config.max_neighbors) {
             self.neighbors.push_back(NeighborRecord {
@@ -422,6 +427,7 @@ impl<S: MiniNodeStore> MiniNode<S> {
             recent_message_ids: self.recent_message_ids.iter().copied().collect(),
             telemetry: self.telemetry.iter().cloned().collect(),
             latest_position: self.latest_position,
+            announce_stamp: self.announce_stamp,
         };
         self.store.save_snapshot(&snapshot)
     }
