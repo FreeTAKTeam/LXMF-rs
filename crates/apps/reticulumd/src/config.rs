@@ -1,6 +1,9 @@
 #[path = "config_parts/connector_config.rs"]
 mod connector_config;
 pub use connector_config::ConnectorConfig;
+#[path = "config_parts/stamp_policy.rs"]
+mod stamp_policy;
+pub use stamp_policy::{StampPolicyConfig, IGNORED_STAMP_KEYS};
 
 include!("config_parts/module_prelude.rs");
 

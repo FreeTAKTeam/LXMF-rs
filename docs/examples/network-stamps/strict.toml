@@ -1,0 +1,15 @@
+# Strict: behave as stock RNS 1.6.2 does.
+#
+# Drops announces and path requests without a valid stamp and refuses Link
+# requests whose key misses the Link cost. Peers that do not stamp (Fabric
+# before 0.19, RNS 1.6.1 and earlier, the Rust tools, embedded nodes)
+# cannot announce to, find paths through, or open Links to this node.
+
+[stamps]
+enforce_stamps = true
+# Upstream defaults, shown for reference.
+destination_cost = 23.5
+destination_value = 25.0
+pr_cost = 15.8
+pr_value = 15.8
+lr_stamp_timeout = 15

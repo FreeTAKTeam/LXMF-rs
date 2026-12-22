@@ -1,0 +1,13 @@
+# Public network, the reticulumd default (no [stamps] section needed).
+#
+# Stamps every announce, path request and Link request, so stock RNS 1.6.2
+# and LXMF 1.3.2 nodes, which drop unstamped traffic, accept this node.
+# Accepts unstamped traffic from older Fabric, RNS 1.6.1 and earlier, the
+# Rust tools and embedded nodes.
+
+[stamps]
+enforce_stamps = false
+stamp_destinations = true
+stamp_prs = true
+stamp_lrs = true
+always_stamp_lrs = true
