@@ -229,7 +229,14 @@ impl Transport {
     /// What the peer on `iface` said about itself in an RNS 1.6 tunnel
     /// synthesis, if it sent the extended form.
     pub async fn remote_transport_info(&self, iface: &AddressHash) -> Option<RemoteTransportInfo> {
-        self.handler.lock().await.tunnel_table.remote_transport(iface).cloned()
+        let remotes = self.handler.lock().await.tunnel_table.remote_transports();
+        remotes.into_iter().find(|(remote_iface, _)| remote_iface == iface).map(|(_, info)| info)
+    }
+
+    /// Every interface's remote transport info, including interfaces that
+    /// have since closed.
+    pub async fn remote_transports(&self) -> Vec<(AddressHash, RemoteTransportInfo)> {
+        self.handler.lock().await.tunnel_table.remote_transports()
     }
 
     /// Number of tunnels this node has recorded from inbound syntheses.

@@ -121,8 +121,8 @@ impl TunnelTable {
         SynthesisAction { reverse, register: !state.synthesized_locally }
     }
 
-    pub(super) fn remote_transport(&self, iface: &AddressHash) -> Option<&RemoteTransportInfo> {
-        self.synthesis.get(iface).and_then(|state| state.remote.as_ref())
+    pub(super) fn remote_transports(&self) -> Vec<(AddressHash, RemoteTransportInfo)> {
+        self.synthesis.iter().filter_map(|(i, s)| Some((*i, s.remote.clone()?))).collect()
     }
 
     pub(super) fn destinations(&self) -> impl Iterator<Item = AddressHash> + '_ {

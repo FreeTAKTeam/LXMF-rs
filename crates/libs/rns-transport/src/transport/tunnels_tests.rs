@@ -116,13 +116,17 @@ mod tests {
         }
     }
 
+    fn remote_of(table: &TunnelTable, iface: &AddressHash) -> Option<RemoteTransportInfo> {
+        table.remote_transports().into_iter().find(|(i, _)| i == iface).map(|(_, info)| info)
+    }
+
     #[test]
     fn extended_synthesis_is_answered_once_and_recorded() {
         let mut table = TunnelTable::new();
         let iface = AddressHash::new_from_slice(&[9u8; 16]);
         let first = table.note_received_synthesis(iface, Some(remote_info()));
         assert_eq!(first, SynthesisAction { reverse: true, register: true });
-        assert_eq!(table.remote_transport(&iface), Some(&remote_info()));
+        assert_eq!(remote_of(&table, &iface), Some(remote_info()));
         let again = table.note_received_synthesis(iface, Some(remote_info()));
         assert_eq!(again, SynthesisAction { reverse: false, register: true });
     }
@@ -133,7 +137,7 @@ mod tests {
         let iface = AddressHash::new_from_slice(&[9u8; 16]);
         let action = table.note_received_synthesis(iface, None);
         assert_eq!(action, SynthesisAction { reverse: false, register: true });
-        assert!(table.remote_transport(&iface).is_none());
+        assert!(remote_of(&table, &iface).is_none());
     }
 
     #[test]
@@ -143,9 +147,9 @@ mod tests {
         table.note_local_synthesis(iface);
         let action = table.note_received_synthesis(iface, Some(remote_info()));
         assert_eq!(action, SynthesisAction { reverse: false, register: false });
-        assert_eq!(table.remote_transport(&iface), Some(&remote_info()));
+        assert_eq!(remote_of(&table, &iface), Some(remote_info()));
         table.note_local_synthesis(iface);
-        assert!(table.remote_transport(&iface).is_none());
+        assert!(remote_of(&table, &iface).is_none());
     }
 }
 

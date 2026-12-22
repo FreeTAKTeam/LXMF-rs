@@ -84,7 +84,9 @@ async fn python_tcp_client_tunnel_synthesis_forms_a_tunnel() {
         1,
         "Rust did not record the Python tunnel: {report}"
     );
-    let remote = futures_remote(&transport).await;
+    // The Python client has exited by now, so its accepted TCP child may
+    // already be gone from the live interface list.
+    let remote = transport.remote_transports().await.into_iter().next().map(|(_, info)| info);
     if report["extended"] == true {
         // RNS 1.6.x: Rust parsed the extended synthesis and answered once.
         let remote = remote.expect("Rust kept the Python transport's extension");
@@ -97,15 +99,4 @@ async fn python_tcp_client_tunnel_synthesis_forms_a_tunnel() {
     } else {
         assert!(remote.is_none(), "legacy peers send no extension");
     }
-}
-
-async fn futures_remote(
-    transport: &Transport,
-) -> Option<rns_transport::transport::tunnel_synthesis::RemoteTransportInfo> {
-    for snapshot in transport.interface_traffic_snapshots().await {
-        if let Some(info) = transport.remote_transport_info(&snapshot.address).await {
-            return Some(info);
-        }
-    }
-    None
 }
