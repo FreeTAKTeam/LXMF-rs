@@ -710,27 +710,38 @@ wait_for_rust_peer() {
   return 1
 }
 
-wait_for_rust_tcp_client_accept() {
+# Connections the Rust TCP listener has accepted so far, summed over its
+# listener interfaces; prints 0 while the daemon does not answer.
+rust_tcp_accepted_connections() {
   local status_json=""
-  for _ in $(seq 1 "${TIMEOUT_SECS}"); do
-    if status_json="$(rpc_call "${RUST_RPC_ADDR}" "daemon_status_ex" "null" 2>/dev/null)"; then
-      if "${PYTHON_BIN}" - <<'PY' "${status_json}" >/dev/null 2>&1
+  status_json="$(rpc_call "${RUST_RPC_ADDR}" "daemon_status_ex" "null" 2>/dev/null)" || {
+    echo 0
+    return 0
+  }
+  "${PYTHON_BIN}" - <<'PY' "${status_json}" 2>/dev/null || echo 0
 import json
 import sys
 
 payload = json.loads(sys.argv[1])
+total = 0
 for iface in payload.get("interfaces") or []:
     settings = iface.get("settings") or {}
     runtime = settings.get("_runtime") or {}
     tcp = runtime.get("tcp") or {}
     listener = tcp.get("listener_status") or {}
-    if int(listener.get("accepted_connections") or 0) > 0:
-        raise SystemExit(0)
-raise SystemExit(1)
+    total += int(listener.get("accepted_connections") or 0)
+print(total)
 PY
-      then
-        return 0
-      fi
+}
+
+# Waits until the Rust TCP listener has accepted more than `$1` connections
+# (default 0). Pass the count from before a new client started to wait for
+# that client, not for one that connected earlier.
+wait_for_rust_tcp_client_accept() {
+  local already="${1:-0}"
+  for _ in $(seq 1 "${TIMEOUT_SECS}"); do
+    if (( "$(rust_tcp_accepted_connections)" > already )); then
+      return 0
     fi
     sleep 1
   done
@@ -1446,6 +1457,10 @@ run_link_case() {
   printf 'link lifecycle case via python endpoint helper\n' >"${PY_REMOTE_STATUS_LOG}"
   printf 'link lifecycle case via python endpoint helper\n' >"${RUST_REMOTE_STATUS_LOG}"
   echo "python endpoint control port=${PY_ENDPOINT_CONTROL_PORT}" >>"${PY_LOG}"
+  # Python lxmd is already connected; the helper's own connection is the one
+  # its one-shot announces need.
+  local rust_accepted_before_endpoint
+  rust_accepted_before_endpoint="$(rust_tcp_accepted_connections)"
 
   PYTHONUNBUFFERED=1 "${PYTHON_BIN}" -u "${PY_ENDPOINT_HELPER}" \
     --name "python-link-endpoint" \
@@ -1461,8 +1476,11 @@ run_link_case() {
   fi
 
   # The control server can be ready while the transport interface is reconnecting.
-  # Wait for the TCP client before sending the one-shot lifecycle announces.
-  if ! wait_for_rust_tcp_client_accept; then
+  # Wait for the helper's own TCP client before sending the one-shot lifecycle
+  # announces: Python lxmd's earlier connection already satisfies a plain
+  # "accepted > 0", and an announce sent before the helper is connected is
+  # lost, so Rust never learns the helper's destination.
+  if ! wait_for_rust_tcp_client_accept "${rust_accepted_before_endpoint}"; then
     echo "Rust daemon did not accept Python TCP client before ${COMPAT_CASE}" >&2
     exit 1
   fi
