@@ -181,7 +181,7 @@ jobs:
             -- --ignored --exact --nocapture
 
       - name: Checkout pinned Python Reticulum 1.6.2 stamp target
-        if: ${{ matrix.suite == 'compatibility' }}
+        if: ${{ matrix.suite == 'compatibility' || matrix.suite == 'interfaces' }}
         uses: actions/checkout@v4
         with:
           repository: markqvist/Reticulum
