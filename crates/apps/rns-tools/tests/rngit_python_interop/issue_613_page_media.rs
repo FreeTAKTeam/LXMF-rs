@@ -31,7 +31,7 @@ fn rngit_serves_pages_and_media_to_pinned_python_client() -> io::Result<()> {
             "pinned Python rngit interop requires ffmpeg for the conversion trace",
         ));
     }
-    let mut server = Command::new(env!("CARGO_BIN_EXE_rngit"))
+    let mut server = Command::new(env!("CARGO_BIN_EXE_rngit")).arg("--no-stamps")
         .args([
             "--root",
             root.to_string_lossy().as_ref(),
@@ -173,7 +173,7 @@ fn rngit_returns_raw_media_when_webp_backend_is_unavailable() -> io::Result<()> 
 
     let port = free_port()?;
     let identity_seed = "rngit-python-unavailable-media-backend";
-    let mut server = Command::new(env!("CARGO_BIN_EXE_rngit"))
+    let mut server = Command::new(env!("CARGO_BIN_EXE_rngit")).arg("--no-stamps")
         .args([
             "--root",
             root.to_string_lossy().as_ref(),
@@ -261,7 +261,7 @@ fn rngit_does_not_fall_through_from_unavailable_forced_backend() -> io::Result<(
 
     let port = free_port()?;
     let identity_seed = "rngit-python-forced-unavailable-magick";
-    let mut server = Command::new(env!("CARGO_BIN_EXE_rngit"))
+    let mut server = Command::new(env!("CARGO_BIN_EXE_rngit")).arg("--no-stamps")
         .args([
             "--root",
             root.to_string_lossy().as_ref(),

@@ -48,6 +48,7 @@ fn rncp_missing_source_records_python_and_rust_cli_transcripts() -> io::Result<(
             .env("XDG_CONFIG_HOME", &python_config)
             .output()?;
     let rust = Command::new(env!("CARGO_BIN_EXE_rncp"))
+        .arg("--no-stamps")
         .arg(&missing_source)
         .arg(destination_hash)
         .current_dir(&rust_home)

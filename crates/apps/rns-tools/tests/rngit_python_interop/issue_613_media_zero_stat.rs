@@ -56,6 +56,7 @@ fn rngit_media_zero_stat_and_tree_paths_match_pinned_show_behavior() -> io::Resu
     let port = free_port()?;
     let identity_seed = "rngit-python-media-zero-stat";
     let mut server = Command::new(env!("CARGO_BIN_EXE_rngit"))
+        .arg("--no-stamps")
         .args([
             "--root",
             root.to_string_lossy().as_ref(),

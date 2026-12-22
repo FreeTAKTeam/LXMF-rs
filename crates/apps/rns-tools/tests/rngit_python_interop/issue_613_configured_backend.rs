@@ -83,6 +83,7 @@ fn configured_backend_serves_decodable_webp_and_falls_back_to_raw_media() -> io:
     let port = free_port()?;
     let identity_seed = format!("rngit-configured-{backend}-link-regression");
     let mut server = Command::new(env!("CARGO_BIN_EXE_rngit"))
+        .arg("--no-stamps")
         .args([
             "--root",
             root.to_string_lossy().as_ref(),

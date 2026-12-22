@@ -24,6 +24,7 @@ fn rngit_media_decodes_encoded_path_and_returns_resource_metadata() -> io::Resul
     let port = free_port()?;
     let identity_seed = "rngit-python-media-url-server";
     let mut server = Command::new(env!("CARGO_BIN_EXE_rngit"))
+        .arg("--no-stamps")
         .args([
             "--root",
             root.to_string_lossy().as_ref(),
