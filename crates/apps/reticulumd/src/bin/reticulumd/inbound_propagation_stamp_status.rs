@@ -13,7 +13,7 @@ pub(super) fn annotate_inbound_record_propagation_stamp_status(
     if target_cost.is_zero() {
         return;
     }
-    let validation_cost = accepted_cost;
+    let validation_cost = if accepted_cost.is_zero() { target_cost } else { accepted_cost };
     let Some(validated) =
         validate_propagation_stamp_value(transient_payload, validation_cost.stamp_cost())
     else {
