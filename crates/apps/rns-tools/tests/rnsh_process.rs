@@ -9,6 +9,16 @@ use std::time::{Duration, Instant};
 
 static RNSH_PROCESS_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
+/// The tool under test, sending unstamped. Mining a 25.0 announce stamp and
+/// the path and Link request stamps takes an unpredictable share of the CPU,
+/// enough to miss the short timeouts these process tests are about;
+/// `rncp_strict_stamps_python_interop` covers the stamped tools.
+fn unstamped(binary: &str) -> Command {
+    let mut command = Command::new(binary);
+    command.arg("--no-stamps");
+    command
+}
+
 fn free_port() -> io::Result<u16> {
     Ok(TcpListener::bind("127.0.0.1:0")?.local_addr()?.port())
 }
@@ -73,7 +83,7 @@ fn rnsh_listener_pty_observes_initial_and_sigwinch_window_sizes() -> io::Result<
     std::fs::create_dir_all(&server_root)?;
     let port = free_port()?;
     let binary = env!("CARGO_BIN_EXE_rnsh");
-    let mut listener = Command::new(binary)
+    let mut listener = unstamped(binary)
         .args(["--listen", &format!("127.0.0.1:{port}"), "--announce", "0", "--no-auth", "--root"])
         .arg(&server_root)
         .args(["--identity", server_identity.to_str().expect("identity path")])
@@ -84,7 +94,7 @@ fn rnsh_listener_pty_observes_initial_and_sigwinch_window_sizes() -> io::Result<
 
     let result = (|| {
         wait_for_port(port, &mut listener)?;
-        let destination_output = Command::new(binary)
+        let destination_output = unstamped(binary)
             .args([
                 "--print-identity",
                 "--identity",
@@ -105,6 +115,7 @@ fn rnsh_listener_pty_observes_initial_and_sigwinch_window_sizes() -> io::Result<
             .openpty(PtySize { rows: 31, cols: 101, pixel_width: 808, pixel_height: 496 })
             .map_err(|error| io::Error::other(format!("open client PTY: {error}")))?;
         let mut client_command = CommandBuilder::new(binary);
+        client_command.arg("--no-stamps");
         client_command.args([
             "--connect",
             &format!("127.0.0.1:{port}"),
@@ -214,7 +225,7 @@ fn rnsh_mixed_stdin_pty_and_stdout_stderr_pipes_preserve_streams_and_exit() -> i
     std::fs::create_dir_all(&server_root)?;
     let port = free_port()?;
     let binary = env!("CARGO_BIN_EXE_rnsh");
-    let mut listener = Command::new(binary)
+    let mut listener = unstamped(binary)
         .args(["--listen", &format!("127.0.0.1:{port}"), "--announce", "0", "--no-auth", "--root"])
         .arg(&server_root)
         .args(["--identity", server_identity.to_str().expect("identity path")])
@@ -225,7 +236,7 @@ fn rnsh_mixed_stdin_pty_and_stdout_stderr_pipes_preserve_streams_and_exit() -> i
 
     let result = (|| {
         wait_for_port(port, &mut listener)?;
-        let destination_output = Command::new(binary)
+        let destination_output = unstamped(binary)
             .args([
                 "--print-identity",
                 "--identity",
@@ -246,7 +257,7 @@ fn rnsh_mixed_stdin_pty_and_stdout_stderr_pipes_preserve_streams_and_exit() -> i
         let script = r#"
 import json, os, pty, subprocess, sys
 master, slave = pty.openpty()
-command = [sys.argv[1], '--connect', '127.0.0.1:' + sys.argv[2], '--identity', sys.argv[3], '--mirror', '--timeout', '5', sys.argv[4], '--', '/bin/sh', '-c', sys.argv[5]]
+command = [sys.argv[1], '--no-stamps', '--connect', '127.0.0.1:' + sys.argv[2], '--identity', sys.argv[3], '--mirror', '--timeout', '5', sys.argv[4], '--', '/bin/sh', '-c', sys.argv[5]]
 child = subprocess.Popen(command, stdin=slave, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=sys.argv[6])
 os.close(slave)
 os.write(master, b'\x04')
@@ -313,7 +324,7 @@ fn rnsh_mixed_stdin_pipe_and_stdout_stderr_pty_preserve_streams_and_exit() -> io
     std::fs::create_dir_all(&server_root)?;
     let port = free_port()?;
     let binary = env!("CARGO_BIN_EXE_rnsh");
-    let mut listener = Command::new(binary)
+    let mut listener = unstamped(binary)
         .args(["--listen", &format!("127.0.0.1:{port}"), "--announce", "0", "--no-auth", "--root"])
         .arg(&server_root)
         .args(["--identity", server_identity.to_str().expect("identity path")])
@@ -324,7 +335,7 @@ fn rnsh_mixed_stdin_pipe_and_stdout_stderr_pty_preserve_streams_and_exit() -> io
 
     let result = (|| {
         wait_for_port(port, &mut listener)?;
-        let destination_output = Command::new(binary)
+        let destination_output = unstamped(binary)
             .args([
                 "--print-identity",
                 "--identity",
@@ -345,7 +356,7 @@ fn rnsh_mixed_stdin_pipe_and_stdout_stderr_pty_preserve_streams_and_exit() -> io
         let script = r#"
 import json, os, pty, subprocess, sys
 master, slave = pty.openpty()
-command = [sys.argv[1], '--connect', '127.0.0.1:' + sys.argv[2], '--identity', sys.argv[3], '--mirror', '--timeout', '5', sys.argv[4], '--', '/bin/sh', '-c', sys.argv[5]]
+command = [sys.argv[1], '--no-stamps', '--connect', '127.0.0.1:' + sys.argv[2], '--identity', sys.argv[3], '--mirror', '--timeout', '5', sys.argv[4], '--', '/bin/sh', '-c', sys.argv[5]]
 child = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=slave, stderr=slave, cwd=sys.argv[6])
 os.close(slave)
 child.stdin.write(b'pipe-input\n')
@@ -428,7 +439,7 @@ fn rnsh_pty_link_timeout_kills_and_reaps_remote_child() -> io::Result<()> {
     std::fs::create_dir_all(&server_root)?;
     let port = free_port()?;
     let binary = env!("CARGO_BIN_EXE_rnsh");
-    let mut listener = Command::new(binary)
+    let mut listener = unstamped(binary)
         .args(["--listen", &format!("127.0.0.1:{port}"), "--announce", "0", "--no-auth", "--root"])
         .arg(&server_root)
         .args(["--identity", server_identity.to_str().expect("identity path")])
@@ -439,7 +450,7 @@ fn rnsh_pty_link_timeout_kills_and_reaps_remote_child() -> io::Result<()> {
 
     let result = (|| {
         wait_for_port(port, &mut listener)?;
-        let destination_output = Command::new(binary)
+        let destination_output = unstamped(binary)
             .args([
                 "--print-identity",
                 "--identity",
@@ -460,6 +471,7 @@ fn rnsh_pty_link_timeout_kills_and_reaps_remote_child() -> io::Result<()> {
             .map_err(|error| io::Error::other(format!("open client PTY: {error}")))?;
         let command = format!("echo $$ > '{}'; exec sleep 30", child_pid_path.display());
         let mut client_command = CommandBuilder::new(binary);
+        client_command.arg("--no-stamps");
         client_command.args([
             "--connect",
             &format!("127.0.0.1:{port}"),
@@ -575,7 +587,7 @@ fn rnsh_executes_a_remote_command_and_forwards_output_cross_process() -> io::Res
 
     let port = free_port()?;
     let binary = env!("CARGO_BIN_EXE_rnsh");
-    let mut listener = Command::new(binary)
+    let mut listener = unstamped(binary)
         .args(["--listen", &format!("127.0.0.1:{port}"), "--announce", "0", "--no-auth", "--root"])
         .arg(&server_root)
         .args(["--identity", server_identity.to_str().expect("identity path")])
@@ -586,7 +598,7 @@ fn rnsh_executes_a_remote_command_and_forwards_output_cross_process() -> io::Res
 
     let result = (|| {
         wait_for_port(port, &mut listener)?;
-        let destination_output = Command::new(binary)
+        let destination_output = unstamped(binary)
             .args([
                 "--print-identity",
                 "--identity",
@@ -605,7 +617,7 @@ fn rnsh_executes_a_remote_command_and_forwards_output_cross_process() -> io::Res
             .ok_or_else(|| io::Error::other("rnsh identity query omitted destination"))?
             .to_owned();
 
-        let client = Command::new(binary)
+        let client = unstamped(binary)
             .args([
                 "--connect",
                 &format!("127.0.0.1:{port}"),
@@ -635,7 +647,7 @@ fn rnsh_executes_a_remote_command_and_forwards_output_cross_process() -> io::Res
             String::from_utf8_lossy(&client.stdout)
         );
 
-        let large_output = Command::new(binary)
+        let large_output = unstamped(binary)
             .args([
                 "--connect",
                 &format!("127.0.0.1:{port}"),
@@ -687,7 +699,7 @@ fn rnsh_authenticated_listener_accepts_allowlisted_identity_and_rejects_another(
 
     let port = free_port()?;
     let binary = env!("CARGO_BIN_EXE_rnsh");
-    let client_identity_output = Command::new(binary)
+    let client_identity_output = unstamped(binary)
         .args(["--print-identity", "--identity", client_identity.to_str().expect("identity path")])
         .output()?;
     if !client_identity_output.status.success() {
@@ -699,7 +711,7 @@ fn rnsh_authenticated_listener_accepts_allowlisted_identity_and_rejects_another(
         .ok_or_else(|| io::Error::other("rnsh identity query omitted identity hash"))?
         .to_owned();
 
-    let mut listener = Command::new(binary)
+    let mut listener = unstamped(binary)
         .args([
             "--listen",
             &format!("127.0.0.1:{port}"),
@@ -718,7 +730,7 @@ fn rnsh_authenticated_listener_accepts_allowlisted_identity_and_rejects_another(
 
     let result = (|| {
         wait_for_port(port, &mut listener)?;
-        let destination_output = Command::new(binary)
+        let destination_output = unstamped(binary)
             .args([
                 "--print-identity",
                 "--identity",
@@ -734,7 +746,7 @@ fn rnsh_authenticated_listener_accepts_allowlisted_identity_and_rejects_another(
             .ok_or_else(|| io::Error::other("rnsh server identity query omitted destination"))?
             .to_owned();
 
-        let allowed = Command::new(binary)
+        let allowed = unstamped(binary)
             .args([
                 "--connect",
                 &format!("127.0.0.1:{port}"),
@@ -760,7 +772,7 @@ fn rnsh_authenticated_listener_accepts_allowlisted_identity_and_rejects_another(
         }
         assert!(String::from_utf8_lossy(&allowed.stdout).contains("allowlisted\n"));
 
-        let denied = Command::new(binary)
+        let denied = unstamped(binary)
             .args([
                 "--connect",
                 &format!("127.0.0.1:{port}"),
@@ -807,7 +819,7 @@ fn rnsh_client_timeout_closes_session_and_reaps_remote_command() -> io::Result<(
 
     let port = free_port()?;
     let binary = env!("CARGO_BIN_EXE_rnsh");
-    let mut listener = Command::new(binary)
+    let mut listener = unstamped(binary)
         .args(["--listen", &format!("127.0.0.1:{port}"), "--announce", "0", "--no-auth", "--root"])
         .arg(&server_root)
         .args(["--identity", server_identity.to_str().expect("identity path")])
@@ -824,7 +836,7 @@ fn rnsh_client_timeout_closes_session_and_reaps_remote_command() -> io::Result<(
             }
             return Err(io::Error::other(format!("{error}; listener stderr: {}", stderr)));
         }
-        let destination_output = Command::new(binary)
+        let destination_output = unstamped(binary)
             .args([
                 "--print-identity",
                 "--identity",
@@ -841,7 +853,7 @@ fn rnsh_client_timeout_closes_session_and_reaps_remote_command() -> io::Result<(
             .to_owned();
 
         let command = format!("echo $$ > '{}'; exec sleep 30", child_pid_path.display());
-        let mut client = Command::new(binary)
+        let mut client = unstamped(binary)
             .args([
                 "--connect",
                 &format!("127.0.0.1:{port}"),
