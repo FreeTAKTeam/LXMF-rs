@@ -39,9 +39,9 @@ storage_maintenance_interval_secs = 300
     assert_eq!(propagation.node_announce_interval_secs, Some(300));
     assert_eq!(propagation.transfer_limit_kb, Some(512));
     assert_eq!(propagation.sync_limit_kb, Some(20480));
-    assert_eq!(propagation.stamp_cost, Some(21));
-    assert_eq!(propagation.stamp_cost_flexibility, Some(4));
-    assert_eq!(propagation.peering_cost, Some(23));
+    assert_eq!(propagation.stamp_cost, Some(rns_rpc::PropagationCost::from_integer(21)));
+    assert_eq!(propagation.stamp_cost_flexibility, Some(rns_rpc::PropagationCost::from_integer(4)));
+    assert_eq!(propagation.peering_cost, Some(rns_rpc::PropagationCost::from_integer(23)));
     assert_eq!(propagation.message_storage_limit_mb, Some(256));
     assert_eq!(propagation.peer_entry_limit, Some(1_000_000));
     assert_eq!(propagation.peer_entry_limit_per_peer, Some(1_024));

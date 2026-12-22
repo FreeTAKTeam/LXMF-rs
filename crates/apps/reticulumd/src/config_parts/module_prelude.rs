@@ -133,12 +133,18 @@ pub struct PropagationNodeConfig {
     pub transfer_limit_kb: Option<u32>,
     #[serde(default)]
     pub sync_limit_kb: Option<u32>,
+    /// Propagation stamp target (LXMF `propagation_stamp_cost_target`).
+    /// Fractional, like LXMF 1.3.2's default 22.5; raised to 13.0.
     #[serde(default)]
-    pub stamp_cost: Option<u32>,
+    pub stamp_cost: Option<lxmf_propagation::PropagationCost>,
     #[serde(default)]
-    pub stamp_cost_flexibility: Option<u32>,
+    pub stamp_cost_flexibility: Option<lxmf_propagation::PropagationCost>,
     #[serde(default)]
-    pub peering_cost: Option<u32>,
+    pub peering_cost: Option<lxmf_propagation::PropagationCost>,
+    /// Highest peering cost of a remote node this node peers with (LXMF
+    /// `remote_peering_cost_max`, default 31.5).
+    #[serde(default)]
+    pub remote_peering_cost_max: Option<lxmf_propagation::PropagationCost>,
     #[serde(default)]
     pub message_storage_limit_mb: Option<u64>,
     #[serde(default)]

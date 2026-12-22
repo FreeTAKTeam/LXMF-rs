@@ -7,6 +7,7 @@ pub(super) struct ResolvedPropagationNodeConfig {
     pub(super) node_announce_at_start: bool,
     pub(super) node_announce_interval_secs: Option<u64>,
     pub(super) announce_config: PropagationNodeAnnounceConfig,
+    pub(super) remote_peering_cost_max: PropagationCost,
     pub(super) message_storage_limit_mb: Option<u64>,
     pub(super) peer_entry_limit: u64,
     pub(super) peer_entry_limit_per_peer: u64,
@@ -14,6 +15,19 @@ pub(super) struct ResolvedPropagationNodeConfig {
     pub(super) completed_peer_entry_ttl_secs: u64,
     pub(super) max_propagation_peers: u32,
     pub(super) storage_maintenance_interval_secs: u64,
+}
+
+/// `LXMRouter` raises a propagation stamp target below
+/// `PROPAGATION_COST_MIN` (13.0) to it, and so does this daemon.
+fn raise_to_min_target(cost: PropagationCost) -> PropagationCost {
+    if cost < PropagationCost::MIN_TARGET {
+        log::warn!(
+            "[daemon] propagation_node.stamp_cost {cost} is below the LXMF minimum of {}; using {}",
+            PropagationCost::MIN_TARGET,
+            PropagationCost::MIN_TARGET
+        );
+    }
+    cost.at_least(PropagationCost::MIN_TARGET)
 }
 
 fn resolve_propagation_node_config(
@@ -77,17 +91,20 @@ fn resolve_propagation_node_config(
                 .unwrap_or(defaults.sync_limit_kb),
             stamp_cost: toml
                 .and_then(|config| config.stamp_cost)
-                .filter(|value| *value > 0)
+                .map(raise_to_min_target)
                 .unwrap_or(defaults.stamp_cost),
             stamp_cost_flexibility: toml
                 .and_then(|config| config.stamp_cost_flexibility)
                 .unwrap_or(defaults.stamp_cost_flexibility),
             peering_cost: toml
                 .and_then(|config| config.peering_cost)
-                .filter(|value| *value > 0)
+                .filter(|value| !value.is_zero())
                 .unwrap_or(defaults.peering_cost),
             ..defaults
         },
+        remote_peering_cost_max: toml
+            .and_then(|config| config.remote_peering_cost_max)
+            .unwrap_or(PropagationCost::DEFAULT_MAX_PEERING),
         message_storage_limit_mb: env_u64("LXMD_PROPAGATION_MESSAGE_STORAGE_LIMIT_MB")
             .unwrap_or_else(|err| {
                 log::warn!(

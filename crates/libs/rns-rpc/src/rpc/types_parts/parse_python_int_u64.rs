@@ -61,8 +61,8 @@ fn default_autopeer_maxdepth() -> u32 {
     6
 }
 
-fn default_propagation_stamp_cost_flexibility() -> u32 {
-    3
+fn default_propagation_stamp_cost_flexibility() -> PropagationCost {
+    PropagationCost::DEFAULT_FLEXIBILITY
 }
 
 fn default_delivery_transfer_limit() -> u32 {

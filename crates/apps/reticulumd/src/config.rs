@@ -18,6 +18,7 @@ include!("config_parts/non_empty_string.rs");
 #[cfg(test)]
 mod tests {
     use super::*;
+    use lxmf_propagation::PropagationCost;
 
     #[test]
     fn connectors_are_opt_in_in_a_config_file() {
@@ -66,9 +67,42 @@ peering_cost = 21
         assert_eq!(propagation_node.peer_announce_interval_secs, Some(3));
         assert_eq!(propagation_node.transfer_limit_kb, Some(512));
         assert_eq!(propagation_node.sync_limit_kb, Some(4096));
-        assert_eq!(propagation_node.stamp_cost, Some(19));
-        assert_eq!(propagation_node.stamp_cost_flexibility, Some(4));
-        assert_eq!(propagation_node.peering_cost, Some(21));
+        assert_eq!(propagation_node.stamp_cost, Some(PropagationCost::from_integer(19)));
+        assert_eq!(propagation_node.stamp_cost_flexibility, Some(PropagationCost::from_integer(4)));
+        assert_eq!(propagation_node.peering_cost, Some(PropagationCost::from_integer(21)));
+    }
+
+    #[test]
+    fn propagation_node_costs_accept_lxmf_1_3_2_fractions() {
+        let config = DaemonConfig::from_toml(
+            r#"
+[propagation_node]
+stamp_cost = 22.5
+stamp_cost_flexibility = 3.0
+peering_cost = 23.2
+remote_peering_cost_max = 31.5
+"#,
+        )
+        .expect("parse config");
+
+        let propagation_node = config.propagation_node.expect("propagation node config");
+        assert_eq!(propagation_node.stamp_cost, Some(PropagationCost::DEFAULT_TARGET));
+        assert_eq!(
+            propagation_node.stamp_cost_flexibility,
+            Some(PropagationCost::DEFAULT_FLEXIBILITY)
+        );
+        assert_eq!(propagation_node.peering_cost, Some(PropagationCost::DEFAULT_PEERING));
+        assert_eq!(
+            propagation_node.remote_peering_cost_max,
+            Some(PropagationCost::DEFAULT_MAX_PEERING)
+        );
+    }
+
+    #[test]
+    fn propagation_node_cost_rejects_non_numbers() {
+        let error = DaemonConfig::from_toml("[propagation_node]\nstamp_cost = \"cheap\"\n")
+            .expect_err("a word is not a cost");
+        assert!(error.to_string().contains("stamp_cost"), "{error}");
     }
 
     #[test]

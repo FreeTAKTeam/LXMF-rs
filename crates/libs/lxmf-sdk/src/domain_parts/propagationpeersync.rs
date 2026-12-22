@@ -120,9 +120,9 @@ pub struct PropagationPeerSyncResult {
     #[serde(default)]
     pub sync_limit: Option<u64>,
     #[serde(default)]
-    pub target_stamp_cost: Option<u64>,
+    pub target_stamp_cost: Option<f64>,
     #[serde(default)]
-    pub stamp_cost_flexibility: Option<u64>,
+    pub stamp_cost_flexibility: Option<f64>,
     #[serde(default)]
     pub messages: JsonValue,
     #[serde(default)]
@@ -159,9 +159,9 @@ struct RawPropagationPeerSyncResult {
     #[serde(default)]
     sync_limit: Option<u64>,
     #[serde(default)]
-    target_stamp_cost: Option<u64>,
+    target_stamp_cost: Option<f64>,
     #[serde(default)]
-    stamp_cost_flexibility: Option<u64>,
+    stamp_cost_flexibility: Option<f64>,
     #[serde(default)]
     messages: JsonValue,
     #[serde(default)]
@@ -200,10 +200,10 @@ impl<'de> Deserialize<'de> for PropagationPeerSyncResult {
             .or_else(|| peer_queue_json_u64(&raw.propagation, "sync_limit").ok().flatten());
         let target_stamp_cost = raw
             .target_stamp_cost
-            .or_else(|| peer_queue_json_u64(&raw.propagation, "target_stamp_cost").ok().flatten());
+            .or_else(|| peer_queue_json_f64(&raw.propagation, "target_stamp_cost").ok().flatten());
         let stamp_cost_flexibility = raw
             .stamp_cost_flexibility
-            .or_else(|| peer_queue_json_u64(&raw.propagation, "stamp_cost_flexibility").ok().flatten());
+            .or_else(|| peer_queue_json_f64(&raw.propagation, "stamp_cost_flexibility").ok().flatten());
         Ok(Self {
             peer: raw.peer,
             peer_type: raw.peer_type,
@@ -246,6 +246,13 @@ fn peer_queue_json_u64(value: &JsonValue, key: &str) -> Result<Option<u64>, &'st
     match value.get(key) {
         None => Ok(None),
         Some(v) => v.as_u64().ok_or("field is not an unsigned integer").map(Some),
+    }
+}
+
+fn peer_queue_json_f64(value: &JsonValue, key: &str) -> Result<Option<f64>, &'static str> {
+    match value.get(key) {
+        None | Some(JsonValue::Null) => Ok(None),
+        Some(v) => v.as_f64().ok_or("field is not a number").map(Some),
     }
 }
 

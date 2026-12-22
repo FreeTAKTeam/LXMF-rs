@@ -9,9 +9,11 @@ use reticulum_daemon::inbound_delivery::{
     annotate_inbound_record_stamp_status, decode_inbound_payload, evaluate_inbound_stamp_policy,
     inbound_record_allowed_by_delivery_policy,
 };
-use reticulum_daemon::lxmf_stamps::validate_propagation_stamp;
-use serde_json::{Map as JsonMap, Value as JsonValue};
 use x25519_dalek::PublicKey;
+
+#[path = "inbound_propagation_stamp_status.rs"]
+mod stamp_status;
+use stamp_status::annotate_inbound_record_propagation_stamp_status;
 
 pub(super) fn is_lxmf_propagation_destination(
     destination: &AddressHash,
@@ -360,7 +362,7 @@ async fn try_accept_local_propagated_message(
     )
     .await;
     if let Some(peer) = remote_propagation_peer {
-        let propagation_bytes = if daemon.propagation_target_cost() > 0 {
+        let propagation_bytes = if !daemon.propagation_target_cost().is_zero() {
             transient_payload.len().saturating_sub(32)
         } else {
             transient_payload.len()
@@ -403,47 +405,6 @@ async fn try_accept_local_propagated_message(
     daemon.accept_inbound_with_raw(record, &wire)?;
     daemon.mark_local_propagation_processed(transient_id)?;
     Ok(LocalPropagationOutcome::Accepted { counted: true })
-}
-
-fn annotate_inbound_record_propagation_stamp_status(
-    record: &mut rns_rpc::MessageRecord,
-    transient_payload: &[u8],
-    target_cost: u32,
-    accepted_cost: u32,
-) {
-    if target_cost == 0 {
-        return;
-    }
-    let validation_cost = if accepted_cost == 0 { target_cost } else { accepted_cost };
-    let Some(value) = validate_propagation_stamp(transient_payload, validation_cost) else {
-        return;
-    };
-
-    let mut root = match record.fields.take() {
-        Some(JsonValue::Object(map)) => map,
-        Some(other) => {
-            let mut map = JsonMap::new();
-            map.insert("_fields_raw".into(), other);
-            map
-        }
-        None => JsonMap::new(),
-    };
-    let mut lxmf = match root.remove("_lxmf") {
-        Some(JsonValue::Object(map)) => map,
-        _ => JsonMap::new(),
-    };
-    lxmf.insert("propagation_stamp_checked".into(), JsonValue::Bool(true));
-    lxmf.insert("propagation_stamp_valid".into(), JsonValue::Bool(true));
-    lxmf.insert(
-        "propagation_stamp_target_cost".into(),
-        JsonValue::Number(serde_json::Number::from(validation_cost)),
-    );
-    lxmf.insert(
-        "propagation_stamp_value".into(),
-        JsonValue::Number(serde_json::Number::from(value)),
-    );
-    root.insert("_lxmf".into(), JsonValue::Object(lxmf));
-    record.fields = Some(JsonValue::Object(root));
 }
 
 fn decrypt_local_propagated_wire(

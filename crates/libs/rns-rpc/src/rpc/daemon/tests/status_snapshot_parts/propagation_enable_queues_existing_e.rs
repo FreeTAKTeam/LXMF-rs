@@ -132,7 +132,7 @@ fn propagation_purge_removes_deleted_entries_from_peer_record_snapshots() {
     let mut payload = destination.to_vec();
     payload.extend_from_slice(b" purge queued propagation");
     let transient_id = daemon
-        .ingest_propagation_payload_bytes_at_cost(payload.as_slice(), None, 0)
+        .ingest_propagation_payload_bytes_at_cost(payload.as_slice(), None, crate::PropagationCost::ZERO)
         .expect("ingest propagation");
 
     {
@@ -208,7 +208,7 @@ fn propagation_ingest_does_not_reopen_handled_peer_record_snapshot() {
         .expect("mark handled propagation");
 
     let duplicate = daemon
-        .ingest_propagation_payload_bytes_at_cost(payload.as_slice(), None, 0)
+        .ingest_propagation_payload_bytes_at_cost(payload.as_slice(), None, crate::PropagationCost::ZERO)
         .expect("duplicate ingest");
     assert_eq!(duplicate, transient_id);
     assert!(
@@ -260,7 +260,7 @@ fn peer_propagation_ingest_matches_source_peer_case_insensitively_like_python() 
         .ingest_peer_propagation_payload_bytes_at_cost(
             payload,
             None,
-            0,
+            crate::PropagationCost::ZERO,
             "peer-case-source",
         )
         .expect("peer propagation ingest");
@@ -343,11 +343,11 @@ fn duplicate_peer_propagation_ingest_still_queues_relay_peers_like_python() {
         .expect("seed known propagation entry");
 
     let duplicate = daemon
-        .ingest_peer_propagation_payload_bytes_at_cost(payload, None, 0, source_peer)
+        .ingest_peer_propagation_payload_bytes_at_cost(payload, None, crate::PropagationCost::ZERO, source_peer)
         .expect("duplicate peer propagation ingest");
     assert_eq!(duplicate, transient_id);
     let repeated_duplicate = daemon
-        .ingest_peer_propagation_payload_bytes_at_cost(payload, None, 0, source_peer)
+        .ingest_peer_propagation_payload_bytes_at_cost(payload, None, crate::PropagationCost::ZERO, source_peer)
         .expect("repeated duplicate peer propagation ingest");
     assert_eq!(repeated_duplicate, transient_id);
 
@@ -401,7 +401,7 @@ fn peer_propagation_ingest_marks_inactive_source_received_for_later_activation_l
 
     let payload = b"inactive-source-peer-payload";
     let transient_id = daemon
-        .ingest_peer_propagation_payload_bytes_at_cost(payload, None, 0, source_peer)
+        .ingest_peer_propagation_payload_bytes_at_cost(payload, None, crate::PropagationCost::ZERO, source_peer)
         .expect("inactive source peer propagation ingest");
 
     assert_eq!(
@@ -466,7 +466,7 @@ fn accepted_peer_propagation_relay_rejects_ignored_destination_before_queueing()
         .relay_accepted_peer_propagation_payload_bytes_at_cost(
             payload.as_slice(),
             Some(transient_id.as_str()),
-            0,
+            crate::PropagationCost::ZERO,
             source_peer,
         )
         .expect_err("ignored accepted peer payload must be rejected");

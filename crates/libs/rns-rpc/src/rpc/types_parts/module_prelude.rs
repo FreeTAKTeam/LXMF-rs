@@ -4,6 +4,8 @@ use serde::ser::SerializeMap;
 
 use std::fmt;
 
+pub use lxmf_propagation::PropagationCost;
+
 #[derive(Debug, Serialize, Deserialize, PartialEq, Clone)]
 pub struct RpcRequest {
     pub id: u64,
@@ -211,9 +213,11 @@ pub struct PropagationState {
     #[serde(default)]
     pub auth_required: bool,
     pub store_root: Option<String>,
-    pub target_cost: u32,
+    /// The propagation stamp cost this node announces and enforces; zero
+    /// until a propagation node is configured. Fractional since LXMF 1.3.2.
+    pub target_cost: PropagationCost,
     #[serde(default = "default_propagation_stamp_cost_flexibility")]
-    pub stamp_cost_flexibility: u32,
+    pub stamp_cost_flexibility: PropagationCost,
     #[serde(default = "default_message_storage_limit_mb", skip_serializing_if = "Option::is_none")]
     pub message_storage_limit_mb: Option<u64>,
     #[serde(default = "default_peer_entry_limit")]
@@ -247,9 +251,9 @@ pub struct PropagationState {
     #[serde(default)]
     pub retain_synced_on_node: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub peering_cost: Option<u32>,
+    pub peering_cost: Option<PropagationCost>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub remote_peering_cost_max: Option<u32>,
+    pub remote_peering_cost_max: Option<PropagationCost>,
     #[serde(default)]
     pub peer_announce_at_start: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -288,7 +292,7 @@ impl Default for PropagationState {
             propagation_node_enabled: false,
             auth_required: false,
             store_root: None,
-            target_cost: 0,
+            target_cost: PropagationCost::ZERO,
             stamp_cost_flexibility: default_propagation_stamp_cost_flexibility(),
             message_storage_limit_mb: default_message_storage_limit_mb(),
             peer_entry_limit: default_peer_entry_limit(),

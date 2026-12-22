@@ -6,8 +6,9 @@ pub use lxmf::stamp::{
     generate_peering_key, generate_propagation_stamp, generate_propagation_stamp_until_cancelled,
     generate_propagation_stamp_with_value_until_cancelled, generate_stamp,
     generate_stamp_until_cancelled, invalid_stamp_value, stamp_valid, stamp_value, stamp_workblock,
-    ticket_stamp, validate_peering_key, validate_propagation_stamp, validate_stamp, COST_TICKET,
-    PROPAGATION_STAMP_SIZE, TICKET_LENGTH,
+    ticket_stamp, validate_peering_key, validate_propagation_stamp,
+    validate_propagation_stamp_value, validate_stamp, COST_TICKET, PROPAGATION_STAMP_SIZE,
+    TICKET_LENGTH,
 };
 
 /// `LXMF.FIELD_TICKET` as the signed msgpack key the daemon's field maps use.
