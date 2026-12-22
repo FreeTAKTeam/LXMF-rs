@@ -34,6 +34,7 @@ fn rngit_passes_media_cli_options_to_the_selected_webp_backend() -> io::Result<(
     let port = free_port()?;
     let identity_seed = "rngit-cli-media-options";
     let mut server = Command::new(env!("CARGO_BIN_EXE_rngit"))
+        .arg("--no-stamps")
         .args([
             "--root",
             root.to_string_lossy().as_ref(),
@@ -136,6 +137,7 @@ fn rngit_invokes_selected_avconv_backend_with_argument_safe_options() -> io::Res
     let port = free_port()?;
     let identity_seed = "rngit-avconv-argv-link-regression";
     let mut server = Command::new(env!("CARGO_BIN_EXE_rngit"))
+        .arg("--no-stamps")
         .args([
             "--root",
             root.to_string_lossy().as_ref(),
@@ -250,6 +252,7 @@ fn rngit_failed_webp_encoder_returns_raw_media_and_cleans_conversion_directory()
     let port = free_port()?;
     let identity_seed = "rngit-cli-media-conversion-failure";
     let mut server = Command::new(env!("CARGO_BIN_EXE_rngit"))
+        .arg("--no-stamps")
         .args([
             "--root",
             root.to_string_lossy().as_ref(),

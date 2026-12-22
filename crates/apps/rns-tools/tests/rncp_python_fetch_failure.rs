@@ -229,6 +229,7 @@ fn rncp_python_fetch_client_save_error_is_reported_but_never_resolved() -> io::R
     let listener_stdout = temp.path().join("rust-listener.stdout");
     let listener_stderr = temp.path().join("rust-listener.stderr");
     let mut listener = Command::new(env!("CARGO_BIN_EXE_rncp"))
+        .arg("--no-stamps")
         .args([
             "--listen",
             &format!("127.0.0.1:{port}"),
@@ -246,6 +247,7 @@ fn rncp_python_fetch_client_save_error_is_reported_but_never_resolved() -> io::R
     let result = (|| {
         wait_for_port(port, &mut listener)?;
         let identity_output = Command::new(env!("CARGO_BIN_EXE_rncp"))
+            .arg("--no-stamps")
             .args(["--print-identity", "--identity-seed", identity_seed])
             .output()?;
         if !identity_output.status.success() {

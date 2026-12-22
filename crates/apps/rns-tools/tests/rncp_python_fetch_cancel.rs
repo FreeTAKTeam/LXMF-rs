@@ -112,6 +112,7 @@ fn rncp_pinned_python_fetch_ctrl_c_records_active_resource_cancellation() -> io:
     let _python_identity_hash = python_identity_hash(&python, &python_identity, &repo)?;
     let identity_seed = "rncp-python-cancel-rust-listener";
     let identity_output = Command::new(env!("CARGO_BIN_EXE_rncp"))
+        .arg("--no-stamps")
         .args(["--print-identity", "--identity-seed", identity_seed])
         .output()?;
     if !identity_output.status.success() {
@@ -136,6 +137,7 @@ fn rncp_pinned_python_fetch_ctrl_c_records_active_resource_cancellation() -> io:
 
     let listener_stderr = temp.path().join("rust-listener.stderr");
     let mut listener = Command::new(env!("CARGO_BIN_EXE_rncp"))
+        .arg("--no-stamps")
         .args([
             "--listen",
             &format!("127.0.0.1:{port}"),

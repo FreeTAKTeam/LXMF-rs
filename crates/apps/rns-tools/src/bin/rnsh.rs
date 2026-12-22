@@ -1,3 +1,5 @@
+#[path = "shared/network_stamps.rs"]
+mod network_stamps;
 mod rnsh_parts;
 
 use clap::Parser;
@@ -25,6 +27,8 @@ pub(crate) struct Cli {
     pub(crate) identity_seed: Option<String>,
     #[arg(long, value_name = "PATH")]
     pub(crate) identity: Option<PathBuf>,
+    #[command(flatten)]
+    pub(crate) stamps: network_stamps::StampArgs,
     #[arg(short = 'b', long, value_name = "PERIOD", default_missing_value = "0")]
     pub(crate) announce: Option<u32>,
     #[arg(short = 'n', long)]
@@ -140,6 +144,7 @@ mod tests {
             connect: Vec::new(),
             identity_seed: None,
             identity: None,
+            stamps: Default::default(),
             announce: None,
             no_auth: false,
             no_id: false,

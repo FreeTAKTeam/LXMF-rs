@@ -172,6 +172,7 @@ fn python_identity_hash(
 
 fn rust_identity_hash(identity_seed: &str) -> io::Result<String> {
     let output = Command::new(env!("CARGO_BIN_EXE_rncp"))
+        .arg("--no-stamps")
         .args(["--print-identity", "--identity-seed", identity_seed])
         .output()?;
     if !output.status.success() {
@@ -365,6 +366,7 @@ fn run_rust_send(
     no_compress: bool,
 ) -> io::Result<Output> {
     let mut command = Command::new(env!("CARGO_BIN_EXE_rncp"));
+    command.arg("--no-stamps");
     command.arg(source).arg(destination).args([
         "--connect",
         &format!("127.0.0.1:{port}"),
@@ -390,6 +392,7 @@ fn run_rust_fetch(
     overwrite: bool,
 ) -> io::Result<Output> {
     let mut command = Command::new(env!("CARGO_BIN_EXE_rncp"));
+    command.arg("--no-stamps");
     command.arg(remote_file).arg(destination).args([
         "--fetch",
         "--connect",
@@ -665,6 +668,7 @@ fn rncp_mixed_runtime_compression_matrix_roundtrips_binary_files() -> io::Result
     let rust_listener_port = free_port()?;
     let rust_listener_seed = "rncp-python-compression-rust-listener";
     let mut rust_listener = Command::new(env!("CARGO_BIN_EXE_rncp"))
+        .arg("--no-stamps")
         .args([
             "--listen",
             &format!("127.0.0.1:{rust_listener_port}"),
@@ -681,6 +685,7 @@ fn rncp_mixed_runtime_compression_matrix_roundtrips_binary_files() -> io::Result
     let result = (|| {
         wait_for_port(rust_listener_port, &mut rust_listener)?;
         let destination_output = Command::new(env!("CARGO_BIN_EXE_rncp"))
+            .arg("--no-stamps")
             .args(["--print-identity", "--identity-seed", rust_listener_seed])
             .output()?;
         if !destination_output.status.success() {

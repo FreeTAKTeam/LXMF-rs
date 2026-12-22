@@ -71,6 +71,7 @@ fn rngit_media_output_open_failure_returns_raw_resource() -> io::Result<()> {
     let port = free_port()?;
     let identity_seed = "rngit-python-media-output-open-failure";
     let mut server = Command::new(env!("CARGO_BIN_EXE_rngit"))
+        .arg("--no-stamps")
         .args([
             "--root",
             root.to_string_lossy().as_ref(),
