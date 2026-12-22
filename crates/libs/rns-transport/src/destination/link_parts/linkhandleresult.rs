@@ -29,13 +29,17 @@ pub enum LinkEvent {
 }
 
 /// Why an RNS link entered its closed state. Numeric values match
-/// `RNS.Link.TIMEOUT`, `INITIATOR_CLOSED`, and `DESTINATION_CLOSED`.
+/// `RNS.Link.TIMEOUT`, `INITIATOR_CLOSED`, `DESTINATION_CLOSED` and
+/// `STAMP_FAILURE`.
 #[derive(Debug, PartialEq, Eq, Copy, Clone)]
 #[repr(u8)]
 pub enum LinkCloseReason {
     Timeout = 0x01,
     InitiatorClosed = 0x02,
     DestinationClosed = 0x03,
+    /// RNS 1.6.1+: the Link request needed a stamped key and none was found
+    /// within `LINK_STAMP_TIMEOUT`, so no request was sent.
+    StampFailure = 0x04,
 }
 
 impl LinkCloseReason {

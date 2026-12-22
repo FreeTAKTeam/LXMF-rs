@@ -63,6 +63,7 @@ impl ReticulumAnnounceCache {
     pub(super) async fn restore_classified(
         &self,
         packet_hash: Hash,
+        required_stamp_cost: rns_core::stamp::StampCost,
     ) -> io::Result<CachedAnnounceRestore> {
         let (packet, fingerprint) = match self.read_packet(packet_hash).await? {
             CachedAnnouncePacketRestore::Restored(packet, fingerprint) => (packet, fingerprint),
@@ -72,14 +73,18 @@ impl ReticulumAnnounceCache {
         if packet.header.packet_type != PacketType::Announce {
             return Ok(CachedAnnounceRestore::Invalid);
         }
-        let Ok(announce) = DestinationAnnounce::validate(&packet) else {
+        let Ok(announce) =
+            DestinationAnnounce::validate_with_stamp_cost(&packet, required_stamp_cost)
+        else {
             return Ok(CachedAnnounceRestore::Invalid);
         };
+        let link_cost = announce.stamp.link_cost();
         let destination = announce.destination;
         Ok(CachedAnnounceRestore::Restored(Box::new(CachedAnnounce {
             packet,
             destination,
             fingerprint,
+            link_cost,
         })))
     }
 
@@ -150,6 +155,9 @@ pub(super) struct CachedAnnounce {
     pub(super) packet: Packet,
     pub(super) fingerprint: Option<[u8; 32]>,
     pub(super) destination: SingleOutputDestination,
+    /// The Link cost the announce carried (RNS 1.6.1+), which Python keeps in
+    /// `known_destinations` so a restart still stamps Link requests to it.
+    pub(super) link_cost: Option<rns_core::stamp::StampCost>,
 }
 
 pub(super) enum CachedAnnounceRestore {
