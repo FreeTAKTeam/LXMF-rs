@@ -52,6 +52,7 @@ fn run_git_push(
     }
     let mut client = ReticulumGitClient::default();
     client.attach_native_tcp(load_identity(cli)?, cli.connect[0].clone());
+    client.native_stamps = !cli.stamps.no_stamps;
     let response = client
         .process_push_queue(remote, local_ref, remote_ref, &bytes, force)
         .map_err(io::Error::other)?;
@@ -90,6 +91,7 @@ fn run_git_fetch(
     let root = cli.root.canonicalize()?;
     let mut client = ReticulumGitClient::default();
     client.attach_native_tcp(load_identity(cli)?, cli.connect[0].clone());
+    client.native_stamps = !cli.stamps.no_stamps;
 
     let remote_refs = client.handle_git_list(remote, false).map_err(io::Error::other)?;
     let remote_sha = remote_refs

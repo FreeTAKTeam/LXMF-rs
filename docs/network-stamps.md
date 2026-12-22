@@ -43,8 +43,8 @@ open Links at once. Use it only when every node on the mesh is a Fabric node
 or runs RNS 1.6.1 or earlier, and the mesh has no path to public networks.
 
 **Strict** matches stock RNS 1.6.2. It turns away Fabric before 0.19, RNS
-1.6.1 and earlier, the Rust tools (`rncp`, `rnsh`, `rngit`) and embedded
-nodes, none of which stamp yet (#821).
+1.6.1 and earlier, embedded nodes (which do not stamp yet, #821), and the
+Rust tools when run with `--no-stamps`.
 
 ## Settings
 
@@ -123,7 +123,7 @@ every attached local program`: the daemon owns the transport, and programs
 attached to it send and receive through it, so the owner's section decides
 for all of them. In particular, with `enforce_stamps = true` the owner also
 drops unstamped announces and requests from local programs that do not
-stamp yet (the Rust tools, older Python clients). Attached programs do not
+stamp (older Python clients, Rust tools run with `--no-stamps`). Attached programs do not
 have a policy of their own.
 
 Upstream keys this build does not implement are accepted and named in a
@@ -169,6 +169,26 @@ because each request uses a fresh key. Slow devices (single-core ARM boards,
 phones in power saving) take many times longer; measure on the target
 hardware with the command above before choosing a profile.
 
+## The Rust tools
+
+`rncp`, `rnsh` and `rngit` stamp as RNS 1.6.2 tools do: own announces to
+25.0, path requests to 15.8 and every Link request to the destination's
+announced Link cost, else 12.5. They have no `[stamps]` section; two options
+replace it:
+
+- `--stamp-store DIRECTORY` keeps mined announce stamps there. Without it a
+  tool started with `--identity FILE` keeps them in `stamps/` beside that
+  file, so the 25.0 search runs once per destination; a tool started with
+  `--identity-seed` or a random identity mines again on every start.
+- `--no-stamps` sends everything unstamped, as RNS 1.6.1 and earlier did.
+  Peers on those releases lose nothing; a peer that enforces stamps (RNS
+  1.6.2 by default) drops the tool's traffic.
+
+The `git-remote-rns` helper always stamps its path and Link requests; it
+announces nothing. A tool that never sees an enforcing peer can still pay
+for the 25.0 search on every start: about 15 s of up to half the cores in a
+debug build, a few seconds in a release build.
+
 ## Unsupported settings and limitations
 
 - `lr_cost`, `pr_stamp_timeout`, `max_workers` and `worker_niceness` are
@@ -181,8 +201,7 @@ hardware with the command above before choosing a profile.
 - Announced Link costs survive a restart only for destinations whose path is
   restored from the persisted path table; upstream also keeps them for known
   destinations without a path.
-- The Rust tools and embedded nodes do not stamp yet (#821); a strict node
-  turns them away.
+- Embedded nodes do not stamp yet (#821); a strict node turns them away.
 - A destination with no stamp yet announces unstamped at once and again,
   stamped, once its stamp is mined; upstream holds the first announce.
 - The policy is per daemon, not per peer: there is no allow list of peers

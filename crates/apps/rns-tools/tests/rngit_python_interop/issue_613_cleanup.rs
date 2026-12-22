@@ -31,6 +31,7 @@ fn rngit_cancels_in_flight_media_resource_on_python_link_teardown() -> io::Resul
     let port = free_port()?;
     let identity_seed = "rngit-python-media-cancel";
     let mut server = Command::new(env!("CARGO_BIN_EXE_rngit"))
+        .arg("--no-stamps")
         .args([
             "--root",
             root.to_string_lossy().as_ref(),
@@ -113,6 +114,7 @@ fn rngit_cleans_media_after_response_fails_on_abrupt_client_exit() -> io::Result
     let port = free_port()?;
     let identity_seed = "rngit-rust-abrupt-media-exit-trace";
     let mut server = Command::new(env!("CARGO_BIN_EXE_rngit"))
+        .arg("--no-stamps")
         .args([
             "--root",
             root.to_string_lossy().as_ref(),
@@ -356,6 +358,7 @@ fn rngit_serves_pages_and_media_to_pinned_python_client() -> io::Result<()> {
         ));
     }
     let mut server = Command::new(env!("CARGO_BIN_EXE_rngit"))
+        .arg("--no-stamps")
         .args([
             "--root",
             root.to_string_lossy().as_ref(),

@@ -57,7 +57,7 @@ fn rncp_exchanges_binary_files_with_pinned_python_in_both_directions() -> io::Re
 
     let rust_listener_port = free_port()?;
     let rust_identity_seed = "rncp-python-interop-rust-listener";
-    let mut rust_listener = Command::new(env!("CARGO_BIN_EXE_rncp"))
+    let mut rust_listener = Command::new(env!("CARGO_BIN_EXE_rncp")).arg("--no-stamps")
         .args([
             "--listen",
             &format!("127.0.0.1:{rust_listener_port}"),
@@ -81,7 +81,7 @@ fn rncp_exchanges_binary_files_with_pinned_python_in_both_directions() -> io::Re
         .spawn()?;
     let result = (|| {
         wait_for_port(rust_listener_port, &mut rust_listener)?;
-        let rust_destination = Command::new(env!("CARGO_BIN_EXE_rncp"))
+        let rust_destination = Command::new(env!("CARGO_BIN_EXE_rncp")).arg("--no-stamps")
             .args(["--print-identity", "--identity-seed", rust_identity_seed])
             .output()?;
         if !rust_destination.status.success() {

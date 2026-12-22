@@ -71,6 +71,7 @@ fn rngit_media_source_stream_open_failure_has_no_response_and_keeps_link_live() 
     let port = free_port()?;
     let identity_seed = "rngit-python-media-source-open-failure";
     let mut server = Command::new(env!("CARGO_BIN_EXE_rngit"))
+        .arg("--no-stamps")
         .args([
             "--root",
             root.to_string_lossy().as_ref(),

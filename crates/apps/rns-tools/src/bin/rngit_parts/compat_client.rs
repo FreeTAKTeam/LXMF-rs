@@ -10,6 +10,8 @@ pub struct ReticulumGitClient {
     pub local_node: Option<Arc<Mutex<ReticulumGitNode>>>,
     native_identity: Option<rns_transport::identity::PrivateIdentity>,
     native_interface: Option<String>,
+    /// False under `--no-stamps`.
+    pub native_stamps: bool,
 }
 
 impl Default for ReticulumGitClient {
@@ -25,6 +27,7 @@ impl Default for ReticulumGitClient {
             local_node: None,
             native_identity: None,
             native_interface: None,
+            native_stamps: true,
         }
     }
 }
@@ -181,11 +184,16 @@ impl ReticulumGitClient {
                 .native_interface
                 .clone()
                 .ok_or_else(|| "Native rngit interface is not configured".to_string())?;
+            let stamps = self.native_stamps;
             let runtime = tokio::runtime::Runtime::new()
                 .map_err(|error| format!("Could not start native rngit runtime: {error}"))?;
             return runtime
                 .block_on(async move {
-                    let client = NativeRngitClient::new(identity, Duration::from_secs(30));
+                    let client = NativeRngitClient::with_stamps(
+                        identity,
+                        Duration::from_secs(30),
+                        stamps,
+                    );
                     client.add_tcp_client(endpoint).await;
                     client.request(remote.destination, path, value).await
                 })
