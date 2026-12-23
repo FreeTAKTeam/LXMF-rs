@@ -104,11 +104,16 @@ impl RpcDaemon {
                             })?
                             .to_owned();
                         (status, updated, None)
-                    } else if existing_status.as_deref() == Some(requested_status.as_str()) {
+                    } else if let Some(existing) = existing_status.as_deref().filter(|status| {
+                        *status == PropagationCustody::Packet.status()
+                            || *status == PropagationCustody::Resource.status()
+                    }) {
                         // Native proof validation and the retained delivery
-                        // owner may both publish one custody; the broker path
-                        // dedupes in storage, so match it here.
-                        (requested_status, false, None)
+                        // owner may both publish custody (packet or resource);
+                        // the broker path dedupes any second custody in
+                        // storage, so match it here and preserve the first
+                        // committed status.
+                        (existing.to_owned(), false, None)
                     } else {
                         self.store
                             .update_receipt_status(&message_id, &requested_status)

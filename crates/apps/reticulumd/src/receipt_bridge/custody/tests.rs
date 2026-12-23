@@ -198,3 +198,35 @@ async fn custody_published_after_commit_is_not_enqueued_again() {
     publisher.retire_custody("message");
     assert!(publisher.reservations.lock().unwrap().is_empty());
 }
+
+#[tokio::test]
+async fn custody_superseded_and_unowned_completions_do_not_leak() {
+    let (sender, mut receiver) = tokio::sync::mpsc::channel(4);
+    let publisher = ReceiptPublisher::from(sender);
+    let packet = |id: &str| {
+        ReceiptEvent::propagation_custody(id, rns_rpc::broker::PropagationCustody::Packet)
+    };
+
+    // SupersededByTerminal must not leave a leaked Committed entry behind.
+    publisher.reserve_completion("superseded", true).unwrap();
+    let mut observer = publisher.publish_custody(packet("superseded")).unwrap();
+    assert_eq!(receiver.recv().await.unwrap().status, "sent: propagated");
+    publisher.complete_custody("superseded", CustodyCommit::SupersededByTerminal);
+    assert_eq!(observer.wait().await.unwrap(), CustodyCommit::SupersededByTerminal);
+    assert!(publisher.reservations.lock().unwrap().is_empty());
+
+    // Unreserved/unowned custody publication must not leak after completion.
+    publisher.try_send(packet("unowned")).unwrap();
+    assert_eq!(receiver.recv().await.unwrap().status, "sent: propagated");
+    publisher.complete_custody("unowned", CustodyCommit::Stored);
+    assert!(publisher.reservations.lock().unwrap().is_empty());
+
+    // retire_committed must also reap Committed slots when the message became terminal.
+    publisher.reserve_completion("reaped", true).unwrap();
+    let _ = publisher.publish_custody(packet("reaped")).unwrap();
+    assert_eq!(receiver.recv().await.unwrap().status, "sent: propagated");
+    publisher.complete_custody("reaped", CustodyCommit::Stored);
+    assert!(!publisher.reservations.lock().unwrap().is_empty());
+    publisher.retire_committed(|id| Ok(id == "reaped")).unwrap();
+    assert!(publisher.reservations.lock().unwrap().is_empty());
+}
