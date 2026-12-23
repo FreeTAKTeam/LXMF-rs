@@ -12,12 +12,12 @@ retained as a manual-only legacy workflow and does not trigger on release tags.
 | Raspberry Pi | aarch64 (Pi 4/5, 64-bit OS) and armv7/armhf (32-bit OS) static builds above | `build` job |
 | Debian / RPM packages | `fabric_<ver>_{amd64,arm64,armhf}.{deb,rpm}` (nfpm) | `package-linux` job |
 | Windows | `fabric_<ver>_windows-x86_64.zip` + `fabric_<ver>_x64.msi` (native signing when credentials are configured) | `package-windows` job |
-| macOS universal | `fabric_<ver>_macos-universal.tar.gz` (lipo universal2, optional codesign; notarization is not wired) | `macos-universal` job |
+| macOS | `fabric_<ver>_macos-universal.tar.gz` (lipo universal2, optional codesign; notarization is not wired), the two per-architecture archives, `SHA256SUMS-macos.txt` + cosign bundle | `release-macos.yml` (separate workflow) |
 | OCI container | `ghcr.io/freetakteam/lxmf-rs:<ver>` (and `:latest` for stable releases only), multi-arch (amd64 + arm64) | `container` job |
 | SBOM | CycloneDX per app crate (`sbom-reticulumd.cdx.json`, `sbom-lxmf-cli.cdx.json`, `sbom-rns-tools.cdx.json`) + `sbom-container.cdx.json` | `sbom` and `container` jobs |
 | Checksums | `SHA256SUMS.txt` + `SHA256SUMS.txt.cosign.bundle` (keyless sigstore signature) | `release` job |
 | Provenance | GitHub build-provenance attestations for every release file and for the container image | `release` and `container` jobs |
-| Homebrew | Stable-release formula update when tap credentials are configured | `homebrew` job |
+| Homebrew | Stable-release formula update when tap credentials are configured | `homebrew` job of `release-macos.yml` |
 
 All Linux targets are built against musl with `+crt-static`, so the shipped
 binaries are fully static (SQLite is bundled via rusqlite's `bundled` feature,
@@ -28,15 +28,40 @@ declared architectures; verify its provenance and digest separately.
 ## Pipeline overview
 
 ```
-prepare ─► build (matrix: linux-musl x3, windows, macos x2)
-    │         ├─► macos-universal (lipo, optional codesign)
+prepare ─► build (matrix: linux-musl x3, windows)
     │         ├─► package-linux (nfpm → .deb/.rpm x3 arches)
     │         ├─► package-windows (sign → ZIP + WiX MSI → sign)
     │         ├─► sbom (cargo-sbom per app crate)
     │         └─► container (buildx amd64+arm64 → ghcr, cosign sign, attest, syft SBOM)
     └─► release (SHA256SUMS → cosign sign-blob → attest-build-provenance → gh release)
-              └─► homebrew (render formula with sha256 → push to homebrew-tap)
+              ├─► publish-crates (queues crates-io-publish.yml)
+              └─► publish-macos (queues release-macos.yml)
+
+release-macos.yml:
+prepare ─► build (macos x2) ─► package (lipo, optional codesign)
+              └─► publish (SHA256SUMS-macos.txt → cosign → attest → gh release upload)
+                        └─► homebrew (render formula with sha256 → push to homebrew-tap)
 ```
+
+### macOS is published separately
+
+The Release workflow does not build macOS. After it publishes, it queues
+`release-macos.yml`, which builds both macOS architectures from the tag,
+attaches the three archives to the existing release and updates Homebrew. A
+hosted macOS runner that never arrives (GitHub cancels such a job after about
+20 minutes) therefore leaves the release published without macOS instead of
+blocking it. Until that workflow succeeds, the release has no macOS assets and
+Homebrew still serves the previous version.
+
+To publish macOS for a release that lacks it, or to retry:
+
+```bash
+gh workflow run release-macos.yml --ref main -f version=v<version>
+```
+
+The macOS archives are listed in `SHA256SUMS-macos.txt`, not in
+`SHA256SUMS.txt`, because the main checksum file is signed before macOS is
+built. The workflow never replaces an asset that is already on the release.
 
 ## Cutting a release
 

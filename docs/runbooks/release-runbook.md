@@ -82,10 +82,12 @@ manual rebuilds cannot silently package a different checkout. Build metadata
 
 `tools/scripts/release_config.py` owns the build inventory and tag classification.
 Linux-only tags select x86-64, AArch64 and ARMv7 musl builds and their deb/rpm
-packages. Windows and macOS packaging are skipped; other tags retain all six
-build targets. SDK wrapper parity gates the builds, and publication requires
-successful builds, Linux packages, SBOMs and container checks. Only the two
-intentional platform skips are accepted by the explicit publication guard.
+packages. Windows packaging is skipped; other tags retain all six build
+targets. The two macOS targets are built by `release-macos.yml`, which the
+Release workflow queues after it publishes, so a missing macOS runner cannot
+block a release. SDK wrapper parity gates the builds, and publication requires
+successful builds, Linux packages, SBOMs and container checks. Only the
+intentional Windows skip is accepted by the explicit publication guard.
 
 Every accepted SemVer prerelease is published with `prerelease: true` and
 `make_latest: false`, including when the Linux performance or independent-evidence
