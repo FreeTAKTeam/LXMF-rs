@@ -259,6 +259,50 @@ async fn a_stamped_announce_follows_once_the_stamp_is_mined() {
     assert!(stamped.is_some(), "a stamped announce follows the unstamped first one");
 }
 
+/// A node that changes its app data while its stamp is being mined, as `lxmd`
+/// does with the propagation stamp cost right after start, must not announce
+/// the old app data again once the stamp is found: peers keep the newest
+/// announce, and one that kept the old cost would mine stamps to it.
+#[tokio::test]
+async fn the_stamped_announce_carries_the_latest_app_data() {
+    use crate::destination_stamp::AnnounceStampEmission;
+    let mut config =
+        TransportConfig::new("announce-latest", &PrivateIdentity::new_from_rand(OsRng), true);
+    let value = StampCost::from_cost(12.0).expect("cost");
+    config.set_announce_stamp_emission(Some(AnnounceStampEmission {
+        value,
+        ..AnnounceStampEmission::default()
+    }));
+    let transport = Transport::new(config);
+    let mut channel = transport
+        .iface_manager()
+        .lock()
+        .await
+        .new_channel_with_role(8, crate::iface::IfaceRole::Unicast);
+    let destination = transport
+        .add_destination(
+            PrivateIdentity::new_from_rand(OsRng),
+            DestinationName::new("lxmf", "propagation"),
+        )
+        .await;
+
+    transport.send_announce(&destination, Some(b"cost 23".as_slice())).await;
+    transport.send_announce(&destination, Some(b"cost 13".as_slice())).await;
+
+    let mut reannounced = false;
+    while !reannounced {
+        let announce = tokio::time::timeout(Duration::from_secs(30), channel.tx_channel.recv())
+            .await
+            .expect("a stamped announce with the latest app data")
+            .expect("announce")
+            .packet;
+        let info = DestinationAnnounce::validate_with_stamp_cost(&announce, value).expect("valid");
+        reannounced = info.stamp.is_valid() && info.app_data == b"cost 13";
+    }
+    let handler = transport.handler.lock().await;
+    assert!(handler.config.announce_stamps.awaiting_stamp.is_empty());
+}
+
 #[tokio::test]
 async fn a_key_search_that_times_out_fails_the_link_without_a_request() {
     // `Link.__stamp_failed`: no unstamped fallback; the Link closes with

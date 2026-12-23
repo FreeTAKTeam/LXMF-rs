@@ -25,6 +25,12 @@ inapplicable jobs may skip. Missing, failed, cancelled or unexpectedly skipped
 required work cannot pass. A cancelled whole workflow or invalid workflow that
 never produces the context remains blocked by native protection.
 
+GitHub cancels a hosted job that gets no runner within about 15 minutes, which
+fails `CI required` with nothing tested. `Retry jobs without a runner`
+(`ci-retry-unacquired.yml`) re-runs those jobs, up to eight attempts, when they
+are the run's only problem and the branch has not moved on. A job that ran and
+failed is never retried.
+
 The selected suites and outcomes appear in job summaries; the selection JSON is
 also retained as an Actions artifact. Verify and independent interoperability
 remain separate required workflows, preserving their existing tests without a
