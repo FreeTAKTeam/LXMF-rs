@@ -9,7 +9,8 @@ the stable OCI `latest` tag, crates.io, or the Homebrew tap.
 - Linux x64: `fabric_<version>_linux-x86_64.tar.gz`
 - Linux ARM64: `fabric_<version>_linux-aarch64.tar.gz`
 - Linux ARMv7: `fabric_<version>_linux-armv7.tar.gz`
-- macOS universal: `fabric_<version>_macos-universal.tar.gz`
+- macOS universal: `fabric_<version>_macos-universal.tar.gz` (attached by `release-macos.yml`, can
+  appear later than the other assets; checksums in `SHA256SUMS-macos.txt`)
 - Windows x64: `fabric_<version>_windows-x86_64.zip`
 - Windows MSI: `fabric_<version>_x64.msi`
 - Debian/RPM packages: architecture-specific `.deb` and `.rpm` assets

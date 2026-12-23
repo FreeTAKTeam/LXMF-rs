@@ -31,7 +31,7 @@ mkdir fabric && tar -xzf fabric_0.19.0_linux-x86_64.tar.gz -C fabric && cd fabri
 ./bin/reticulumd --help
 ```
 
-On macOS, compare the archive's line in `SHA256SUMS.txt` with `shasum -a 256 <archive>`. Release claims and evidence boundaries are in the [v0.19.0 release notes](release-notes-v0.19.0.md). The [latest release page](https://github.com/FreeTAKTeam/LXMF-rs/releases/latest) always points at the newest stable release.
+The macOS archives are built by a separate workflow and can appear on the release page later than the other assets. On macOS, compare the archive's line in `SHA256SUMS-macos.txt` with `shasum -a 256 <archive>`. Release claims and evidence boundaries are in the [v0.19.0 release notes](release-notes-v0.19.0.md). The [latest release page](https://github.com/FreeTAKTeam/LXMF-rs/releases/latest) always points at the newest stable release.
 <!-- release:install:end -->
 
 ## Build from source
