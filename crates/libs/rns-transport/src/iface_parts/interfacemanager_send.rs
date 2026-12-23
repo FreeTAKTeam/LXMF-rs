@@ -39,28 +39,11 @@ impl InterfaceManager {
         let mut trace = TxDispatchTrace::default();
         let mut saw_closed_queue = false;
         let packet_wire_len = packet_wire_len_for_dispatch(&message);
-        let scoped_path_request_iface = match message.tx_type {
-            TxMessageType::Broadcast(Some(address)) if apply_egress_control => Some(address),
-            _ => None,
-        };
-        let now = Instant::now();
-        let scoped_path_request_blocked = scoped_path_request_iface
-            .and_then(|address| self.ifaces.iter().find(|iface| iface.address == address))
-            .filter(|iface| !iface.is_shared_instance)
-            .map(|iface| !iface.announce_queue.is_empty() || now < iface.announce_allowed_at)
-            .unwrap_or(false);
-        if !scoped_path_request_blocked {
-            if let Some(address) = scoped_path_request_iface {
-                if let Some(iface) = self.ifaces.iter_mut().find(|iface| iface.address == address) {
-                    iface.announce_allowed_at = now
-                        + announce_wait(
-                            &message.packet,
-                            iface.announce_bitrate_bps,
-                            iface.announce_cap_percent,
-                        );
-                }
-            }
-        }
+        // Python relays a request with one `request_path(on_interface=interface,
+        // recursive=True)` per outgoing interface, so each interface answers for
+        // its own announce budget and the requester's is never consulted (#858).
+        let relays_path_request =
+            apply_egress_control && matches!(message.tx_type, TxMessageType::Broadcast(Some(_)));
 
         // One allocation per broadcast, shared by every interface queue it lands in.
         let mut shared_announce: Option<Arc<TxMessage>> = None;
@@ -99,7 +82,10 @@ impl InterfaceManager {
             if should_send && iface.outgoing && !iface.stop.is_cancelled() {
                 trace.matched_ifaces += 1;
                 let now = Instant::now();
-                if is_path_request && scoped_path_request_blocked {
+                let spends_announce_budget = relays_path_request && !iface.is_shared_instance;
+                if spends_announce_budget
+                    && (!iface.announce_queue.is_empty() || now < iface.announce_allowed_at)
+                {
                     trace.failed_ifaces += 1;
                     continue;
                 }
@@ -145,6 +131,14 @@ impl InterfaceManager {
                 match Self::send_to_iface(iface, message.clone()).await {
                     TxIfaceSendResult::Sent => {
                         trace.sent_ifaces += 1;
+                        if spends_announce_budget {
+                            iface.announce_allowed_at = now
+                                + announce_wait(
+                                    &message.packet,
+                                    iface.announce_bitrate_bps,
+                                    iface.announce_cap_percent,
+                                );
+                        }
                         Self::record_outbound_traffic(
                             iface,
                             message.packet.header.packet_type,

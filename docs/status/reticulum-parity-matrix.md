@@ -1029,6 +1029,10 @@ interfaces, and makes an unknown path request search from any mode ahead of the
 boundary-only filter, as in `Transport.path_request` (#649 residual,
 [delta ledger](rns-1.5.5-delta.md#649-residual)). Fractional `announce_cap`
 percentages below 1 remain unsupported by the Rust config parser.
+A relayed unknown path request is paced per outgoing interface, as
+`Transport.request_path(on_interface, recursive=True)` does, and a retry is
+relayed when no interface could send the first one (#858; RNS 1.6.2 ignores
+such retries until its 15-second discovery entry expires).
 Duplicate filtering now matches two additional pinned-reference cases: attached
 shared-instance clients defer duplicate rejection to their owner, while a
 standalone transport suppresses an exact repeated `LinkRequest`. Both have

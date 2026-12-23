@@ -286,12 +286,15 @@ pub(super) async fn handle_decoded_path_request<'a>(
             .path_requests
             .set_request_timeout_lower_bound(medium_path_timeout_for_bitrate(slowest_bitrate));
         if let Some(packet) = handler.path_requests.relay(&request, Some(iface)) {
-            handler
+            let dispatch = handler
                 .send_recursive_path_request_with_modes(
                     TxMessage { tx_type: TxMessageType::Broadcast(Some(iface)), packet },
                     search.mode_filter(),
                 )
                 .await;
+            if dispatch.sent_ifaces == 0 {
+                handler.path_requests.mark_discovery_unsent(&request.destination);
+            }
         }
     }
 }

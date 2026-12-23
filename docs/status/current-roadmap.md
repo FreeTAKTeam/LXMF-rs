@@ -4055,6 +4055,25 @@ extended tunnel synthesis, as `Transport.synthesize_tunnel` does. Interface
 discovery records do not carry them yet, so Rust discovery neither
 publishes them nor filters auto-connect on them.
 
+## Relayed path requests (#858, 2026-12-23)
+
+A relay now checks and spends the announce budget of each interface it sends
+an unknown path request on, as Python's `Transport.request_path(on_interface,
+recursive=True)` does. It used the requesting interface's budget before, so a
+busy requester blocked every other interface, and a request from TCP went out
+on a slow radio without regard to that radio's cap.
+
+When no interface sent the request, the next retry is relayed instead of being
+batched onto it until the discovery expires (30 seconds by default). RNS 1.6.2
+swallows such retries for 15 seconds, so this goes further than the reference.
+Requesters keep waiting, so an announce still answers them. A request sent on
+some interfaces but over budget on others is still not repeated on the
+latter before it expires, as upstream. Over-budget requests are dropped and
+not queued, so a large burst through a relay needs several client retries.
+
+One interface may have at most 1,024 unanswered lookups waiting, and a stamped
+RNS 1.6 path request (64 bytes) no longer counts as a protocol violation.
+
 ## TCP_NODELAY on plain TCP (#861, 2026-12-23)
 
 `TcpClient` and the streams a `TcpServer` accepts now disable Nagle's

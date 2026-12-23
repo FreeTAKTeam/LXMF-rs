@@ -276,6 +276,10 @@ impl InterfaceManager {
 
     /// Update subsequent pacing decisions throughout the registered subtree;
     /// existing queue timestamps and eligibility deadlines stay committed.
+    ///
+    /// An interface starts at 62.5 kbit/s and 2%, whatever its type, which
+    /// relays about two path requests per second. `reticulumd` applies the
+    /// Python guess for each kind (10 Mbit/s for TCP); other callers should too.
     pub fn set_announce_pacing(
         &mut self,
         address: AddressHash,

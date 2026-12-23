@@ -51,6 +51,8 @@ struct InflightPathRequest {
     outbound_iface: Option<AddressHash>,
     requesting_ifaces: Vec<AddressHash>,
     engaged: bool,
+    /// Nothing carries this request, so the next one is processed, not batched.
+    retry_ready: bool,
 }
 
 pub fn create_random_tag() -> TagBytes {
@@ -361,6 +363,7 @@ impl PathRequests {
                     self.queue.push_back((*destination, inflight.expires_at));
                 }
                 inflight.engaged = true;
+                inflight.retry_ready = false;
                 log::debug!(
                     "tp({}): batching discovery path request for destination {} from iface {:?}",
                     self.name,
@@ -404,6 +407,7 @@ impl PathRequests {
                 outbound_iface: on_iface,
                 requesting_ifaces: on_iface.into_iter().collect(),
                 engaged: true,
+                retry_ready: false,
             },
         );
         self.increment_pending_recursive_count(on_iface);

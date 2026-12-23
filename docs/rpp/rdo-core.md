@@ -25,6 +25,8 @@ publication records are now verified by `rdo_core::Revision`.
   conflicting retry) reproduce the exact result bytes and commit counts.
 - `tests/lookup_vectors.rs` (`--features rns`): the seven raw announce packets
   bind to their owner; the five negative lookups are refused.
+- `tests/rns_multi_hop_lookup.rs`: four unannounced objects looked up together
+  across two relays over loopback TCP, with the default 2% announce cap.
 - `tests/rns_owner.rs`: two Rust transports over loopback TCP. The client
   starts with only the Destination, then READ, PROPOSE, identical retry,
   STALE, a second client's foreign mutation (NOT_AUTHORIZED), and an offline

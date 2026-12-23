@@ -40,6 +40,10 @@ required-features = ["rns"]
 name = "rns_owner"
 required-features = ["rns"]
 
+[[test]]
+name = "rns_multi_hop_lookup"
+required-features = ["rns"]
+
 [lints]
 workspace = true
 
