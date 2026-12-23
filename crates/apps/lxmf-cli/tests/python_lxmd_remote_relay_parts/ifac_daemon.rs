@@ -337,23 +337,25 @@ fn python_rust_lxmd_backbone_ifac_bidirectional_daemon_e2e() {
             Some(json!({ "content": "rust-to-python-ifac-after-restart", "timeout": 60.0 })),
         )?;
         // Python answers over the Link the Rust node opened and identified on.
-        let answer_link = send_from_python_until_delivered(
+        // On a loaded runner its receipt can miss the 6x RTT deadline; LXMF then
+        // closes that Link and repeats the message over one of its own.
+        send_from_python_until_delivered(
             python_control_port,
             rust_rpc_port,
             &restarted_hash,
             "python-to-rust-ifac-after-restart",
         )?;
 
-        // With that Link gone it opens its own to the delivery destination.
-        python_control_call(python_control_port, "teardown_link", None)?;
+        // With that Link gone it uses its own, to the delivery destination.
+        let closed = python_control_call(python_control_port, "teardown_link", None)?;
         let own_link = send_from_python_until_delivered(
             python_control_port,
             rust_rpc_port,
             &restarted_hash,
             "python-to-rust-ifac-own-link",
         )?;
-        if own_link == answer_link {
-            return Err(format!("Python used Link {own_link} for both messages"));
+        if closed.get("link_id").and_then(Value::as_str) == Some(own_link.as_str()) {
+            return Err(format!("Python used the closed Link {own_link}: {closed}"));
         }
 
         Ok(())
