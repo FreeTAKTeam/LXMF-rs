@@ -401,7 +401,9 @@ def render_getting_started_install(record: Record, path: Path) -> list[str]:
         "",
         *linux_install(record),
         "",
-        f"On macOS, compare the archive's line in `SHA256SUMS.txt` with `shasum -a 256 <archive>`. "
+        "The macOS archives are built by a separate workflow and can appear on the release page "
+        "later than the other assets. On macOS, compare the archive's line in "
+        "`SHA256SUMS-macos.txt` with `shasum -a 256 <archive>`. "
         f"Release claims and evidence boundaries are in the [{release.tag} release notes]"
         f"({link(path, record.release_notes)}). The [latest release page]({REPO_URL}/releases/latest) "
         "always points at the newest stable release.",

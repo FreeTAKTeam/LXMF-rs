@@ -24,13 +24,16 @@ TARGETS = [
          use_cross=False, suffix=".exe"),
     dict(id="macos-x86_64", label="macOS x86_64", os="macos-15-intel",
          target="x86_64-apple-darwin", artifact_arch="macos-x86_64",
-         use_cross=False, suffix=""),
+         use_cross=False, suffix="", workflow="release-macos"),
     dict(id="macos-aarch64", label="macOS aarch64", os="macos-15",
          target="aarch64-apple-darwin", artifact_arch="macos-aarch64",
-         use_cross=False, suffix=""),
+         use_cross=False, suffix="", workflow="release-macos"),
 ]
 REQUIRED_JOBS = ("prepare", "sdk-wrapper-parity", "build", "package-linux", "sbom", "container")
-PLATFORM_JOBS = ("package-windows", "package-macos")
+# macOS is built and published by release-macos.yml, so a missing macOS runner
+# cannot block the release.
+PLATFORM_JOBS = ("package-windows",)
+MATRIX_HIDDEN_KEYS = ("package_arch", "workflow")
 # Build metadata is excluded because '+' cannot be used in the OCI version tag.
 TAG = re.compile(r"v?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?")
 
@@ -52,12 +55,16 @@ def release_metadata(tag, project_version):
         raise ValueError(f"release tag {tag!r} does not match tagged VERSION {project_version.strip()!r}")
     linux_only = metadata["version"].endswith("-linux")
     selected = [target for target in TARGETS if not linux_only or "package_arch" in target]
+    def matrix(targets):
+        return json.dumps({"include": [
+            {key: value for key, value in target.items() if key not in MATRIX_HIDDEN_KEYS}
+            for target in targets
+        ]}, separators=(",", ":"))
+
     metadata.update(
         linux_only=str(linux_only).lower(),
-        build_matrix=json.dumps({"include": [
-            {key: value for key, value in target.items() if key != "package_arch"}
-            for target in selected
-        ]}, separators=(",", ":")),
+        build_matrix=matrix(t for t in selected if "workflow" not in t),
+        macos_build_matrix=matrix(t for t in selected if t.get("workflow") == "release-macos"),
         linux_package_matrix=json.dumps({"include": [
             {"build_id": target["id"], "arch": target["package_arch"]}
             for target in selected if "package_arch" in target
