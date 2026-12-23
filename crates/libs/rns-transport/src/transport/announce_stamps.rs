@@ -16,6 +16,9 @@ pub(super) struct AnnounceStampSettings {
     /// `Destination.set_link_cost` for single destinations: the Link cost a
     /// destination announces and requires instead of the emission default.
     pub(super) link_costs: HashMap<AddressHash, StampCost>,
+    /// App data of the latest announce of each destination whose stamp is
+    /// still being mined; the stamped announce that follows carries it.
+    pub(super) awaiting_stamp: HashMap<AddressHash, Option<Vec<u8>>>,
 }
 
 impl AnnounceStampSettings {
@@ -46,6 +49,12 @@ impl TransportHandler {
             (AnnounceStampEmission { link_cost, ..emission }, settings.store_path.clone())
         })
     }
+
+    /// The app data the stamped announce of `destination` has to carry, or
+    /// `None` when no stamped announce is due any more.
+    fn take_awaiting_stamp(&mut self, destination: &AddressHash) -> Option<Option<Vec<u8>>> {
+        self.config.announce_stamps.awaiting_stamp.remove(destination)
+    }
 }
 
 impl Transport {
@@ -58,26 +67,39 @@ impl Transport {
     /// as it is found, since RNS 1.6.2 peers drop the unstamped one (#818).
     /// Upstream holds the first announce until the stamp exists instead; an
     /// announce asked for while the search runs goes out unstamped and adds
-    /// no second stamped announce.
+    /// no second stamped announce. The stamped one carries the app data of the
+    /// latest announce, not of the one that started the search, so it never
+    /// brings back a name or stamp cost that has changed since.
     pub(super) async fn stamp_own_announce(
         &self,
         destination: &Arc<Mutex<SingleInputDestination>>,
         app_data: Option<&[u8]>,
     ) {
         let hash = destination.lock().await.desc.address_hash;
-        let Some((emission, store)) = self.handler.lock().await.stamp_emission(&hash) else {
-            return;
+        let (emission, store) = {
+            let mut handler = self.handler.lock().await;
+            let Some(stamping) = handler.stamp_emission(&hash) else {
+                return;
+            };
+            let awaiting = &mut handler.config.announce_stamps.awaiting_stamp;
+            awaiting.insert(hash, app_data.map(<[u8]>::to_vec));
+            stamping
         };
         if prepare_destination_stamp(destination, emission, store.as_deref()).await.is_some() {
+            // This announce goes out stamped, so none has to follow it.
+            self.handler.lock().await.take_awaiting_stamp(&hash);
             return;
         }
         let (destination, cancel) = (destination.clone(), self.cancel.clone());
         let handler = self.handler.clone();
-        let app_data = app_data.map(<[u8]>::to_vec);
         tokio::spawn(async move {
             match ensure_destination_stamp(&destination, emission, store.as_deref(), &cancel).await
             {
                 Ok(_) => {
+                    let latest = handler.lock().await.take_awaiting_stamp(&hash);
+                    let Some(app_data) = latest else {
+                        return;
+                    };
                     let packet = destination.lock().await.announce(OsRng, app_data.as_deref());
                     match packet {
                         Ok(packet) => handler.lock().await.send_packet(packet).await,
@@ -87,7 +109,10 @@ impl Transport {
                     }
                 }
                 Err(StampMiningError::Pending | StampMiningError::Cancelled) => {}
-                Err(StampMiningError::Failed) => log::warn!("[tp] announce stamp mining failed"),
+                Err(StampMiningError::Failed) => {
+                    handler.lock().await.take_awaiting_stamp(&hash);
+                    log::warn!("[tp] announce stamp mining failed");
+                }
             }
         });
     }
