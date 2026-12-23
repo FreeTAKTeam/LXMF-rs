@@ -29,12 +29,12 @@ pub(super) fn synthesize_tunnel_packet(identity: &PrivateIdentity, interface_has
 pub(super) struct TunnelTable {
     pub(super) tunnels: HashMap<Hash, TunnelEntry>,
     iface_tunnels: HashMap<AddressHash, Hash>,
-    synthesis: HashMap<AddressHash, IfaceSynthesis>,
+    pub(super) synthesis: HashMap<AddressHash, IfaceSynthesis>,
 }
 
 /// Python's per-interface `local_tunnel_id`, `synthesis_emitted`, `remote_*`.
 #[derive(Default)]
-struct IfaceSynthesis {
+pub(super) struct IfaceSynthesis {
     synthesized_locally: bool,
     emitted: bool,
     remote: Option<RemoteTransportInfo>,

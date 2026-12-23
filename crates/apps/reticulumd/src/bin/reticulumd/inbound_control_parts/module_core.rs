@@ -114,6 +114,19 @@ fn record_identified_peer(
 const CLOSED_PEER_LINK_GRACE: std::time::Duration = std::time::Duration::from_secs(30);
 
 fn release_peer_link_after_grace(control: &PropagationControlContext, link_id: AddressHash) {
+    let tracked = control
+        .validated_peer_links
+        .lock()
+        .map(|guard| guard.contains(&link_id))
+        .unwrap_or(true)
+        || control
+            .identified_peer_links
+            .lock()
+            .map(|guard| guard.contains_key(&link_id))
+            .unwrap_or(true);
+    if !tracked {
+        return;
+    }
     let control = control.clone();
     tokio::spawn(async move {
         tokio::time::sleep(CLOSED_PEER_LINK_GRACE).await;

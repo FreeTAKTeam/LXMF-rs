@@ -91,9 +91,7 @@ if remote_identity is None:
 destination = RNS.Destination(remote_identity, RNS.Destination.OUT, RNS.Destination.SINGLE,
                               "nomadnetwork", "node")
 ready = threading.Event()
-link = RNS.Link(destination)
-link.set_link_established_callback(lambda established_link: ready.set())
-link.set_link_closed_callback(lambda closed_link: ready.set())
+link = RNS.Link(destination, established_callback=lambda established_link: ready.set(), closed_callback=lambda closed_link: ready.set())
 if not ready.wait(30) or not link.status:
     raise RuntimeError("media traversal Link did not establish")
 

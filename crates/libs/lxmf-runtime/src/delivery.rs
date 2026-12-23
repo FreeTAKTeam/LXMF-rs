@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
 use base64::Engine as _;
-use lxmf_core::{decide_delivery, LxmfError, Message, MessageMethod, TransportMethod, WireMessage};
+use lxmf_core::{decide_delivery, Message, MessageMethod, TransportMethod, WireMessage};
 use lxmf_sdk::{MessageId, SdkError, SendRequest};
 use rand_core::OsRng;
 use rns_transport::destination::{DestinationDesc, DestinationName};
@@ -188,28 +188,31 @@ async fn send_propagated(
     );
     let propagation_cost =
         crate::relay_cost::relay_propagation_cost(context.transport, &relay_hash).await;
-    let propagated = WireMessage::unpack(wire)
-        .and_then(|message| {
-            let (lxmf_data, transient_id) =
-                message.pack_propagation_transient_with_rng(&recipient, OsRng)?;
-            // Issue #519: the trailing 32 bytes of the transient payload
-            // are the LXMF propagation stamp — a proof-of-work anti-spam
-            // value validated by the relay, not a salt/nonce. #818: mine to
-            // the relay's announced cost, as LXMF does; a default LXMF 1.3.2
-            // relay refuses anything below 19.5.
-            let (stamp, _value) = lxmf_core::stamp::generate_propagation_stamp_for_cost(
-                &transient_id,
-                propagation_cost,
-                || false,
-            )
-            .ok_or_else(|| LxmfError::Encode("propagation stamp generation exhausted".into()))?;
-            WireMessage::pack_propagation_envelope(
-                crate::state::now_ms() as f64 / 1000.0,
-                &lxmf_data,
-                Some(&stamp),
-            )
-        })
+    let (lxmf_data, transient_id) = WireMessage::unpack(wire)
+        .and_then(|message| message.pack_propagation_transient_with_rng(&recipient, OsRng))
         .map_err(|err| internal(format!("failed to encode propagated LXMF payload: {err}")))?;
+    // Issue #519: the trailing 32 bytes of the transient payload
+    // are the LXMF propagation stamp — a proof-of-work anti-spam
+    // value validated by the relay, not a salt/nonce. #818: mine to
+    // the relay's announced cost, as LXMF does; a default LXMF 1.3.2
+    // relay refuses anything below 19.5.
+    let stamp = tokio::task::spawn_blocking(move || {
+        lxmf_core::stamp::generate_propagation_stamp_for_cost(
+            &transient_id,
+            propagation_cost,
+            || false,
+        )
+        .map(|(stamp, _value)| stamp)
+    })
+    .await
+    .map_err(|err| internal(format!("propagation stamp worker failed: {err}")))?
+    .ok_or_else(|| internal("propagation stamp generation exhausted"))?;
+    let propagated = WireMessage::pack_propagation_envelope(
+        crate::state::now_ms() as f64 / 1000.0,
+        &lxmf_data,
+        Some(&stamp),
+    )
+    .map_err(|err| internal(format!("failed to encode propagated LXMF payload: {err}")))?;
     let representation = if propagated.len() > LXMF_MAX_PAYLOAD {
         MessageMethod::Resource
     } else {

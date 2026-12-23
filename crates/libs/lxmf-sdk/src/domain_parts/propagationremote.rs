@@ -47,9 +47,19 @@ pub struct PropagationEnableRequest {
     pub auth_required: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub store_root: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "serialize_opt_finite_f64",
+        deserialize_with = "deserialize_opt_finite_f64"
+    )]
     pub target_cost: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "serialize_opt_finite_f64",
+        deserialize_with = "deserialize_opt_finite_f64"
+    )]
     pub stamp_cost_flexibility: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message_storage_limit_mb: Option<u64>,
@@ -71,12 +81,48 @@ pub struct PropagationEnableRequest {
     pub from_static_only: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub retain_synced_on_node: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "serialize_opt_finite_f64",
+        deserialize_with = "deserialize_opt_finite_f64"
+    )]
     pub peering_cost: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "serialize_opt_finite_f64",
+        deserialize_with = "deserialize_opt_finite_f64"
+    )]
     pub remote_peering_cost_max: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub control_allowed: Option<Vec<String>>,
+}
+
+fn serialize_opt_finite_f64<S>(value: &Option<f64>, serializer: S) -> Result<S::Ok, S::Error>
+where
+    S: serde::Serializer,
+{
+    match value {
+        Some(number) if !number.is_finite() => {
+            Err(serde::ser::Error::custom(format!("expected finite cost, got {number}")))
+        }
+        Some(number) => serializer.serialize_f64(*number),
+        None => serializer.serialize_none(),
+    }
+}
+
+fn deserialize_opt_finite_f64<'de, D>(deserializer: D) -> Result<Option<f64>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = Option::<f64>::deserialize(deserializer)?;
+    match value {
+        Some(number) if !number.is_finite() => {
+            Err(serde::de::Error::custom(format!("expected finite cost, got {number}")))
+        }
+        other => Ok(other),
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -402,5 +448,42 @@ impl<'de> Deserialize<'de> for PropagationRemoteSyncResult {
             queue,
             result: raw.result,
         })
+    }
+}
+
+#[cfg(test)]
+mod propagation_enable_cost_tests {
+    use super::PropagationEnableRequest;
+
+    #[test]
+    fn propagation_enable_request_rejects_non_finite_costs() {
+        let nan_req = PropagationEnableRequest {
+            enabled: true,
+            auth_required: None,
+            store_root: None,
+            target_cost: Some(f64::NAN),
+            stamp_cost_flexibility: None,
+            message_storage_limit_mb: None,
+            delivery_limit: None,
+            propagation_limit: None,
+            sync_limit: None,
+            autopeer: None,
+            autopeer_maxdepth: None,
+            static_peers: None,
+            max_peers: None,
+            from_static_only: None,
+            retain_synced_on_node: None,
+            peering_cost: None,
+            remote_peering_cost_max: None,
+            control_allowed: None,
+        };
+        assert!(serde_json::to_value(&nan_req).is_err());
+
+        let inf_req = PropagationEnableRequest {
+            target_cost: None,
+            remote_peering_cost_max: Some(f64::INFINITY),
+            ..nan_req
+        };
+        assert!(serde_json::to_value(&inf_req).is_err());
     }
 }
