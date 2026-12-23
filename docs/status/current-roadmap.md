@@ -4066,8 +4066,27 @@ are parked per queue; past that, direct packets are dropped.
 
 Link, Channel, request and Resource senders on this node still wait for room,
 but before they take a lock. A request that is answered, cancelled or closed
-during that wait is not sent. A peer that takes nothing for 200 ms is remembered as stalled, and
-sends to it fail at once until its queue moves. A Link fan-out serves peers
-with room first. A subscriber that keeps reading, only slowly, still slows its
-publisher to its own pace: per-subscriber queues with a drop or replay policy
-remain open in #861.
+during that wait is not sent. A peer that takes nothing for 200 ms is
+remembered as stalled, and sends to it fail at once until its queue moves. A
+Link fan-out serves peers with room first. A subscriber that keeps reading,
+only slowly, still slows its publisher to its own pace: per-subscriber queues
+with a drop or replay policy remain open in #861.
+
+## Relayed path requests (#858, 2026-12-23)
+
+A relay now checks and spends the announce budget of each interface it sends
+an unknown path request on, as Python's `Transport.request_path(on_interface,
+recursive=True)` does. It used the requesting interface's budget before, so a
+busy requester blocked every other interface, and a request from TCP went out
+on a slow radio without regard to that radio's cap.
+
+When no interface sent the request, the next retry is relayed instead of being
+batched onto it until the discovery expires (30 seconds by default). RNS 1.6.2
+swallows such retries for 15 seconds, so this goes further than the reference.
+Requesters keep waiting, so an announce still answers them. A request sent on
+some interfaces but over budget on others is still not repeated on the
+latter before it expires, as upstream. Over-budget requests are dropped and
+not queued, so a large burst through a relay needs several client retries.
+
+One interface may have at most 1,024 unanswered lookups waiting, and a stamped
+RNS 1.6 path request (64 bytes) no longer counts as a protocol violation.

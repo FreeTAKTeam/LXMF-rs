@@ -897,7 +897,7 @@ print(",".join(str(Transport.is_local_client_interface(iface)).lower() for iface
         let mut target_rx = mgr.new_channel(16).tx_channel;
         let source_iface = mgr.ifaces[0].address;
         let queued_announce = announce_packet_with(1, b"queued-paced-announce", 1);
-        mgr.ifaces[0].announce_queue.push_back(QueuedAnnounce {
+        mgr.ifaces[1].announce_queue.push_back(QueuedAnnounce {
             message: Arc::new(TxMessage {
                 tx_type: TxMessageType::Broadcast(None),
                 packet: queued_announce,
@@ -1015,7 +1015,7 @@ print(",".join(str(Transport.is_local_client_interface(iface)).lower() for iface
         let mut source_rx = mgr.new_channel(16).tx_channel;
         let mut target_rx = mgr.new_channel(16).tx_channel;
         let source_iface = mgr.ifaces[0].address;
-        mgr.ifaces[0].announce_allowed_at = Instant::now() + Duration::from_secs(30);
+        mgr.ifaces[1].announce_allowed_at = Instant::now() + Duration::from_secs(30);
 
         let blocked = mgr
             .send_recursive_path_request(TxMessage {
@@ -1036,8 +1036,8 @@ print(",".join(str(Transport.is_local_client_interface(iface)).lower() for iface
         let mut source_rx = mgr.new_channel(16).tx_channel;
         let mut target_rx = mgr.new_channel(16).tx_channel;
         let source_iface = mgr.ifaces[0].address;
-        mgr.ifaces[0].announce_bitrate_bps = 1;
-        mgr.ifaces[0].announce_cap_percent = 1;
+        mgr.ifaces[1].announce_bitrate_bps = 1;
+        mgr.ifaces[1].announce_cap_percent = 1;
 
         let before = Instant::now();
         let packet = path_request_packet_with_data();
@@ -1052,17 +1052,25 @@ print(",".join(str(Transport.is_local_client_interface(iface)).lower() for iface
         assert!(source_rx.try_recv().is_err());
         assert_eq!(target_rx.try_recv().expect("recursive request sent").packet, packet);
         assert!(
-            mgr.ifaces[0].announce_allowed_at > before,
-            "recursive path requests should advance the source iface announce cap window"
+            mgr.ifaces[1].announce_allowed_at > before + Duration::from_secs(1),
+            "a relayed path request spends the announce budget of the iface it leaves on"
+        );
+        assert!(
+            mgr.ifaces[0].announce_allowed_at <= before,
+            "the requester's iface sent nothing, so its budget is untouched"
         );
     }
 
     #[tokio::test]
-    async fn recursive_path_request_uses_source_iface_pacing_like_python() {
+    async fn recursive_path_request_paces_each_outgoing_iface_like_python() {
         let mut mgr = InterfaceManager::new(16);
         let mut source_rx = mgr.new_channel(16).tx_channel;
-        let mut target_rx = mgr.new_channel(16).tx_channel;
+        let mut busy_rx = mgr.new_channel(16).tx_channel;
+        let mut idle_rx = mgr.new_channel(16).tx_channel;
         let source_iface = mgr.ifaces[0].address;
+        // Neither the requester's own budget nor a busy neighbour may hold the
+        // request back from an iface that can carry it.
+        mgr.ifaces[0].announce_allowed_at = Instant::now() + Duration::from_secs(30);
         mgr.ifaces[1].announce_allowed_at = Instant::now() + Duration::from_secs(30);
 
         let packet = path_request_packet_with_data();
@@ -1073,11 +1081,12 @@ print(",".join(str(Transport.is_local_client_interface(iface)).lower() for iface
             })
             .await;
 
-        assert_eq!(sent.matched_ifaces, 1);
+        assert_eq!(sent.matched_ifaces, 2);
         assert_eq!(sent.sent_ifaces, 1);
-        assert_eq!(sent.failed_ifaces, 0);
+        assert_eq!(sent.failed_ifaces, 1);
         assert!(source_rx.try_recv().is_err());
-        assert_eq!(target_rx.try_recv().expect("recursive request sent").packet, packet);
+        assert!(busy_rx.try_recv().is_err());
+        assert_eq!(idle_rx.try_recv().expect("recursive request sent").packet, packet);
     }
 
     #[tokio::test]

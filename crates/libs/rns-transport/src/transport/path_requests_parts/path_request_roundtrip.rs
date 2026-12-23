@@ -149,6 +149,54 @@ mod tests {
     }
 
     #[test]
+    fn issue_858_unsent_discovery_admits_one_retry_and_keeps_requesters() {
+        let mut testee = PathRequests::new("", None, 16, 16, 30);
+        let destination = AddressHash::new_from_rand(OsRng);
+        let iface_a = AddressHash::new_from_rand(OsRng);
+        let iface_b = AddressHash::new_from_rand(OsRng);
+        assert!(testee.register_discovery_before_queue(&destination, iface_a));
+        assert!(testee.allow_recursive(&destination, Some(iface_a)));
+        assert!(!testee.register_discovery_before_queue(&destination, iface_a));
+
+        testee.mark_discovery_unsent(&destination);
+        assert!(testee.register_discovery_before_queue(&destination, iface_b));
+        assert!(!testee.register_discovery_before_queue(&destination, iface_b), "one at a time");
+        assert!(testee.allow_recursive(&destination, Some(iface_b)));
+        assert!(!testee.register_discovery_before_queue(&destination, iface_a));
+        assert_eq!(testee.take_discovery_requesters(&destination), vec![iface_a, iface_b]);
+    }
+
+    #[test]
+    fn issue_858_rejected_admission_lets_batched_requesters_retry() {
+        let mut testee = PathRequests::new("", None, 16, 16, 30);
+        let destination = AddressHash::new_from_rand(OsRng);
+        let iface_a = AddressHash::new_from_rand(OsRng);
+        let iface_b = AddressHash::new_from_rand(OsRng);
+        let packet = testee.generate(&destination, None);
+        let request = testee.decode(packet.data.as_slice(), iface_a).expect("request");
+        assert!(testee.register_discovery_before_queue(&destination, iface_a));
+        assert!(!testee.register_discovery_before_queue(&destination, iface_b));
+
+        testee.rollback_admission(&request, iface_a);
+        assert!(testee.register_discovery_before_queue(&destination, iface_b));
+    }
+
+    #[test]
+    fn issue_858_waiting_discoveries_are_bounded_per_interface() {
+        let mut testee = PathRequests::new("", None, 16, 16, 30);
+        let flooded = AddressHash::new_from_rand(OsRng);
+        for _ in 0..MAX_WAITING_DISCOVERIES_PER_IFACE {
+            let unknown = AddressHash::new_from_rand(OsRng);
+            assert!(testee.register_discovery_before_queue(&unknown, flooded));
+        }
+        let refused = AddressHash::new_from_rand(OsRng);
+        assert!(!testee.register_discovery_before_queue(&refused, flooded));
+        assert!(testee.discovery_requesters(&refused).is_empty(), "nothing was inserted");
+        let other = AddressHash::new_from_rand(OsRng);
+        assert!(testee.register_discovery_before_queue(&refused, other));
+    }
+
+    #[test]
     fn rns_1_5_discovery_timeout_uses_slow_medium_lower_bound() {
         let mut testee = PathRequests::new("", None, 16, 16, 15);
         let destination = AddressHash::new_from_rand(OsRng);

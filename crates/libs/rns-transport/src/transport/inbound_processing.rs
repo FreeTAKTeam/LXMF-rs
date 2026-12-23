@@ -156,16 +156,12 @@ pub(super) async fn preprocess_inbound_message(
                 .record_protocol_violation(message.address, "tagless path request");
             return None;
         }
-        let tag_start = if data_len > crate::hash::ADDRESS_HASH_SIZE * 2 {
-            crate::hash::ADDRESS_HASH_SIZE * 2
-        } else {
-            crate::hash::ADDRESS_HASH_SIZE
-        };
-        if data_len.saturating_sub(tag_start) > crate::hash::ADDRESS_HASH_SIZE {
+        // The stamped RNS 1.6 form is the longest request Python accepts.
+        if data_len > rns_core::stamp::PATH_REQUEST_STAMPED_LENGTH {
             iface_manager
                 .lock()
                 .await
-                .record_protocol_violation(message.address, "excessive path request tag size");
+                .record_protocol_violation(message.address, "excessive path request size");
         }
         let interface_cost = iface_manager
             .lock()
