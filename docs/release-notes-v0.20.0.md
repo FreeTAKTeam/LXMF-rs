@@ -1,7 +1,11 @@
 # Fabric v0.20.0
 
-This candidate contains the 28 changes merged since v0.19.0. The daemon, SDK
-and public package manifests are aligned at `0.20.0`.
+This release contains the 28 changes merged since v0.19.0. The daemon, SDK
+and public package manifests are aligned at `0.20.0`, and all 22 public
+packages are on crates.io at `0.20.0`.
+
+The macOS archives are built by a separate workflow and are attached to this
+release after the other assets. Their checksums are in `SHA256SUMS-macos.txt`.
 
 This is a major release. It moves Fabric from the RNS 1.6.1 stamps of v0.19.0
 to the network stamps of RNS 1.6.2 and the stamp and cost rules of LXMF 1.3.2,
@@ -298,15 +302,22 @@ upgrading. Do not open migrated databases with older binaries.
 
 ## Qualification and remaining work
 
-This candidate adds the stamp behaviour of RNS 1.6.2 and LXMF 1.3.2 and does
+This release adds the stamp behaviour of RNS 1.6.2 and LXMF 1.3.2 and does
 not claim full parity with those versions. The canonical release reference
 remains Python Reticulum 1.5.2 with Python LXMF 0.9.6.
 
-Required release checks must pass on the exact candidate before publication.
-The *Fabric release qualification* run on the published archive is the
-evidence for compatibility with stamp-enforcing Python peers; its report will
-be linked here after publication. The remote propagation cases that fail
-intermittently in the Python compatibility lane are tracked in #824.
+Compatibility with stamp-enforcing Python peers: the *Fabric release
+qualification* run on the published archive `fabric_0.20.0_linux-x86_64.tar.gz`
+(SHA-256 `d886345ab6ff1db69a1adc0be9dc4a673d06db61b93421183e9bdf3ee723cbad`)
+gave the verdict **qualified**. All 12 daemon scenarios passed against Python
+RNS 1.6.2 and LXMF 1.3.2 with `enforce_stamps = yes`: Direct, Opportunistic
+and Propagated delivery in both directions, path discovery, Link setup and a
+restart. The report is the release asset
+[`fabric-release-qualification.md`](https://github.com/FreeTAKTeam/LXMF-rs/releases/download/v0.20.0/fabric-release-qualification.md)
+([run](https://github.com/FreeTAKTeam/LXMF-rs/actions/runs/51424640053)). It
+covers the Linux x86-64 archive only, and it does not run the Rust tools or
+the embedded crates. The remote propagation cases that fail intermittently in
+the Python compatibility lane are tracked in #824.
 
 Physical radios, production memory stability and long-duration field
 acceptance are not established here. The hardware validation page shows every
