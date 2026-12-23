@@ -207,9 +207,10 @@ full runs on a 4-core development VM (2026-12-22, Fabric `71028bd`, rns-rs
   p50, against about 3 ms for rns-rs → Fabric. Back-to-back deliveries in the
   full profile took about 1.05 ms at p50 in both directions (1,000 each, no
   failures or duplicates). About 40 ms matches Linux's delayed-ACK
-  minimum interacting with Nagle's algorithm. Fabric's `TcpServer` applies the
-  default `TcpSocketTuning`, which leaves `TCP_NODELAY` unset on accepted
-  streams, while rns-rs's TCP server sets it. The cause is not yet confirmed.
+  minimum interacting with Nagle's algorithm. In that version Fabric's
+  `TcpServer` left `TCP_NODELAY` unset on accepted streams, while rns-rs's TCP
+  server sets it. Fabric now sets it on plain TCP by default (#861); this check
+  has not been repeated since, so the cause is still unconfirmed here.
 - **The published Link establishment time is a polling artefact.** The
   independent performance table on [`docs/performance.md`](../performance.md)
   gives 0.104 s for rns-rs → Fabric Link establishment. `independent_performance.py`
