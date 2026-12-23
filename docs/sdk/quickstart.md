@@ -49,7 +49,7 @@ For an application outside this workspace, add:
 <!-- Generated from docs/releases/release-record.toml by tools/scripts/release_docs.py; edit the record, not this section. -->
 ```toml
 [dependencies]
-lxmf-sdk = "0.19.0"
+lxmf-sdk = "0.20.0"
 serde_json = "1"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
 tokio-stream = "0.1"

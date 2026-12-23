@@ -111,6 +111,9 @@ jobs:
         run: cargo install cross --locked
       - uses: Swatinem/rust-cache@v2
         with:
+          # One cache per target. A shared key let a cache saved on the runner be
+          # restored in the cross container, whose older glibc cannot run its build scripts.
+          key: ${{ matrix.id }}
           cache-targets: true
           cache-on-failure: false
       - name: Build release binaries
