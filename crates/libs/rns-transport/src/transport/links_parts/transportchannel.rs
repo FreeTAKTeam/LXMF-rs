@@ -50,6 +50,11 @@ impl TransportChannel {
             let (sequence, packet) = link.send_channel_message(msg_type, payload)?;
             (sequence, iface, packet)
         };
+        let manager = self.handler.lock().await.iface_manager.clone();
+        if !wait_for_tx_room(&manager, iface).await {
+            link.lock().await.mark_channel_failed(sequence);
+            return Err(crate::channel::ChannelError::LinkNotReady);
+        }
 
         let dispatch = self
             .handler

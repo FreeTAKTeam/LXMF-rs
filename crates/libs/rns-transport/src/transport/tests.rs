@@ -83,6 +83,8 @@ include!("tests_parts/single_destination_delivery_proof.rs");
 mod packet_signal_delivery;
 
 include!("tests_parts/link_broadcast_helpers_route_via_bound_iface.rs");
+#[path = "tests_parts/slow_peer_isolation.rs"]
+mod slow_peer_isolation;
 
 include!("tests_parts/resource_completion.rs");
 include!("tests_parts/link_lifecycle.rs");

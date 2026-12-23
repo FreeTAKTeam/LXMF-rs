@@ -88,6 +88,7 @@ impl InterfaceManager {
             display_name: None,
             tcp_client_path_table_metadata: None,
             tx_send,
+            tx_pressure: Arc::default(),
             stop: stop.clone(),
             online: online.clone(),
             mtu,
@@ -315,6 +316,7 @@ impl InterfaceManager {
             return None;
         }
         let host_tx = host_iface.tx_send.clone();
+        let tx_pressure = host_iface.tx_pressure.clone();
         let host_online = host_iface.online.clone();
         let host_ifac_state = host_iface.ifac_state.clone();
         let host_ifac_violations = host_iface.ifac_violations.clone();
@@ -350,6 +352,7 @@ impl InterfaceManager {
             display_name,
             tcp_client_path_table_metadata: None,
             tx_send: host_tx,
+            tx_pressure,
             stop,
             online: host_online,
             mtu,

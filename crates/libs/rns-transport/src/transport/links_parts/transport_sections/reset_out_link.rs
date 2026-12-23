@@ -1,3 +1,13 @@
+/// Slows a local sender to its peer's pace before it takes a transport lock
+/// (#861). `false` when the peer has stopped reading.
+async fn wait_for_tx_room(manager: &Mutex<InterfaceManager>, iface: AddressHash) -> bool {
+    let full = manager.lock().await.full_tx_queue(&iface);
+    match full {
+        Some(full) => full.wait_for_room().await,
+        None => true,
+    }
+}
+
 impl Transport {
     /// Reports whether the LXMF router can reuse a direct or backchannel link.
     ///
@@ -105,6 +115,9 @@ impl Transport {
         let Some(iface) = link.lock().await.ingress_iface() else {
             return SendPacketOutcome::DroppedNoRoute;
         };
+        if !self.wait_for_tx_room(iface).await {
+            return SendPacketOutcome::DroppedNoRoute;
+        }
         let dispatch = self
             .handler
             .lock()
@@ -116,6 +129,10 @@ impl Transport {
         } else {
             SendPacketOutcome::DroppedNoRoute
         }
+    }
+
+    pub(super) async fn wait_for_tx_room(&self, iface: AddressHash) -> bool {
+        wait_for_tx_room(&self.iface_manager, iface).await
     }
 
     pub(super) async fn find_any_link(&self, link_id: &AddressHash) -> Option<Arc<Mutex<Link>>> {
@@ -234,6 +251,10 @@ impl Transport {
             let (sequence, packet) = link.send_channel_message(msg_type, payload)?;
             (sequence, iface, packet)
         };
+        if !self.wait_for_tx_room(iface).await {
+            link.lock().await.mark_channel_failed(sequence);
+            return Err(crate::channel::ChannelError::LinkNotReady);
+        }
 
         let dispatch = self
             .handler

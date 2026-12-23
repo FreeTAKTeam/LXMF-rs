@@ -36,7 +36,7 @@ impl InterfaceManager {
                     iface.announce_cap_percent,
                 );
                 iface.announce_allowed_at = deadline;
-                match Self::send_to_iface(iface, message).await {
+                match Self::send_to_iface(iface, message) {
                     TxIfaceSendResult::Sent => {
                         trace.sent_ifaces += 1;
                         if let Some(wire_len) = wire_len {
