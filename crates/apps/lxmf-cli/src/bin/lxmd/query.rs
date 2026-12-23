@@ -116,7 +116,11 @@ fn print_status_summary(status: &serde_json::Value, peers: &serde_json::Value) {
         .and_then(|value| value.as_array())
         .map(|items| items.len())
         .unwrap_or(0);
-    let flexibility = cost_text(stamp_policy.and_then(|policy| policy.get("flexibility")));
+    let flexibility = cost_text(
+        propagation
+            .get("stamp_cost_flexibility")
+            .or_else(|| stamp_policy.and_then(|policy| policy.get("flexibility"))),
+    );
 
     println!();
     println!("LXMF Propagation Node {}", if enabled { "enabled" } else { "disabled" });

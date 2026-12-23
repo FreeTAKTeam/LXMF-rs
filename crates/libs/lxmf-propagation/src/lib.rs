@@ -15,6 +15,13 @@ pub mod validation;
 pub use error::Error;
 /// A propagation node's own fractional costs (LXMF 1.3.2).
 pub use lxmf_core::stamp::PropagationCost;
+
+/// Exact peering cost from a propagation node announce (slot 7 when present,
+/// else slot 5), preserving fractional LXMF 1.3.2 costs.
+pub fn pn_peering_cost_from_app_data(app_data: &[u8]) -> Option<PropagationCost> {
+    lxmf_core::announce::pn_stamp_costs_value_from_app_data(Some(app_data))
+        .map(|costs| PropagationCost::from_stamp_cost(costs.peering_cost))
+}
 pub use owned_types::*;
 #[cfg(feature = "embedded")]
 pub use prepared::PreparedMessage;
