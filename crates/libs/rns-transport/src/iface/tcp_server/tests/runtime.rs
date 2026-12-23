@@ -12,7 +12,7 @@ use tokio::net::{TcpListener, TcpStream};
 fn tcp_server_exposes_client_socket_tuning() {
     let manager = Arc::new(tokio::sync::Mutex::new(InterfaceManager::new(8)));
     let server = TcpServer::new("127.0.0.1:0", manager.clone());
-    assert!(server.client_socket_tuning().is_empty());
+    assert_eq!(server.client_socket_tuning(), TcpSocketTuning::plain());
     assert!(!server.client_hdlc_liveness_enabled());
     assert!(!server.prefer_ipv6());
 

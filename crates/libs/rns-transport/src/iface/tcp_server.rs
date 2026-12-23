@@ -155,7 +155,7 @@ impl TcpServer {
             addr,
             iface_manager,
             client_mtu: Self::DEFAULT_CLIENT_MTU,
-            client_socket_tuning: TcpSocketTuning::default(),
+            client_socket_tuning: TcpSocketTuning::plain(),
             client_hdlc_watchdog: None,
             client_forced_bitrate_bps: None,
             prefer_ipv6: false,
