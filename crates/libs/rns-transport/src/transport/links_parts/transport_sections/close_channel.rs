@@ -39,13 +39,15 @@ impl Transport {
         };
         let (resource_hash, packet) =
             self.handler.lock().await.resource_manager.track_prepared(prepared);
-        let dispatch = self
-            .handler
-            .lock()
-            .await
-            .send(TxMessage { tx_type: TxMessageType::Direct(iface), packet })
-            .await;
-        let sent = dispatch.sent_ifaces > 0;
+        let sent = self.wait_for_tx_room(iface).await
+            && self
+                .handler
+                .lock()
+                .await
+                .send(TxMessage { tx_type: TxMessageType::Direct(iface), packet })
+                .await
+                .sent_ifaces
+                > 0;
         let mut handler = self.handler.lock().await;
         handler.resource_manager.confirm_outbound_dispatch(resource_hash, sent);
         super::resource_wire::publish_resource_events(&mut handler).await;

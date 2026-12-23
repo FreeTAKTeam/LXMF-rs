@@ -159,6 +159,7 @@ impl Transport {
         packet: Packet,
         accept: impl FnOnce(LinkPacketReceipt) -> bool,
     ) -> Result<Option<SendPacketOutcome>, RnsError> {
+        let has_room = self.wait_for_link_tx_room(link).await;
         let handler = loop {
             let handler = self.handler.lock().await;
             let guard = match link.try_lock() {
@@ -199,6 +200,10 @@ impl Transport {
             break (handler, iface, receipt);
         };
         let (handler, iface, receipt) = handler;
+        if !has_room {
+            // Registered but never handed off, as when a carrier refuses it.
+            return Ok(Some(SendPacketOutcome::DroppedNoRoute));
+        }
         let dispatch = handler
             .send_observed(TxMessage { tx_type: TxMessageType::Direct(iface), packet }, |trace| {
                 if trace.sent_ifaces > 0 {

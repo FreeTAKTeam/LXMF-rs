@@ -46,7 +46,7 @@ async fn assert_registration_race(status_failure: bool) {
     let blocked_link = link.clone();
     let mut blocker = Box::pin(transport.send_link_packet_on_bound_iface(&blocked_link, second));
     std::future::poll_fn(|cx| {
-        assert!(blocker.as_mut().poll(cx).is_pending(), "native handler held at full interface");
+        assert!(blocker.as_mut().poll(cx).is_pending(), "sender waits at the full interface");
         std::task::Poll::Ready(())
     })
     .await;

@@ -330,16 +330,20 @@ async fn cancellation_commit_can_abandon_optional_io_on_a_full_live_queue() {
             assert!(pair.local.handler.try_lock().is_ok(), "observer holds no handler lock");
             committed.send(cancelled).expect("local completion latch");
         }));
+    // A full queue alone parks the frame, so hold the interfaces to block it.
+    let interfaces = pair.local.iface_manager();
+    let dispatch_gate = interfaces.lock().await;
     std::future::poll_fn(|cx| {
         assert!(
             cancellation.as_mut().poll(cx).is_pending(),
-            "optional frame is blocked on a full live queue"
+            "optional frame is blocked at the interfaces"
         );
         std::task::Poll::Ready(())
     })
     .await;
     assert!(commit.try_recv().expect("native cleanup already committed"));
     drop(cancellation);
+    drop(dispatch_gate);
     assert_eq!(receipt.wait().await, Err(RequestFailure::Cancelled));
     assert!(!pair
         .local
@@ -524,7 +528,10 @@ async fn early_native_response_survives_blocked_send_and_handoff_confirmation() 
             receipt.wait().await.expect("early outcome").data,
             before_return.response.expect("response").data
         );
-        pair.to_peer.tx_channel.recv().await.expect("request handoff");
+        assert!(
+            pair.to_peer.tx_channel.try_recv().is_err(),
+            "a request that was answered while it waited for room is not sent"
+        );
         // Successful early completion retires its own still-outgoing request Resource.
         super::super::jobs::handle_check_links(pair.local.handler.lock().await).await;
         assert!(pair.local.handler.lock().await.resource_manager.has_no_outbound_state());
@@ -956,8 +963,16 @@ async fn request_handoff_clock_precedes_blocked_link_bookkeeping() {
     .await;
     let receipt = observed_rx.try_recv().expect("observed before handoff");
     assert_eq!(receipt.current().sent_at, None);
-    let locked_link = pair.link.lock().await;
+    let interfaces = pair.local.iface_manager();
+    let dispatch_gate = interfaces.lock().await;
     pair.to_peer.tx_channel.try_recv().expect("release carrier handoff");
+    std::future::poll_fn(|cx| {
+        assert!(sending.as_mut().poll(cx).is_pending(), "the dispatch waits for the interfaces");
+        std::task::Poll::Ready(())
+    })
+    .await;
+    let locked_link = pair.link.lock().await;
+    drop(dispatch_gate);
     std::future::poll_fn(|cx| {
         assert!(sending.as_mut().poll(cx).is_pending(), "Link bookkeeping is still blocked");
         std::task::Poll::Ready(())
@@ -1056,8 +1071,16 @@ async fn first_resource_request_waiting_at_handoff_sees_confirmed_sender_without
     })
     .await;
     let receipt = observed_rx.try_recv().expect("native request observer");
-    let locked_link = pair.link.lock().await;
+    let interfaces = pair.local.iface_manager();
+    let dispatch_gate = interfaces.lock().await;
     pair.to_peer.tx_channel.try_recv().expect("release carrier blocker");
+    std::future::poll_fn(|cx| {
+        assert!(sending.as_mut().poll(cx).is_pending(), "the dispatch waits for the interfaces");
+        std::task::Poll::Ready(())
+    })
+    .await;
+    let locked_link = pair.link.lock().await;
+    drop(dispatch_gate);
     std::future::poll_fn(|cx| {
         assert!(
             sending.as_mut().poll(cx).is_pending(),

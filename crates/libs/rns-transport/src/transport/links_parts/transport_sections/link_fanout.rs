@@ -56,28 +56,56 @@ impl Transport {
             }
         }
 
+        // Peers with room go first, so one that has stopped reading delays only
+        // its own copy (#861).
+        let mut waiting = Vec::new();
         for (link, link_id, packet) in packets {
-            let outcome = self.send_link_packet_on_bound_iface(&link, packet).await;
-            if matches!(outcome, SendPacketOutcome::SentDirect | SendPacketOutcome::SentBroadcast)
-            {
-                report.sent_links += 1;
-            } else {
-                report.failed_links += 1;
-                log::warn!(
-                    "tp({}): failed to dispatch {} packet for {} link {}: {:?}",
-                    self.name,
-                    match kind {
-                        LinkPayloadKind::Data => "data",
-                        LinkPayloadKind::Channel => "channel",
-                    },
-                    direction,
-                    link_id,
-                    outcome
-                );
+            if self.link_tx_queue_is_full(&link).await {
+                waiting.push((link, link_id, packet));
+                continue;
             }
+            self.dispatch_fanout_packet(&mut report, &link, link_id, packet, kind, direction).await;
+        }
+        for (link, link_id, packet) in waiting {
+            self.dispatch_fanout_packet(&mut report, &link, link_id, packet, kind, direction).await;
         }
 
         report
+    }
+
+    async fn link_tx_queue_is_full(&self, link: &Arc<Mutex<Link>>) -> bool {
+        let Some(iface) = link.lock().await.ingress_iface() else {
+            return false;
+        };
+        self.iface_manager.lock().await.full_tx_queue(&iface).is_some()
+    }
+
+    async fn dispatch_fanout_packet(
+        &self,
+        report: &mut LinkSendReport,
+        link: &Arc<Mutex<Link>>,
+        link_id: LinkId,
+        packet: Packet,
+        kind: LinkPayloadKind,
+        direction: &'static str,
+    ) {
+        let outcome = self.send_link_packet_on_bound_iface(link, packet).await;
+        if matches!(outcome, SendPacketOutcome::SentDirect | SendPacketOutcome::SentBroadcast) {
+            report.sent_links += 1;
+        } else {
+            report.failed_links += 1;
+            log::warn!(
+                "tp({}): failed to dispatch {} packet for {} link {}: {:?}",
+                self.name,
+                match kind {
+                    LinkPayloadKind::Data => "data",
+                    LinkPayloadKind::Channel => "channel",
+                },
+                direction,
+                link_id,
+                outcome
+            );
+        }
     }
 
     async fn out_links_snapshot(&self) -> Vec<Arc<Mutex<Link>>> {
