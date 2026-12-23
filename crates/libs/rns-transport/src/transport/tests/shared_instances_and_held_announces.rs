@@ -48,6 +48,22 @@ async fn shared_instance_transport_wraps_one_hop_outbound_packets() {
     assert_eq!(sent.packet.transport, Some(destination));
 }
 
+/// Limits that hold from the second close announce and release within
+/// milliseconds, for tests about holding and releasing.
+fn fast_announce_limits() -> AnnounceLimits {
+    AnnounceLimits::with_rate_limit(AnnounceRateLimit {
+        incoming_freq_samples: 3,
+        min_freq_samples: 1,
+        max_held_announces: 8,
+        new_time: Duration::from_secs(3600),
+        burst_freq_new: 100.0,
+        burst_freq: 100.0,
+        burst_hold: Duration::from_millis(20),
+        burst_penalty: Duration::from_millis(20),
+        held_release_interval: Duration::from_millis(10),
+    })
+}
+
 #[tokio::test]
 async fn unknown_announces_are_held_per_interface_and_released_by_lowest_hops() {
     let local_identity = PrivateIdentity::new_from_rand(OsRng);
@@ -56,16 +72,7 @@ async fn unknown_announces_are_held_per_interface_and_released_by_lowest_hops() 
     let handler = transport.get_handler();
     let mut announce_rx = transport.recv_announces().await;
 
-    handler.lock().await.announce_limits = AnnounceLimits::with_rate_limit(AnnounceRateLimit {
-        incoming_freq_samples: 3,
-        max_held_announces: 8,
-        new_time: Duration::from_secs(3600),
-        burst_freq_new: 100.0,
-        burst_freq: 100.0,
-        burst_hold: Duration::from_millis(20),
-        burst_penalty: Duration::from_millis(20),
-        held_release_interval: Duration::from_millis(10),
-    });
+    handler.lock().await.announce_limits = fast_announce_limits();
 
     let iface = AddressHash::new_from_rand(OsRng);
 
@@ -175,6 +182,7 @@ async fn ingress_control_false_bypasses_unknown_announce_holding() {
 
     handler.lock().await.announce_limits = AnnounceLimits::with_rate_limit(AnnounceRateLimit {
         incoming_freq_samples: 3,
+        min_freq_samples: 1,
         max_held_announces: 8,
         new_time: Duration::from_secs(3600),
         burst_freq_new: 0.1,

@@ -76,12 +76,14 @@ if [[ -n "${RESTART_CASE}" ]]; then
   PY_DELIVERY_STAMP_COST_LINE="stamp_cost = ${PY_DELIVERY_STAMP_COST}"
 fi
 
-RUST_RPC_ADDR="${RUST_RPC_ADDR:-127.0.0.1:$((42430 + ($$ % 1000)))}"
-RUST_TRANSPORT_ADDR="${RUST_TRANSPORT_ADDR:-127.0.0.1:$((37430 + ($$ % 1000)))}"
+# Keep every listener below the ephemeral range (32768 and up on Linux): a
+# connection of an earlier case can still hold any port in it, and Rust then
+# fails to bind.
+RUST_RPC_ADDR="${RUST_RPC_ADDR:-127.0.0.1:$((22430 + ($$ % 1000)))}"
+RUST_TRANSPORT_ADDR="${RUST_TRANSPORT_ADDR:-127.0.0.1:$((27430 + ($$ % 1000)))}"
 RUST_TRANSPORT_HOST="${RUST_TRANSPORT_ADDR%:*}"
 RUST_TRANSPORT_PORT="${RUST_TRANSPORT_ADDR##*:}"
 
-# Keep Python listeners below the ephemeral range used by its outgoing TCP socket.
 PY_SHARED_INSTANCE_PORT="${PY_SHARED_INSTANCE_PORT:-$((19428 + ($$ % 200)))}"
 PY_INSTANCE_CONTROL_PORT="${PY_INSTANCE_CONTROL_PORT:-$((PY_SHARED_INSTANCE_PORT + 1))}"
 PY_ENDPOINT_CONTROL_PORT="${PY_ENDPOINT_CONTROL_PORT:-$((PY_INSTANCE_CONTROL_PORT + 10))}"
@@ -1160,8 +1162,13 @@ cleanup() {
       # failure reason out of the CI log tail.
       grep -Ei 'error|warn|panic|failed|exception|listening on http|delivery destination hash' \
         "${RUST_LXMD_LOG}" | grep -vE '"error":null|failed=0' | tail -n 15 >&2 || true
-      echo "[python-lxmd-rust-lxmd-smoke] Rust log, last lines:" >&2
-      tail -n 15 "${RUST_LXMD_LOG}" >&2 || true
+      # A case that polls over RPC writes an access line per poll, which would
+      # be all the tail shows.
+      echo "[python-lxmd-rust-lxmd-smoke] Rust log, last lines without RPC access:" >&2
+      grep -v 'rpc_access_log' "${RUST_LXMD_LOG}" | tail -n 15 >&2 || true
+      echo "[python-lxmd-rust-lxmd-smoke] Rust log, announces accepted and held:" >&2
+      grep -E '\[announce-debug\] accepted|holding announce' "${RUST_LXMD_LOG}" \
+        | cut -c 1-240 | tail -n 20 >&2 || true
     fi
     if [[ -n "${PY_LOG:-}" && -f "${PY_LOG}" ]]; then
       echo "[python-lxmd-rust-lxmd-smoke] Python log, last lines:" >&2

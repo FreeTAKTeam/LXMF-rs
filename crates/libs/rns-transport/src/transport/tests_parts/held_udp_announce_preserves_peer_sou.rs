@@ -7,16 +7,7 @@ async fn held_udp_announce_preserves_peer_source_for_unicast_route() {
     let mut announce_rx = transport.recv_announces().await;
     let iface = register_fake_multicast_iface(&transport).await;
 
-    handler.lock().await.announce_limits = AnnounceLimits::with_rate_limit(AnnounceRateLimit {
-        incoming_freq_samples: 3,
-        max_held_announces: 8,
-        new_time: Duration::from_secs(3600),
-        burst_freq_new: 100.0,
-        burst_freq: 100.0,
-        burst_hold: Duration::from_millis(20),
-        burst_penalty: Duration::from_millis(20),
-        held_release_interval: Duration::from_millis(10),
-    });
+    handler.lock().await.announce_limits = fast_announce_limits();
 
     let first_peer = peer_addr(4242);
     let mut first_destination = SingleInputDestination::new(
@@ -105,16 +96,7 @@ async fn learned_announces_are_not_held_after_route_is_known() {
     let handler = transport.get_handler();
     let mut announce_rx = transport.recv_announces().await;
 
-    handler.lock().await.announce_limits = AnnounceLimits::with_rate_limit(AnnounceRateLimit {
-        incoming_freq_samples: 3,
-        max_held_announces: 8,
-        new_time: Duration::from_secs(3600),
-        burst_freq_new: 100.0,
-        burst_freq: 100.0,
-        burst_hold: Duration::from_millis(20),
-        burst_penalty: Duration::from_millis(20),
-        held_release_interval: Duration::from_millis(10),
-    });
+    handler.lock().await.announce_limits = fast_announce_limits();
 
     let iface = AddressHash::new_from_rand(OsRng);
     let mut destination = SingleInputDestination::new(
@@ -205,6 +187,7 @@ async fn path_response_announces_are_not_held_by_rate_limits() {
 
     handler.lock().await.announce_limits = AnnounceLimits::with_rate_limit(AnnounceRateLimit {
         incoming_freq_samples: 1,
+        min_freq_samples: 1,
         max_held_announces: 8,
         new_time: Duration::from_secs(3600),
         burst_freq_new: 0.0,
