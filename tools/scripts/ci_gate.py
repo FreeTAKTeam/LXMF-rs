@@ -4,7 +4,7 @@ import json
 import os
 import sys
 
-from ci_selection import validate_selection
+from ci_selection import ADVISORY_JOB_IDS, validate_selection
 
 
 def evaluate(selection, needs):
@@ -12,7 +12,12 @@ def evaluate(selection, needs):
         validate_selection(selection)
     except (ValueError, TypeError, KeyError) as error:
         return [f"invalid selection: {error}"]
-    expected = dict(selection["jobs"], selection=True)
+    expected = {
+        job: required
+        for job, required in selection["jobs"].items()
+        if job not in ADVISORY_JOB_IDS
+    }
+    expected["selection"] = True
     if not isinstance(needs, dict) or set(needs) != set(expected):
         return ["missing or unexpected workflow dependencies"]
     failures = []
