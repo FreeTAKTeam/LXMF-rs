@@ -200,6 +200,109 @@ fn peering_cost_policy_blocks_and_breaks_autopeers() {
 }
 
 #[test]
+fn fractional_remote_peering_cost_in_max_window_is_allowed() {
+    let daemon = RpcDaemon::test_instance();
+    daemon
+        .handle_rpc(rpc_request(
+            1,
+            "propagation_enable",
+            json!({
+                "enabled": true,
+                "autopeer": true,
+                "autopeer_maxdepth": 4,
+                "remote_peering_cost_max": 31.5,
+            }),
+        ))
+        .expect("enable propagation");
+
+    let encode_pn_app_data = |exact_peering_cost: f64| -> String {
+        let ceiled = exact_peering_cost.ceil() as i64;
+        let payload = rmpv::Value::Array(vec![
+            rmpv::Value::Boolean(false),
+            rmpv::Value::from(1_766_000_000_i64),
+            rmpv::Value::Boolean(true),
+            rmpv::Value::from(256),
+            rmpv::Value::from(10_240),
+            rmpv::Value::Array(vec![
+                rmpv::Value::from(23),
+                rmpv::Value::from(3),
+                rmpv::Value::from(ceiled),
+            ]),
+            rmpv::Value::Map(Vec::new()),
+            rmpv::Value::Array(vec![
+                rmpv::Value::F64(22.5),
+                rmpv::Value::F64(3.0),
+                rmpv::Value::F64(exact_peering_cost),
+            ]),
+        ]);
+        hex::encode(rmp_serde::to_vec(&payload).expect("encode pn app_data"))
+    };
+
+    daemon
+        .accept_announce_with_metadata(
+            "peer-31-5".to_string(),
+            1_766_000_001,
+            None,
+            None,
+            Some(encode_pn_app_data(31.5)),
+            None,
+            None,
+            None,
+            None,
+            Some(23),
+            Some(Some(3)),
+            Some(Some(32)),
+            None,
+            Some(1),
+            None,
+            None,
+            None,
+            None,
+        )
+        .expect("accept 31.5 peering cost announce");
+
+    daemon
+        .accept_announce_with_metadata(
+            "peer-31-75".to_string(),
+            1_766_000_002,
+            None,
+            None,
+            Some(encode_pn_app_data(31.75)),
+            None,
+            None,
+            None,
+            None,
+            Some(23),
+            Some(Some(3)),
+            Some(Some(32)),
+            None,
+            Some(1),
+            None,
+            None,
+            None,
+            None,
+        )
+        .expect("accept 31.75 peering cost announce");
+
+    let peers = daemon
+        .handle_rpc(RpcRequest { id: 2, method: "list_peers".to_string(), params: None })
+        .expect("list peers")
+        .result
+        .expect("list peers result");
+    let peer_ids: Vec<&str> = peers["peers"]
+        .as_array()
+        .expect("peers array")
+        .iter()
+        .filter_map(|row| row["peer"].as_str())
+        .collect();
+    assert!(peer_ids.contains(&"peer-31-5"), "expected 31.5 peer to be autopeered: {peer_ids:?}");
+    assert!(
+        !peer_ids.contains(&"peer-31-75"),
+        "expected 31.75 peer above 31.5 max to be refused: {peer_ids:?}"
+    );
+}
+
+#[test]
 fn peer_activity_updates_runtime_counters() {
     let daemon = RpcDaemon::test_instance();
     daemon
