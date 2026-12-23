@@ -1160,8 +1160,13 @@ cleanup() {
       # failure reason out of the CI log tail.
       grep -Ei 'error|warn|panic|failed|exception|listening on http|delivery destination hash' \
         "${RUST_LXMD_LOG}" | grep -vE '"error":null|failed=0' | tail -n 15 >&2 || true
-      echo "[python-lxmd-rust-lxmd-smoke] Rust log, last lines:" >&2
-      tail -n 15 "${RUST_LXMD_LOG}" >&2 || true
+      # A case that polls over RPC writes an access line per poll, which would
+      # be all the tail shows.
+      echo "[python-lxmd-rust-lxmd-smoke] Rust log, last lines without RPC access:" >&2
+      grep -v 'rpc_access_log' "${RUST_LXMD_LOG}" | tail -n 15 >&2 || true
+      echo "[python-lxmd-rust-lxmd-smoke] Rust log, announces accepted and held:" >&2
+      grep -E '\[announce-debug\] accepted|holding announce' "${RUST_LXMD_LOG}" \
+        | cut -c 1-240 | tail -n 20 >&2 || true
     fi
     if [[ -n "${PY_LOG:-}" && -f "${PY_LOG}" ]]; then
       echo "[python-lxmd-rust-lxmd-smoke] Python log, last lines:" >&2
