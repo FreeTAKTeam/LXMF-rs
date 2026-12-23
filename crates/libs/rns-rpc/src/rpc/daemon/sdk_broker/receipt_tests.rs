@@ -189,38 +189,60 @@ fn trusted_custody_keeps_legacy_nonbroker_receipts_working() {
 
 #[test]
 fn repeated_nonbroker_custody_is_one_receipt() {
-    // The proof handler and the retained delivery owner can both publish the
-    // same packet custody; only the first may surface as an updated receipt.
+    // The proof handler and the retained delivery owner can both publish
+    // custody (same or alternate representation); only the first may surface
+    // as an updated receipt, matching the broker storage invariant.
     let daemon = RpcDaemon::test_instance();
-    daemon
-        .store
-        .insert_message(&MessageRecord {
-            id: "legacy".into(),
-            source: "source".into(),
-            destination: "recipient".into(),
-            title: String::new(),
-            content: "body".into(),
-            timestamp: 1,
-            direction: "out".into(),
-            fields: None,
-            receipt_status: Some("sending".into()),
-        })
-        .unwrap();
-    let mut events = daemon.subscribe_events();
-    for representation in [PropagationCustody::Packet, PropagationCustody::Resource] {
-        let first =
-            daemon.record_propagation_custody("legacy", representation, JsonMap::new()).unwrap();
-        let repeated =
-            daemon.record_propagation_custody("legacy", representation, JsonMap::new()).unwrap();
-        assert_eq!(first["updated"], true, "{representation:?}");
-        assert_eq!(repeated["updated"], false, "{representation:?}");
-        assert_eq!(repeated["status"], representation.status());
+    for id in ["legacy-packet", "legacy-resource"] {
+        daemon
+            .store
+            .insert_message(&MessageRecord {
+                id: id.into(),
+                source: "source".into(),
+                destination: "recipient".into(),
+                title: String::new(),
+                content: "body".into(),
+                timestamp: 1,
+                direction: "out".into(),
+                fields: None,
+                receipt_status: Some("sending".into()),
+            })
+            .unwrap();
     }
+    let mut events = daemon.subscribe_events();
+    let first = daemon
+        .record_propagation_custody("legacy-packet", PropagationCustody::Packet, JsonMap::new())
+        .unwrap();
+    let same = daemon
+        .record_propagation_custody("legacy-packet", PropagationCustody::Packet, JsonMap::new())
+        .unwrap();
+    let other = daemon
+        .record_propagation_custody("legacy-packet", PropagationCustody::Resource, JsonMap::new())
+        .unwrap();
+    assert_eq!(first["updated"], true);
+    assert_eq!(same["updated"], false);
+    assert_eq!(other["updated"], false);
+    assert_eq!(other["status"], PropagationCustody::Packet.status());
+
+    let res_first = daemon
+        .record_propagation_custody("legacy-resource", PropagationCustody::Resource, JsonMap::new())
+        .unwrap();
+    let res_other = daemon
+        .record_propagation_custody("legacy-resource", PropagationCustody::Packet, JsonMap::new())
+        .unwrap();
+    assert_eq!(res_first["updated"], true);
+    assert_eq!(res_other["updated"], false);
+    assert_eq!(res_other["status"], PropagationCustody::Resource.status());
+
     let updated = std::iter::from_fn(|| events.try_recv().ok())
         .filter(|event| event.payload["updated"] == true)
         .count();
-    assert_eq!(updated, 2, "one updated receipt per custody representation");
-    assert_eq!(daemon.delivery_traces.lock().unwrap().get("legacy").map_or(0, Vec::len), 2);
+    assert_eq!(updated, 2, "one updated receipt per message");
+    assert_eq!(daemon.delivery_traces.lock().unwrap().get("legacy-packet").map_or(0, Vec::len), 1);
+    assert_eq!(
+        daemon.delivery_traces.lock().unwrap().get("legacy-resource").map_or(0, Vec::len),
+        1
+    );
 }
 
 #[test]
