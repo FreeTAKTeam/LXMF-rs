@@ -114,7 +114,8 @@ async fn matched_unknown_path_announce_releases_discovery_capacity() {
         let manager = transport.iface_manager();
         let mut manager = manager.lock().await;
         assert!(manager.set_mode(requester_iface, InterfaceMode::AccessPoint));
-        assert!(manager.set_announce_pacing(requester_iface, 0, 0));
+        // Two requests leave the learned interface back to back; its pacing is not under test.
+        assert!(manager.set_announce_pacing(learned_iface, 0, 2));
     }
 
     {
