@@ -142,6 +142,7 @@ pub(super) async fn handle_cleanup<'a>(mut handler: MutexGuard<'a, TransportHand
             .remove_stale(std::time::Instant::now(), |iface| iface_manager.mode(iface));
         handler.tunnel_table.remove_stale(std::time::Instant::now());
         iface_manager.cleanup();
+        handler.tunnel_table.prune_inactive_synthesis(|iface| iface_manager.mode(iface).is_some());
     }
     handler.prune_destination_cache().await;
 }

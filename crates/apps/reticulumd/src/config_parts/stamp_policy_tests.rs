@@ -177,3 +177,11 @@ fn documented_examples_parse_to_the_profiles_they_describe() {
     assert!(!private.enforce_stamps);
     assert!(!private.stamp_destinations && !private.stamp_prs && !private.stamp_lrs);
 }
+
+#[test]
+fn oversized_lr_stamp_timeout_is_rejected_without_panicking() {
+    assert!(StampPolicyConfig::from_toml("[stamps]\nlr_stamp_timeout = 1e30\n").is_err());
+    assert!(StampPolicyConfig::from_toml("[stamps]\nlr_stamp_timeout = 1e18\n").is_err());
+    let ok = StampPolicyConfig::from_toml("[stamps]\nlr_stamp_timeout = 3600.0\n").expect("valid");
+    assert_eq!(ok.lr_stamp_timeout, Duration::from_secs(3600));
+}

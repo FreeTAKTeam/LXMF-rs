@@ -108,8 +108,7 @@ destination = RNS.Destination(remote_identity, RNS.Destination.OUT, RNS.Destinat
 
 def connect_link():
     ready = threading.Event()
-    link = RNS.Link(destination)
-    link.set_link_established_callback(lambda _link: ready.set())
+    link = RNS.Link(destination, established_callback=lambda _link: ready.set())
     if not ready.wait(30):
         raise RuntimeError("Link establishment timed out")
     return link

@@ -336,8 +336,7 @@ if remote_identity is None:
     raise RuntimeError("could not recall rngit identity")
 destination = RNS.Destination(remote_identity, RNS.Destination.OUT, RNS.Destination.SINGLE, "nomadnetwork", "node")
 ready = threading.Event()
-link = RNS.Link(destination)
-link.set_link_established_callback(lambda _link: ready.set())
+link = RNS.Link(destination, established_callback=lambda _link: ready.set())
 if not ready.wait(30):
     raise RuntimeError("media Link establishment timed out")
 finished = threading.Event()

@@ -79,6 +79,9 @@ pub(super) fn delivery_reason_code(status: &str) -> Option<&'static str> {
     if normalized.contains("retry budget exhausted") {
         return Some("retry_budget_exhausted");
     }
+    if normalized.contains("recipient identity unknown") {
+        return Some("recipient_identity_unknown");
+    }
     None
 }
 

@@ -152,11 +152,14 @@ fn ticket_value() -> StampValue {
 }
 
 /// The work value of a stamp that failed [`validate_stamp`], for reporting
-/// how far short of the target it fell.
+/// how far short of the target it fell. Checks both the LXMF 1.3.2
+/// non-expanded workblock and the legacy expanded workblock.
 pub fn invalid_stamp_value(stamp: Option<&[u8]>, message_id: &[u8; 32]) -> Option<u32> {
     let stamp = stamp?;
+    let non_expanded = stamp_value(message_id, stamp);
     let workblock = stamp_workblock(message_id, WORKBLOCK_EXPAND_ROUNDS);
-    Some(stamp_value(&workblock, stamp))
+    let expanded = stamp_value(&workblock, stamp);
+    Some(non_expanded.max(expanded))
 }
 
 /// `LXStamper.generate_stamp` for a peering id: the key a propagation node

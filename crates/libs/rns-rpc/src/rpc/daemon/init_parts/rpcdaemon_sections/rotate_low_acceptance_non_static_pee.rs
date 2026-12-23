@@ -220,13 +220,23 @@ impl RpcDaemon {
 
     /// LXMF `LXMRouter.peer`: refuse a peer whose peering cost is above
     /// `remote_peering_cost_max`, which defaults to `MAX_PEERING_COST`
-    /// (31.5) as in `lxmd`. The remote cost is the whole number from the
-    /// announce's integer slot, at or above the exact cost.
-    pub(super) fn remote_peering_cost_allowed(&self, peering_cost: Option<u32>) -> bool {
+    /// (31.5) as in `lxmd`. Prefers the exact fractional cost in slot 7 of
+    /// `app_data_hex` when present, falling back to the whole-number slot.
+    pub(super) fn remote_peering_cost_allowed(
+        &self,
+        app_data_hex: Option<&str>,
+        peering_cost: Option<u32>,
+    ) -> bool {
+        let exact = app_data_hex
+            .map(str::trim)
+            .filter(|raw| !raw.is_empty())
+            .and_then(|raw| hex::decode(raw).ok())
+            .and_then(|bytes| lxmf_propagation::pn_peering_cost_from_app_data(&bytes))
+            .or_else(|| peering_cost.map(PropagationCost::from_integer));
         let propagation = self.propagation_state.lock().expect("propagation mutex poisoned");
         let max_cost =
             propagation.remote_peering_cost_max.unwrap_or(PropagationCost::DEFAULT_MAX_PEERING);
-        peering_cost.is_none_or(|remote_cost| PropagationCost::from_integer(remote_cost) <= max_cost)
+        exact.is_none_or(|remote_cost| remote_cost <= max_cost)
     }
 
     pub(super) fn refresh_peer_propagation_state(
