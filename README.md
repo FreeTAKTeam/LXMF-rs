@@ -116,7 +116,7 @@ options and additional run commands.
 <!-- Generated from docs/releases/release-record.toml by tools/scripts/release_docs.py; edit the record, not this section. -->
 The latest release is Fabric v0.19.0, published 2026-12-21; all 22 public packages are published on crates.io at `0.19.0`. It requires Rust 1.89 or newer. It adds RNS 1.6.1 network stamps (#768 WP1) toward current Python parity, without claiming full parity. See the [v0.19.0 release notes](docs/release-notes-v0.19.0.md) and the [release page](https://github.com/FreeTAKTeam/LXMF-rs/releases/tag/v0.19.0) for downloads and qualification limits.
 
-`main` carries changes merged after v0.19.0; they are unreleased until the next version. Source builds of `main` require Rust 1.89 or newer; use the `v0.19.0` tag to reproduce published artifacts.
+`main` is preparing 0.20.0 and is not a release. Source builds of `main` require Rust 1.89 or newer; use the `v0.19.0` tag to reproduce published artifacts.
 
 The canonical release reference remains Python Reticulum 1.5.2 at `ea98db4f53dcf0defc0e71a16e60d28b1229c4e6`, with Python LXMF 0.9.6 at `727830cefda83d9c6e3982b48675425f3f988f9c`. `main` also runs against Python Reticulum 1.6.2 at `88bbf939a8e2a3b61f2504d011cfd685c9de290c` and Python LXMF 1.3.2 at `15ca16fc37e7992cbc6c18cc936479befebad91c` for stamp and tunnel-synthesis cases (#818); this does not claim full parity with those versions.
 <!-- release:status:end -->
