@@ -20,6 +20,8 @@ from release_docs import RECORD, REGENERATE, Record, RecordError, version_key
 API = "https://api.github.com/repos/FreeTAKTeam/LXMF-rs"
 CRATES = "https://crates.io/api/v1/crates"
 USER_AGENT = "fabric-release-docs-check"
+MACOS_MARK = "_macos-"
+MACOS_SUMS = "SHA256SUMS-macos.txt"
 
 
 def fetch(url: str, *, accept: str = "application/json") -> tuple[int, bytes]:
@@ -62,6 +64,12 @@ def verify_github(record: Record, assets: list[str]) -> list[str]:
     if published_date != release.date:
         problems.append(f"{release.tag} was published {published_date}, not {release.date}. " + fix_hint("[published] date"))
     names = {asset["name"] for asset in latest.get("assets", [])}
+    # release-macos.yml attaches the macOS archives after the release is published,
+    # so their absence is reported without failing the check.
+    pending_macos = [name for name in assets if MACOS_MARK in name and name not in names]
+    if pending_macos:
+        print(f"release_docs: {release.tag} has no macOS assets yet: {', '.join(pending_macos)}")
+    assets = [name for name in assets if name not in pending_macos]
     missing = [name for name in assets if name not in names]
     if missing:
         problems.append(f"{release.tag} lacks documented assets: {', '.join(missing)}. " + fix_hint("[published] asset_prefix"))
@@ -69,6 +77,9 @@ def verify_github(record: Record, assets: list[str]) -> list[str]:
     if status != 200:
         problems.append(f"{release.tag} SHA256SUMS.txt download returned HTTP {status}")
     else:
+        macos_status, macos_sums = fetch(release.download(MACOS_SUMS), accept="application/octet-stream")
+        if macos_status == 200:
+            sums += b"\n" + macos_sums
         listed = {line.split()[-1].lstrip("*") for line in sums.decode().splitlines() if line.strip()}
         unlisted = [name for name in assets if name != "SHA256SUMS.txt" and name not in listed]
         if unlisted:

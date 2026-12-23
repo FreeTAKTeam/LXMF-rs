@@ -306,69 +306,6 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  package-macos:
-    if: needs.prepare.outputs.linux_only != 'true'
-    name: Package macOS universal
-    needs: [prepare, build]
-    runs-on: macos-15
-    env:
-      RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
-      APPLE_CERTIFICATE_BASE64: ${{ secrets.APPLE_CERTIFICATE_BASE64 }}
-      APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.prepare.outputs.checkout_ref }}
-      - uses: actions/download-artifact@v4
-        with:
-          name: release-build-macos-x86_64
-          path: artifacts/x86_64
-      - uses: actions/download-artifact@v4
-        with:
-          name: release-build-macos-aarch64
-          path: artifacts/aarch64
-      - name: Build universal binaries
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p dist/bin
-          for binary in lxmd lxmf lxmf-cli reticulumd lxm-interchange rnsd rnstatus-rs rnx; do
-            lipo -create \
-              "artifacts/x86_64/bin/${binary}" \
-              "artifacts/aarch64/bin/${binary}" \
-              -output "dist/bin/${binary}"
-          done
-          chmod 0755 dist/bin/*
-          cp README.md dist/README.md
-      - name: Import macOS signing certificate
-        if: env.APPLE_CERTIFICATE_BASE64 != '' && env.APPLE_CERTIFICATE_PASSWORD != ''
-        uses: apple-actions/import-codesign-certs@v3
-        with:
-          p12-file-base64: ${{ env.APPLE_CERTIFICATE_BASE64 }}
-          p12-password: ${{ env.APPLE_CERTIFICATE_PASSWORD }}
-      - name: Sign macOS binaries
-        if: env.APPLE_CERTIFICATE_BASE64 != '' && env.APPLE_CERTIFICATE_PASSWORD != ''
-        shell: bash
-        run: |
-          set -euo pipefail
-          identity="$(security find-identity -v -p codesigning | awk -F '"' 'NR == 1 { print $2 }')"
-          test -n "${identity}"
-          for binary in dist/bin/*; do
-            codesign --force --options runtime --sign "${identity}" "${binary}"
-          done
-      - name: Note unsigned macOS artifacts
-        if: env.APPLE_CERTIFICATE_BASE64 == '' || env.APPLE_CERTIFICATE_PASSWORD == ''
-        run: echo 'Apple signing secrets are not configured; macOS artifacts will be unsigned.'
-      - name: Create macOS archive
-        shell: bash
-        run: tar -C dist -czf "dist/fabric_${RELEASE_VERSION}_macos-universal.tar.gz" bin README.md
-      - uses: actions/upload-artifact@v4
-        with:
-          name: release-macos
-          path: dist/*.tar.gz
-          if-no-files-found: error
-          retention-days: 14
-
   sbom:
     name: Generate Rust SBOMs
     needs: prepare
@@ -509,7 +446,7 @@ jobs:
 
   release:
     name: Publish release assets
-    needs: [prepare, sdk-wrapper-parity, build, package-linux, package-windows, package-macos, sbom, container]
+    needs: [prepare, sdk-wrapper-parity, build, package-linux, package-windows, sbom, container]
     if: ${{ always() && !cancelled() && (needs.prepare.outputs.publish == 'true' || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-latest
     permissions:
@@ -638,46 +575,26 @@ jobs:
             --repo "$GITHUB_REPOSITORY" --ref "$RELEASE_TAG" \
             -f ref="$RELEASE_TAG" -f version="$RELEASE_TAG" -f dry_run=false
 
-  homebrew:
-    name: Update Homebrew tap
+  publish-macos:
+    name: Queue macOS publication
     needs: [prepare, release]
-    if: needs.prepare.outputs.publish == 'true' && needs.prepare.outputs.prerelease != 'true'
+    if: needs.prepare.outputs.publish == 'true' && needs.prepare.outputs.linux_only != 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      actions: write
     env:
-      RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
-      HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.prepare.outputs.checkout_ref }}
-      - uses: actions/download-artifact@v4
-        with:
-          name: release-assets-${{ needs.prepare.outputs.version }}
-          path: release-assets
-      - name: Update Homebrew tap
-        if: env.HOMEBREW_TAP_TOKEN != ''
+      - name: Dispatch the macOS build for the released tag
+        # macOS is built, attached to the release and sent to Homebrew by its own
+        # workflow, so a hosted macOS runner that never arrives cannot block this one.
         shell: bash
         run: |
           set -euo pipefail
-          archive="$(find release-assets -name '*_macos-universal.tar.gz' -print -quit)"
-          test -n "${archive}"
-          sha256="$(sha256sum "${archive}" | awk '{print $1}')"
-          git clone "https://x-access-token:${HOMEBREW_TAP_TOKEN}@github.com/FreeTAKTeam/homebrew-tap.git" tap
-          mkdir -p tap/Formula
-          sed \
-            -e "s/@TAG@/${{ needs.prepare.outputs.tag }}/g" \
-            -e "s/@VERSION@/${RELEASE_VERSION}/g" \
-            -e "s/@SHA256@/${sha256}/g" \
-            packaging/homebrew/lxmf-rs.rb.tmpl > tap/Formula/lxmf-rs.rb
-          git -C tap config user.name github-actions[bot]
-          git -C tap config user.email 41898282+github-actions[bot]@users.noreply.github.com
-          git -C tap add Formula/lxmf-rs.rb
-          if ! git -C tap diff --cached --quiet; then
-            git -C tap commit -m "Update lxmf-rs to ${RELEASE_VERSION}"
-            git -C tap push origin HEAD
-          fi
-      - name: Note skipped Homebrew update
-        if: env.HOMEBREW_TAP_TOKEN == ''
-        run: echo 'HOMEBREW_TAP_TOKEN is not configured; skipping Homebrew tap update.'
+          # The workflow file comes from the ref this run uses, so a manual run from
+          # main for an older tag still finds it. The build itself checks out the tag.
+          gh workflow run release-macos.yml \
+            --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" \
+            -f version="$RELEASE_TAG"
