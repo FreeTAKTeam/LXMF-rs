@@ -7,7 +7,7 @@ import re
 import subprocess
 import unittest
 
-from ci_selection import JOB_IDS
+from ci_selection import ADVISORY_JOB_IDS, JOB_IDS
 from hil_pr_evidence import expected_cases
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -125,7 +125,10 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("name: CI required", final)
         self.assertIn("if: ${{ always() }}", final)
         dependencies = final.split("    needs:\n", 1)[1].split("    runs-on:", 1)[0]
-        self.assertEqual(set(re.findall(r"^      - ([a-z0-9-]+)$", dependencies, re.M)), ids - {"required"})
+        self.assertEqual(
+            set(re.findall(r"^      - ([a-z0-9-]+)$", dependencies, re.M)),
+            ids - {"required"} - ADVISORY_JOB_IDS,
+        )
         self.assertIn("CI_NEEDS: ${{ toJSON(needs) }}", final)
         self.assertIn("CI_SELECTION: ${{ needs.selection.outputs.selection }}", final)
 

@@ -3,14 +3,18 @@ import copy
 import unittest
 
 from ci_gate import evaluate
-from ci_selection import required_jobs, select
+from ci_selection import ADVISORY_JOB_IDS, required_jobs, select
 from test_ci_selection import metadata
 
 
 class GateTests(unittest.TestCase):
     def setUp(self):
         self.selection = select(None, None)
-        self.needs = {key: {"result": "success"} for key in self.selection["jobs"]}
+        self.needs = {
+            key: {"result": "success"}
+            for key in self.selection["jobs"]
+            if key not in ADVISORY_JOB_IDS
+        }
         self.needs["selection"] = {"result": "success"}
 
     def test_all_required_success_passes(self):
@@ -30,6 +34,8 @@ class GateTests(unittest.TestCase):
     def test_deliberate_inapplicable_job_may_skip_but_not_fail(self):
         self.selection = select(None, None, event="schedule")
         for job, required in self.selection["jobs"].items():
+            if job in ADVISORY_JOB_IDS:
+                continue
             self.needs[job]["result"] = "success" if required else "skipped"
         self.assertEqual(evaluate(self.selection, self.needs), [])
         self.needs["quality"]["result"] = "failure"

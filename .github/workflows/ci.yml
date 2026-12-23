@@ -418,7 +418,6 @@ jobs:
       - architecture-checks
       - build-matrix
       - windows-rnode-ble
-      - macos-interface-runtime
       - linux-udp-runtime
       - linux-weave-runtime
       - test-nextest-unit

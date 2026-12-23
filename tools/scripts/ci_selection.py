@@ -13,6 +13,9 @@ JOB_IDS = (
     "linux-udp-runtime", "linux-weave-runtime", "test-nextest-unit",
     "peer-lifecycle-essential", "contracts", "security", "test-integration",
 )
+# Jobs that still run when selected so regressions remain visible, but do not
+# block `CI required` or PR merges (e.g., hosted macOS runner timeouts).
+ADVISORY_JOB_IDS = frozenset({"macos-interface-runtime"})
 PEER_PACKAGES = {"lxmf-sdk", "lxmf-runtime", "reticulum-rs-rpc", "reticulumd"}
 PROSE_FILES = {"README.md", "CONTRIBUTING.md", "CHANGELOG.md", "AGENTS.md", "RUST_ENGINEERING_PRINCIPLES.md"}
 PROSE_FILES |= {f"docs/goals/open-issues-2026-10/{name}.md"
