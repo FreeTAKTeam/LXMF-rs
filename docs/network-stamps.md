@@ -203,7 +203,9 @@ debug build, a few seconds in a release build.
   destinations without a path.
 - Embedded nodes do not stamp yet (#821); a strict node turns them away.
 - A destination with no stamp yet announces unstamped at once and again,
-  stamped, once its stamp is mined; upstream holds the first announce.
+  stamped, once its stamp is mined; upstream holds the first announce. The
+  stamped announce carries the app data of the latest announce, so a name or
+  stamp cost changed while it was mining is not brought back.
 - The policy is per daemon, not per peer: there is no allow list of peers
   exempt from enforcement.
 
