@@ -25,7 +25,9 @@ TARGETS = [
     dict(id="macos-x86_64", label="macOS x86_64", os="macos-15-intel",
          target="x86_64-apple-darwin", artifact_arch="macos-x86_64",
          use_cross=False, suffix="", workflow="release-macos"),
-    dict(id="macos-aarch64", label="macOS aarch64", os="macos-15",
+    # Cross-compiled on the Intel runner: hosted Apple Silicon runners go missing,
+    # and the build never runs the binaries it produces.
+    dict(id="macos-aarch64", label="macOS aarch64", os="macos-15-intel",
          target="aarch64-apple-darwin", artifact_arch="macos-aarch64",
          use_cross=False, suffix="", workflow="release-macos"),
 ]

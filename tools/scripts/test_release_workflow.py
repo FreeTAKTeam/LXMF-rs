@@ -39,9 +39,10 @@ class ReleaseConfigurationTests(unittest.TestCase):
         metadata = release_metadata("v1.2.3", "1.2.3")
         targets = {target["id"]: target for target in json.loads(metadata["macos_build_matrix"])["include"]}
         self.assertEqual(targets["macos-x86_64"]["os"], "macos-15-intel")
-        self.assertEqual(targets["macos-aarch64"]["os"], "macos-15")
+        self.assertEqual(targets["macos-aarch64"]["os"], "macos-15-intel")
         self.assertNotIn("workflow", targets["macos-aarch64"])
         macos = (ROOT / ".github/workflows/release-macos.yml").read_text()
+        self.assertNotIn("runs-on: macos-15\n", macos)
         package = macos.split("\n  package:\n", 1)[1].split("\n  publish:\n", 1)[0]
         self.assertIn("runs-on: macos-15-intel\n", package)
 
