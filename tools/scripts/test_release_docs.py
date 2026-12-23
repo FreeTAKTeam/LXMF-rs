@@ -98,7 +98,7 @@ class ReleaseDocsTests(unittest.TestCase):
 
     def test_new_release_updates_every_section_from_one_record_change(self) -> None:
         (self.repo.root / "docs/release-notes-v0.20.0.md").write_text("# Fabric v0.20.0\n")
-        self.repo.edit("VERSION", "0.19.0", "0.20.0")
+        (self.repo.root / "VERSION").write_text("0.20.0\n")
         self.repo.edit(str(release_docs.RECORD), 'version = "0.19.0"', 'version = "0.20.0"')
         self.repo.edit(str(release_docs.RECORD), 'date = "2026-12-21"', 'date = "2027-01-15"')
         self.repo.edit(str(release_docs.RECORD), "release-notes-v0.19.0.md", "release-notes-v0.20.0.md")
@@ -111,12 +111,12 @@ class ReleaseDocsTests(unittest.TestCase):
         self.assertIn('lxmf-sdk = "0.20.0"', self.repo.text("docs/sdk/quickstart.md"))
 
     def test_main_ahead_of_published_release_is_described_as_unreleased(self) -> None:
-        self.repo.edit("VERSION", "0.19.0", "0.20.0")
+        (self.repo.root / "VERSION").write_text("0.20.0\n")
         self.repo.write_all()
         self.assertIn("`main` is preparing 0.20.0 and is not a release", self.repo.text("README.md"))
 
     def test_version_older_than_published_release_is_rejected(self) -> None:
-        self.repo.edit("VERSION", "0.19.0", "0.18.0")
+        (self.repo.root / "VERSION").write_text("0.18.0\n")
         with self.assertRaisesRegex(RecordError, "older than the published release"):
             load_record(self.repo.root)
 
