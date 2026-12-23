@@ -4064,8 +4064,9 @@ node, packet after packet. The dispatcher now parks such a packet behind the
 queue, in order, for the same 200 ms and returns at once. At most 128 packets
 are parked per queue; past that, direct packets are dropped.
 
-Link and Channel senders on this node still wait for room, but before they
-take a lock. A peer that takes nothing for 200 ms is remembered as stalled, and
+Link, Channel, request and Resource senders on this node still wait for room,
+but before they take a lock. A request that is answered, cancelled or closed
+during that wait is not sent. A peer that takes nothing for 200 ms is remembered as stalled, and
 sends to it fail at once until its queue moves. A Link fan-out serves peers
 with room first. A subscriber that keeps reading, only slowly, still slows its
 publisher to its own pace: per-subscriber queues with a drop or replay policy

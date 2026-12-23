@@ -159,11 +159,7 @@ impl Transport {
         packet: Packet,
         accept: impl FnOnce(LinkPacketReceipt) -> bool,
     ) -> Result<Option<SendPacketOutcome>, RnsError> {
-        let bound = link.lock().await.ingress_iface();
-        let has_room = match bound {
-            Some(iface) => self.wait_for_tx_room(iface).await,
-            None => true,
-        };
+        let has_room = self.wait_for_link_tx_room(link).await;
         let handler = loop {
             let handler = self.handler.lock().await;
             let guard = match link.try_lock() {

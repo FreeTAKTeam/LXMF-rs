@@ -135,6 +135,16 @@ impl Transport {
         wait_for_tx_room(&self.iface_manager, iface).await
     }
 
+    /// `wait_for_tx_room` for the interface `link` is bound to. An unbound Link
+    /// is left for the dispatch to report.
+    pub(super) async fn wait_for_link_tx_room(&self, link: &Arc<Mutex<Link>>) -> bool {
+        let bound = link.lock().await.ingress_iface();
+        match bound {
+            Some(iface) => self.wait_for_tx_room(iface).await,
+            None => true,
+        }
+    }
+
     pub(super) async fn find_any_link(&self, link_id: &AddressHash) -> Option<Arc<Mutex<Link>>> {
         let (out_links, in_link) = {
             let handler = self.handler.lock().await;

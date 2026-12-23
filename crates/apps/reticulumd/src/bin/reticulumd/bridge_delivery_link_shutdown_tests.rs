@@ -43,45 +43,24 @@ async fn coordinated_shutdown_interrupts_another_native_operations_blocked_handl
         peer_link.decrypt(advertisement.data.as_slice(), &mut plain).expect("peer decrypts"),
     )
     .expect("native advertisement");
-    let hashes = advertisement.hashmap.as_chunks::<4>().0.to_vec();
-    assert!(hashes.len() > 2, "responses after the entry barrier must fill the queue");
-    let request = rns_transport::resource::ResourceRequest {
-        hashmap_exhausted: false,
-        last_map_hash: None,
-        resource_hash: advertisement.hash,
-        requested_hashes: hashes,
-    };
-    channel
-        .rx_channel
-        .send(RxMessage {
-            address: *channel.address(),
-            packet: rns_transport::resource::build_resource_request_packet(&peer_link, &request),
-            source: IfaceSource::None,
-        })
-        .await
-        .expect("native RX Resource request");
-    // Observe native RX progress before probing its held handler under backpressure.
-    let first_part = tokio::time::timeout(Duration::from_secs(2), channel.tx_channel.recv())
-        .await
-        .expect("first native Resource response deadline")
-        .expect("first native Resource response");
-    assert_eq!(first_part.packet.context, PacketContext::Resource);
+    // A peer that stops reading no longer holds the handler (#861), so hold it
+    // with an unrelated send that waits for the interfaces.
+    let interfaces = transport.iface_manager();
+    let interface_gate = interfaces.lock().await;
+    let blocked = tokio::spawn({
+        let (transport, address) = (transport.clone(), *channel.address());
+        async move { transport.send_direct(address, rns_transport::packet::Packet::default()).await }
+    });
     tokio::time::timeout(Duration::from_secs(2), async {
-        loop {
-            if tokio::time::timeout(
-                Duration::from_millis(100),
-                transport.path_timing(&recipient.desc.address_hash),
-            )
+        while tokio::time::timeout(Duration::from_millis(100), transport.transport_enabled())
             .await
-            .is_err()
-            {
-                break;
-            }
+            .is_ok()
+        {
             tokio::task::yield_now().await;
         }
     })
     .await
-    .expect("the separate RX handler is blocked sending Resource responses");
+    .expect("the unrelated send holds the handler");
     assert!(scheduler.owns_delivery(&id));
     // Let the owner's ordinary 250 ms observation turn encounter that held
     // handler before requesting shutdown; cancellation alone is insufficient.
@@ -100,17 +79,12 @@ async fn coordinated_shutdown_interrupts_another_native_operations_blocked_handl
     );
     assert_eq!(state(&connection, &id), "scheduled");
     // Daemon shutdown owns the remaining native transport lifetime. Release the
-    // independent RX operation before explicitly closing that transport state.
-    tokio::time::timeout(Duration::from_secs(2), async {
-        loop {
-            tokio::select! {
-                _ = transport.path_timing(&recipient.desc.address_hash) => break,
-                frame = channel.tx_channel.recv() => { frame.expect("blocked native responses"); },
-            }
-        }
-    })
-    .await
-    .expect("RX handler released");
+    // unrelated send before explicitly closing that transport state.
+    drop(interface_gate);
+    tokio::time::timeout(Duration::from_secs(2), blocked)
+        .await
+        .expect("handler released")
+        .expect("unrelated send");
     let close = transport.teardown_link(&link);
     tokio::pin!(close);
     tokio::time::timeout(Duration::from_secs(2), async {

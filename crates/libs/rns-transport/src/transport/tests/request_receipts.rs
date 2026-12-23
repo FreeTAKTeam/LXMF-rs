@@ -524,7 +524,10 @@ async fn early_native_response_survives_blocked_send_and_handoff_confirmation() 
             receipt.wait().await.expect("early outcome").data,
             before_return.response.expect("response").data
         );
-        pair.to_peer.tx_channel.recv().await.expect("request handoff");
+        assert!(
+            pair.to_peer.tx_channel.try_recv().is_err(),
+            "a request that was answered while it waited for room is not sent"
+        );
         // Successful early completion retires its own still-outgoing request Resource.
         super::super::jobs::handle_check_links(pair.local.handler.lock().await).await;
         assert!(pair.local.handler.lock().await.resource_manager.has_no_outbound_state());
@@ -956,8 +959,16 @@ async fn request_handoff_clock_precedes_blocked_link_bookkeeping() {
     .await;
     let receipt = observed_rx.try_recv().expect("observed before handoff");
     assert_eq!(receipt.current().sent_at, None);
-    let locked_link = pair.link.lock().await;
+    let interfaces = pair.local.iface_manager();
+    let dispatch_gate = interfaces.lock().await;
     pair.to_peer.tx_channel.try_recv().expect("release carrier handoff");
+    std::future::poll_fn(|cx| {
+        assert!(sending.as_mut().poll(cx).is_pending(), "the dispatch waits for the interfaces");
+        std::task::Poll::Ready(())
+    })
+    .await;
+    let locked_link = pair.link.lock().await;
+    drop(dispatch_gate);
     std::future::poll_fn(|cx| {
         assert!(sending.as_mut().poll(cx).is_pending(), "Link bookkeeping is still blocked");
         std::task::Poll::Ready(())
@@ -1056,8 +1067,16 @@ async fn first_resource_request_waiting_at_handoff_sees_confirmed_sender_without
     })
     .await;
     let receipt = observed_rx.try_recv().expect("native request observer");
-    let locked_link = pair.link.lock().await;
+    let interfaces = pair.local.iface_manager();
+    let dispatch_gate = interfaces.lock().await;
     pair.to_peer.tx_channel.try_recv().expect("release carrier blocker");
+    std::future::poll_fn(|cx| {
+        assert!(sending.as_mut().poll(cx).is_pending(), "the dispatch waits for the interfaces");
+        std::task::Poll::Ready(())
+    })
+    .await;
+    let locked_link = pair.link.lock().await;
+    drop(dispatch_gate);
     std::future::poll_fn(|cx| {
         assert!(
             sending.as_mut().poll(cx).is_pending(),

@@ -127,6 +127,7 @@ impl Transport {
             break (receipt, registration, packet, hash);
         };
         observe(receipt.clone());
+        let has_room = self.wait_for_link_tx_room(link).await;
         let sent = loop {
             let mut handler = self.handler.lock().await;
             let mut owner = match link.try_lock() {
@@ -138,7 +139,8 @@ impl Transport {
                 }
             };
             let owned = owns_link(&handler, link);
-            let iface = (owned
+            let iface = (has_room
+                && owned
                 && !handler.cancel.is_cancelled()
                 && owner.request_dispatch_matches(&registration))
             .then(|| owner.ingress_iface())
