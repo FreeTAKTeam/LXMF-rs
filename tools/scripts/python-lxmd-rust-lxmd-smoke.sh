@@ -76,12 +76,14 @@ if [[ -n "${RESTART_CASE}" ]]; then
   PY_DELIVERY_STAMP_COST_LINE="stamp_cost = ${PY_DELIVERY_STAMP_COST}"
 fi
 
-RUST_RPC_ADDR="${RUST_RPC_ADDR:-127.0.0.1:$((42430 + ($$ % 1000)))}"
-RUST_TRANSPORT_ADDR="${RUST_TRANSPORT_ADDR:-127.0.0.1:$((37430 + ($$ % 1000)))}"
+# Keep every listener below the ephemeral range (32768 and up on Linux): a
+# connection of an earlier case can still hold any port in it, and Rust then
+# fails to bind.
+RUST_RPC_ADDR="${RUST_RPC_ADDR:-127.0.0.1:$((22430 + ($$ % 1000)))}"
+RUST_TRANSPORT_ADDR="${RUST_TRANSPORT_ADDR:-127.0.0.1:$((27430 + ($$ % 1000)))}"
 RUST_TRANSPORT_HOST="${RUST_TRANSPORT_ADDR%:*}"
 RUST_TRANSPORT_PORT="${RUST_TRANSPORT_ADDR##*:}"
 
-# Keep Python listeners below the ephemeral range used by its outgoing TCP socket.
 PY_SHARED_INSTANCE_PORT="${PY_SHARED_INSTANCE_PORT:-$((19428 + ($$ % 200)))}"
 PY_INSTANCE_CONTROL_PORT="${PY_INSTANCE_CONTROL_PORT:-$((PY_SHARED_INSTANCE_PORT + 1))}"
 PY_ENDPOINT_CONTROL_PORT="${PY_ENDPOINT_CONTROL_PORT:-$((PY_INSTANCE_CONTROL_PORT + 10))}"
