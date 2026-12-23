@@ -144,6 +144,8 @@ fn shared_config(iface: &InterfaceConfig) -> rns_transport::iface::InterfaceShar
         announces_from_internal: iface.announces_from_internal,
         announces_to_internal: iface.announces_to_internal,
         recursive_prs: iface.recursive_prs,
+        destination_cost: iface.destination_cost.and_then(interface_stamp_cost),
+        pr_cost: iface.pr_cost.and_then(interface_stamp_cost),
         ifac_size: iface.ifac_size,
         network_name: iface.ifac_network_name().cloned(),
         passphrase: iface.ifac_passphrase().cloned(),
@@ -174,6 +176,12 @@ fn shared_config(iface: &InterfaceConfig) -> rns_transport::iface::InterfaceShar
         discovery_bandwidth: iface.discovery_bandwidth,
         discovery_modulation: iface.discovery_modulation,
     }
+}
+
+/// A per-interface stamp cost, clamped to `0..=100` as RNS 1.6.2 clamps it.
+/// Config validation has already refused values that are not finite.
+pub(crate) fn interface_stamp_cost(cost: f64) -> Option<rns_core::stamp::StampCost> {
+    rns_core::stamp::StampCost::from_cost(cost).ok()
 }
 
 #[cfg(test)]

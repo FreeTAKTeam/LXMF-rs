@@ -167,9 +167,15 @@ pub(super) async fn preprocess_inbound_message(
                 .await
                 .record_protocol_violation(message.address, "excessive path request tag size");
         }
+        let interface_cost = iface_manager
+            .lock()
+            .await
+            .shared_config(&message.address)
+            .and_then(|config| config.pr_cost);
         let request = {
             let mut handler = handler_arc.lock().await;
-            handler.path_requests.decode(message.packet.data.as_slice(), message.address)
+            let data = message.packet.data.as_slice();
+            handler.path_requests.decode_with_cost(data, message.address, interface_cost)
         }?;
         let discovery_candidate = {
             let searches =

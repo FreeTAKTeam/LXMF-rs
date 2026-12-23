@@ -42,7 +42,7 @@ pub(super) async fn admit_announce_before_queue(
     iface: AddressHash,
     source: IfaceSource,
 ) -> bool {
-    let policy = handler_arc.lock().await.stamp_policy();
+    let policy = handler_arc.lock().await.stamp_policy(&iface).await;
     let announce = match announce_stamps::validate_stamped(packet, policy) {
         Ok(Some(result)) => result,
         Ok(None) => return false,
@@ -362,7 +362,7 @@ pub(super) async fn handle_announce<'a>(
     iface: AddressHash,
     source: IfaceSource,
 ) {
-    let announce = match announce_stamps::validate_stamped(packet, handler.stamp_policy()) {
+    let announce = match handler.validate_announce(packet, &iface).await {
         Ok(Some(result)) => result,
         Ok(None) => return,
         Err(err) => {
@@ -396,7 +396,7 @@ pub(super) async fn handle_ingress_limited_announce<'a>(
     iface: AddressHash,
     source: IfaceSource,
 ) {
-    let announce = match announce_stamps::validate_stamped(packet, handler.stamp_policy()) {
+    let announce = match handler.validate_announce(packet, &iface).await {
         Ok(Some(result)) => result,
         Ok(None) => return,
         Err(err) => {

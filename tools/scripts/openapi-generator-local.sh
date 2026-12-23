@@ -9,7 +9,11 @@ URL="https://repo1.maven.org/maven2/org/openapitools/openapi-generator-cli/${VER
 mkdir -p "${CACHE_ROOT}"
 
 if [[ ! -f "${JAR_PATH}" ]]; then
-  curl -fsSL "${URL}" -o "${JAR_PATH}"
+  # Maven Central answers shared CI addresses with 429 at busy times; curl
+  # retries that, waiting 1, 2, 4 ... seconds. The rename keeps a broken
+  # download out of the cache.
+  curl -fsSL --retry 7 --retry-connrefused "${URL}" -o "${JAR_PATH}.part"
+  mv "${JAR_PATH}.part" "${JAR_PATH}"
 fi
 
 filter_python_schema_warnings=false

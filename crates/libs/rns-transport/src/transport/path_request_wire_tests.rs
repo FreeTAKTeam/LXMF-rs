@@ -140,3 +140,21 @@ fn relays_keep_the_stamp_or_mark_unstamped_requests() {
     let forwarded = requests(None, false).relay(&received, Some(iface)).expect("relayed");
     assert_eq!(forwarded.data.as_slice().len(), PATH_REQUEST_LENGTH, "no marker when not stamping");
 }
+
+#[test]
+fn an_interface_pr_cost_replaces_the_transport_requirement() {
+    let destination = AddressHash::new([7; 16]);
+    let iface = AddressHash::new([1; 16]);
+    let value = StampCost::PATH_REQUEST_VALUE;
+    let stamped = requests(Some(value), false).generate(&destination, None);
+    let above = StampCost::from_cost(30.0).expect("cost");
+    let refused =
+        requests(None, true).decode_with_cost(stamped.data.as_slice(), iface, Some(above));
+    assert!(refused.is_none(), "a 15.8 stamp misses the interface's 30.0");
+
+    let at = StampCost::from_cost(15.0).expect("cost");
+    let admitted = requests(None, true)
+        .decode_with_cost(stamped.data.as_slice(), iface, Some(at))
+        .expect("admitted on an interface asking 15.0");
+    assert!(admitted.stamp.is_valid());
+}

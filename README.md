@@ -86,7 +86,9 @@ kill "$NODE_A_PID" "$NODE_B_PID"
 
 A queued or accepted message is not a delivery: check `status` or the event
 stream. `tools/scripts/first_delivery_smoke.sh` runs this exact block against
-release binaries. For SDK clients and the ZeroMQ backend, continue with the
+release binaries. The [two-peer demo](examples/two-peer-demo/README.md) runs the
+same exchange in a disposable directory and adds offline recovery and a
+standalone Rust consumer. For SDK clients and the ZeroMQ backend, continue with the
 [SDK quickstart](docs/sdk/quickstart.md) and [checked examples](docs/examples.md).
 
 ## Build from source
@@ -160,6 +162,7 @@ These are matched-workload comparisons, not a claim of whole-system superiority.
 
 | Goal | Documentation |
 | --- | --- |
+| See an encrypted delivery, receipt and offline recovery in five minutes, without a Rust toolchain | [Two-peer demo](examples/two-peer-demo/README.md) |
 | Install, build, or run the tools | [Getting started](docs/getting-started.md) |
 | Integrate the Rust SDK | [SDK guide](docs/sdk/README.md) and [quickstart](docs/sdk/quickstart.md) |
 | Find the three main applications and their binaries | [Application and binary table](docs/project-layout.md#applications-and-binaries) |

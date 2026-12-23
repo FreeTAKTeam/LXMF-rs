@@ -459,7 +459,7 @@ def run_case(
     return result
 
 
-FAILURE_TAIL_LINES = 60
+FAILURE_TAIL_LINES = 200
 
 
 def print_failure_tail(result: dict[str, Any]) -> None:

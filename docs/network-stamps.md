@@ -69,6 +69,28 @@ Link request costs come from the destination, not from this section: each
 destination announces the cost it requires (12.5 by default, 3.25 for LXMF
 delivery and propagation destinations, as LXMF sets them).
 
+### Per-interface costs
+
+An interface entry can set its own `destination_cost` and `pr_cost`, as in
+RNS 1.6.2. Announces and path requests that arrive on that interface are
+judged against those values instead of the `[stamps]` ones; `enforce_stamps`
+still decides whether a miss is dropped. Clients a listener accepts inherit
+the listener's costs, and the costs are what the node reports for that
+interface in an extended tunnel synthesis. Use a lower cost for a trusted
+local link whose devices cannot mine, or a higher one for an exposed
+public listener.
+
+```toml
+interfaces = [
+  { type = "tcp_server", name = "public", host = "0.0.0.0", port = 4242, destination_cost = 25.0 },
+  { type = "tcp_client", name = "lan", host = "192.168.1.10", port = 4242, destination_cost = 8.0, pr_cost = 8.0 },
+]
+```
+
+A cost of `0.0` still needs a stamp when enforcement is on: an announce or
+path request with no stamp at all is dropped whatever the cost, as upstream
+does.
+
 ### What each setting reaches
 
 | Traffic | Settings | Effect on messaging |
@@ -229,8 +251,6 @@ apply to them.
   destination; path request stamps are searched inline with a round limit
   instead of a timeout; the miner's worker count and priority are not
   configurable.
-- Per-interface `destination_cost` and `pr_cost` are not read; the section
-  applies to every interface.
 - Announced Link costs survive a restart only for destinations whose path is
   restored from the persisted path table; upstream also keeps them for known
   destinations without a path.

@@ -15,6 +15,9 @@ use crate::ratchets::now_secs;
 pub struct AnnounceRateLimit {
     #[allow(dead_code)]
     pub incoming_freq_samples: usize,
+    /// `IC_DEQUE_MIN_SAMPLE`: the frequency reads zero until more announces
+    /// than this were heard, so two close ones are not yet a burst.
+    pub min_freq_samples: usize,
     #[allow(dead_code)]
     pub max_held_announces: usize,
     pub new_time: Duration,
@@ -25,17 +28,19 @@ pub struct AnnounceRateLimit {
     pub held_release_interval: Duration,
 }
 
+/// The `Interface.IC_*` defaults of the pinned Reticulum 1.5.2.
 impl Default for AnnounceRateLimit {
     fn default() -> Self {
         Self {
             incoming_freq_samples: 6,
+            min_freq_samples: 2,
             max_held_announces: 256,
             new_time: Duration::from_secs(2 * 60 * 60),
-            burst_freq_new: 3.5,
-            burst_freq: 12.0,
-            burst_hold: Duration::from_secs(60),
-            burst_penalty: Duration::from_secs(5 * 60),
-            held_release_interval: Duration::from_secs(30),
+            burst_freq_new: 3.0,
+            burst_freq: 10.0,
+            burst_hold: Duration::from_secs(15),
+            burst_penalty: Duration::from_secs(15),
+            held_release_interval: Duration::from_secs(5),
         }
     }
 }
@@ -88,8 +93,8 @@ impl AnnounceLimitEntry {
         now.saturating_duration_since(self.created_at)
     }
 
-    fn incoming_announce_frequency(&self, now: Instant) -> f64 {
-        if self.incoming.len() <= 1 {
+    fn incoming_announce_frequency(&self, now: Instant, rate_limit: &AnnounceRateLimit) -> f64 {
+        if self.incoming.len() <= rate_limit.min_freq_samples.max(1) {
             return 0.0;
         }
 
@@ -123,7 +128,7 @@ impl AnnounceLimitEntry {
 
     fn should_ingress_limit(&mut self, now: Instant, rate_limit: &AnnounceRateLimit) -> bool {
         let freq_threshold = self.threshold(now, rate_limit);
-        let incoming_freq = self.incoming_announce_frequency(now);
+        let incoming_freq = self.incoming_announce_frequency(now, rate_limit);
 
         if self.burst_active {
             if incoming_freq < freq_threshold {
@@ -527,6 +532,7 @@ mod tests {
     fn test_rate_limit() -> AnnounceRateLimit {
         AnnounceRateLimit {
             incoming_freq_samples: 3,
+            min_freq_samples: 1,
             max_held_announces: 8,
             new_time: Duration::from_secs(3600),
             burst_freq_new: 100.0,
@@ -582,6 +588,33 @@ mod tests {
             ),
             AnnounceLimitAction::Allow
         );
+    }
+
+    /// Two announces close together are ordinary traffic: a Python node
+    /// passing on one of ours just before its own first announce. Holding
+    /// after the second kept every later unknown announce on that interface
+    /// back for six minutes.
+    #[test]
+    fn default_limits_hold_from_the_third_close_announce_like_python() {
+        let mut limits = AnnounceLimits::new();
+        let now = Instant::now();
+        let mut check = |iface: u8, destination: u8, after_ms: u64| {
+            limits.check_at(
+                AddressHash::new([iface; crate::hash::ADDRESS_HASH_SIZE]),
+                &announce_packet(AddressHash::new([destination; 16]), 1),
+                IfaceSource::None,
+                false,
+                now + Duration::from_millis(after_ms),
+            )
+        };
+
+        assert_eq!(check(0xA1, 1, 0), AnnounceLimitAction::Allow);
+        assert_eq!(check(0xA1, 2, 100), AnnounceLimitAction::Allow);
+        assert_eq!(check(0xA1, 3, 10_000), AnnounceLimitAction::Allow);
+
+        assert_eq!(check(0xA2, 1, 0), AnnounceLimitAction::Allow);
+        assert_eq!(check(0xA2, 2, 100), AnnounceLimitAction::Allow);
+        assert_eq!(check(0xA2, 3, 200), AnnounceLimitAction::Hold(Duration::from_secs(30)));
     }
 
     #[test]

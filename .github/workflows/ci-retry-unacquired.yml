@@ -1,0 +1,31 @@
+name: Retry jobs without a runner
+
+# GitHub cancels a hosted job that gets no runner within about 15 minutes, most
+# often macOS arm64 at busy hours, and `CI required` then fails with nothing
+# tested. This re-runs those jobs, and only when no other job failed.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions:
+  actions: write
+  checks: read
+  contents: read
+
+jobs:
+  retry:
+    if: ${{ github.event.workflow_run.conclusion != 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # The default branch, never the pull request's code.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: Re-run jobs that never got a runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: python3 tools/scripts/ci_retry_unacquired.py

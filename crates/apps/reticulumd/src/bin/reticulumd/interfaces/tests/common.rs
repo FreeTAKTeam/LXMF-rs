@@ -300,3 +300,48 @@ interfaces = [
         );
     }
 }
+
+/// #821: RNS 1.6.2 per-interface `destination_cost` and `pr_cost` reach the
+/// interface's shared config, clamped to `0..=100`, and its spawned children.
+#[tokio::test]
+async fn rns_1_6_2_interface_stamp_costs_reach_the_interface_and_its_children() {
+    use rns_core::stamp::StampCost;
+    let config = reticulum_daemon::config::DaemonConfig::from_toml(
+        r#"
+interfaces = [
+  { type = "tcp_server", enabled = true, name = "relaxed", host = "127.0.0.1", port = 4242, destination_cost = 8.5, pr_cost = 140.0 },
+  { type = "tcp_server", enabled = true, name = "default", host = "127.0.0.1", port = 4243 }
+]
+"#,
+    )
+    .expect("parse interface stamp costs");
+    let relaxed = &config.interfaces[0];
+    let settings = relaxed.settings_json().expect("settings");
+    assert_eq!(settings["destination_cost"], 8.5);
+    assert_eq!(settings["pr_cost"], 140.0);
+    assert!(config.interfaces[1].settings_json().expect("settings").get("pr_cost").is_none());
+
+    let mut manager = InterfaceManager::new(8);
+    let root = spawn_configured(
+        &mut manager,
+        ConfiguredCarrier(0),
+        |_| async {},
+        IfaceRole::Unicast,
+        relaxed,
+    )
+    .expect("configured root");
+    let child =
+        manager.spawn_inheriting(root, ConfiguredCarrier(1), |_| async {}).expect("spawned child");
+    for address in [root, child] {
+        let shared = manager.shared_config(&address).expect("registered");
+        assert_eq!(shared.destination_cost, StampCost::from_cost(8.5).ok());
+        assert_eq!(shared.pr_cost, Some(StampCost::MAX), "clamped to 100 as upstream does");
+    }
+
+    let invalid = reticulum_daemon::config::DaemonConfig::from_toml(
+        r#"
+interfaces = [{ type = "tcp_server", enabled = true, name = "bad", host = "127.0.0.1", port = 4244, pr_cost = nan }]
+"#,
+    );
+    assert!(invalid.is_err(), "a cost that is not finite is refused");
+}

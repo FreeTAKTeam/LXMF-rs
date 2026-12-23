@@ -3,6 +3,13 @@
 These examples target the current workspace and favor interfaces that expose
 failures instead of treating command completion as delivery success.
 
+## Try two peers without building
+
+[`examples/two-peer-demo`](../examples/two-peer-demo/README.md) downloads the
+published release binaries, runs two loopback peers and checks an encrypted
+delivery, its receipt and offline recovery. Its `consumer/` directory is a
+minimal standalone Rust application built against the published `lxmf-sdk`.
+
 ## Run the daemon locally
 
 Start `reticulumd` with the default local Unix RPC endpoint:

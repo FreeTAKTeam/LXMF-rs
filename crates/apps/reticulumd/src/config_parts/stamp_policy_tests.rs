@@ -148,7 +148,7 @@ fn applying_the_policy_sets_generation_and_enforcement_independently() {
 }
 
 #[test]
-fn per_interface_costs_are_not_read_and_the_section_applies_everywhere() {
+fn per_interface_costs_stay_on_their_interface_and_leave_the_section_alone() {
     let config = DaemonConfig::from_toml(
         r#"
 interfaces = [{ type = "tcp_client", name = "uplink", host = "127.0.0.1", port = 4242, destination_cost = 5.0, pr_cost = 1.0 }]
@@ -159,6 +159,8 @@ enforce_stamps = true
     .expect("upstream per-interface keys do not stop the daemon");
     assert_eq!(config.stamps.destination_cost, StampCost::DESTINATION_COST);
     assert_eq!(config.stamps.pr_cost, StampCost::PATH_REQUEST_COST);
+    let uplink = &config.interfaces[0];
+    assert_eq!((uplink.destination_cost, uplink.pr_cost), (Some(5.0), Some(1.0)));
 }
 
 #[test]

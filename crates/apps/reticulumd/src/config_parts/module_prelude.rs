@@ -211,6 +211,12 @@ pub struct InterfaceConfig {
     pub announces_to_internal: Option<bool>,
     #[serde(default)]
     pub recursive_prs: Option<bool>,
+    /// RNS 1.6.2 per-interface `destination_cost`, for announces arriving here.
+    #[serde(default)]
+    pub destination_cost: Option<f64>,
+    /// RNS 1.6.2 per-interface `pr_cost`, for path requests arriving here.
+    #[serde(default)]
+    pub pr_cost: Option<f64>,
     #[serde(default)]
     pub ignore_config_warnings: Option<bool>,
     #[serde(default, deserialize_with = "deserialize_ifac_size")]
