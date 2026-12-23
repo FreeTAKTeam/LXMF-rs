@@ -47,6 +47,7 @@ enum CustodySlot {
 struct Reservations {
     terminal: Option<TerminalSlot>,
     custody: Option<CustodySlot>,
+    owner_admitted: bool,
 }
 impl Reservations {
     fn release_unused(&mut self) {
@@ -56,6 +57,7 @@ impl Reservations {
         if matches!(self.custody, Some(CustodySlot::Reserved(_) | CustodySlot::Committed(_))) {
             self.custody = None;
         }
+        self.owner_admitted = false;
     }
     fn is_empty(&self) -> bool {
         self.terminal.is_none() && self.custody.is_none()
@@ -115,6 +117,7 @@ impl ReceiptPublisher {
             None
         };
         let slots = reservations.entry(message_id.into()).or_default();
+        slots.owner_admitted = true;
         if let Some(permit) = terminal {
             slots.terminal = Some(TerminalSlot::Reserved(permit));
         }
@@ -142,7 +145,10 @@ impl ReceiptPublisher {
             .iter()
             .filter(|(_, slots)| {
                 matches!(slots.terminal, Some(TerminalSlot::Reserved(_)))
-                    || matches!(slots.custody, Some(CustodySlot::Reserved(_)))
+                    || matches!(
+                        slots.custody,
+                        Some(CustodySlot::Reserved(_) | CustodySlot::Committed(_))
+                    )
             })
             .map(|(id, _)| id.clone())
             .collect();
@@ -283,13 +289,20 @@ impl ReceiptPublisher {
     /// Called by the sole receipt worker after persistence. This also retires
     /// unused dispatch-owner reservations; accepted terminal work remains fenced.
     pub fn complete_custody(&self, message_id: &str, outcome: CustodyCommit) {
+        // Prune packet correlations before waking observers so `retire_custody`
+        // cannot race ahead of packet cleanup.
+        self.prune_link_packets(message_id, outcome == CustodyCommit::Stored);
         match self.reservations.lock() {
             Ok(mut slots) => {
                 if let Some(reservations) = slots.get_mut(message_id) {
                     if let Some(CustodySlot::Pending(completion)) = reservations.custody.take() {
-                        completion.send_replace(Some(outcome));
+                        let keep_committed =
+                            outcome == CustodyCommit::Stored && reservations.owner_admitted;
                         reservations.release_unused();
-                        reservations.custody = Some(CustodySlot::Committed(outcome));
+                        if keep_committed {
+                            reservations.custody = Some(CustodySlot::Committed(outcome));
+                        }
+                        completion.send_replace(Some(outcome));
                     }
                     if reservations.is_empty() {
                         slots.remove(message_id);
@@ -298,7 +311,6 @@ impl ReceiptPublisher {
             }
             Err(error) => log::error!("custody receipt completion poisoned: {error}"),
         }
-        self.prune_link_packets(message_id, outcome == CustodyCommit::Stored);
     }
     /// Called by the delivery owner once it has observed committed custody,
     /// after which no second publication for the message can arrive.
@@ -306,6 +318,7 @@ impl ReceiptPublisher {
         match self.reservations.lock() {
             Ok(mut slots) => {
                 if let Some(reservations) = slots.get_mut(message_id) {
+                    reservations.owner_admitted = false;
                     if matches!(reservations.custody, Some(CustodySlot::Committed(_))) {
                         reservations.custody = None;
                     }
