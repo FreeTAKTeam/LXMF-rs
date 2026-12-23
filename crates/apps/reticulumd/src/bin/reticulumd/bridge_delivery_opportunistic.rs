@@ -178,10 +178,17 @@ pub(super) async fn run(
         match action {
             Action::Wait => {}
             Action::Fail => {
-                task.fail_payload_build(std::io::Error::new(
-                    std::io::ErrorKind::TimedOut,
-                    format!("opportunistic delivery exhausted for {}", task.destination_hex),
-                ));
+                let Some(known) =
+                    task.drive_delivery_io(task.discovery_ready(task.destination_hash)).await
+                else {
+                    return false;
+                };
+                let reason = if known {
+                    format!("opportunistic delivery exhausted for {}", task.destination_hex)
+                } else {
+                    "Recipient identity unknown (no announce received)".to_string()
+                };
+                task.fail_payload_build(std::io::Error::new(std::io::ErrorKind::TimedOut, reason));
                 return false;
             }
             Action::Request => {
