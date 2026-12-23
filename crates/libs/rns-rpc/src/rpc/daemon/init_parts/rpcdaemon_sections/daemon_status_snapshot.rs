@@ -296,8 +296,8 @@ impl RpcDaemon {
         };
         let peer_side_effects_enabled = !is_delivery_announce && propagation_side_effects_enabled;
         let is_static = self.is_static_peer(peer.as_str());
-        let remote_peering_cost_allowed = self.remote_peering_cost_allowed(peering_cost);
-        if peer_side_effects_enabled && !is_static && !remote_peering_cost_allowed {
+        let peering_allowed = self.remote_peering_cost_allowed(app_data_hex.as_deref(), peering_cost);
+        if peer_side_effects_enabled && !is_static && !peering_allowed {
             self.remove_peer_if_stale_or_expensive(peer.as_str(), timestamp)?;
         }
         if peer_side_effects_enabled && !is_static && propagation_enabled == Some(false) {
@@ -319,7 +319,7 @@ impl RpcDaemon {
             && ((is_static && static_path_response_refresh_allowed)
                 || (!is_static
                     && propagation_enabled != Some(false)
-                    && remote_peering_cost_allowed
+                    && peering_allowed
                     && self.should_autopeer_peer(hops)));
         let peer_type = if is_static {
             Some("static".to_string())

@@ -150,3 +150,15 @@ fn lxmf_link_costs_match_the_router_constants() {
     assert_eq!(crate::constants::DELIVERY_LINK_COST, expected);
     assert_eq!(crate::constants::PROPAGATION_LINK_COST, expected);
 }
+
+#[test]
+fn invalid_stamp_value_reads_non_expanded_workblock() {
+    let message_id: [u8; 32] = Sha256::digest(b"non-expanded invalid stamp").into();
+    let cost = cost_from_integer(8);
+    let stamp = (0u64..)
+        .map(|nonce| nonce.to_le_bytes().to_vec())
+        .find(|stamp| stamp_valid(stamp, cost, &message_id))
+        .expect("a non-expanded stamp exists at cost 8");
+    let reported = crate::stamp::invalid_stamp_value(Some(&stamp), &message_id).expect("value");
+    assert!(reported >= 8, "expected non-expanded value >= 8, got {reported}");
+}
