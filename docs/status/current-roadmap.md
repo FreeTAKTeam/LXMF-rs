@@ -4055,6 +4055,23 @@ extended tunnel synthesis, as `Transport.synthesize_tunnel` does. Interface
 discovery records do not carry them yet, so Rust discovery neither
 publishes them nor filters auto-connect on them.
 
+## Slow peers no longer hold the transport locks (#861, 2026-12-23)
+
+A direct packet for an interface whose 128-slot send queue is full used to
+wait up to 200 ms with the transport handler and interface manager locked, so
+one peer that stopped reading held up every Link, lookup and announce on the
+node, packet after packet. The dispatcher now parks such a packet behind the
+queue, in order, for the same 200 ms and returns at once. At most 128 packets
+are parked per queue; past that, direct packets are dropped.
+
+Link, Channel, request and Resource senders on this node still wait for room,
+but before they take a lock. A request that is answered, cancelled or closed
+during that wait is not sent. A peer that takes nothing for 200 ms is
+remembered as stalled, and sends to it fail at once until its queue moves. A
+Link fan-out serves peers with room first. A subscriber that keeps reading,
+only slowly, still slows its publisher to its own pace: per-subscriber queues
+with a drop or replay policy remain open in #861.
+
 ## Relayed path requests (#858, 2026-12-23)
 
 A relay now checks and spends the announce budget of each interface it sends

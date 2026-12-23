@@ -345,6 +345,7 @@ struct LocalInterface {
     display_name: Option<String>,
     tcp_client_path_table_metadata: Option<TcpClientPathTableMetadata>,
     tx_send: InterfaceTxSender,
+    tx_pressure: Arc<TxPressure>,
     stop: CancellationToken,
     online: Arc<AtomicBool>,
     mtu: usize,

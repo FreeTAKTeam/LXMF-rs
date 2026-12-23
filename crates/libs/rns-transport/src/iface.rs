@@ -25,6 +25,10 @@ pub mod rnode_ble;
 
 pub mod rnode_bearer;
 
+mod tx_pressure;
+
+use tx_pressure::TxPressure;
+
 mod rnode_bearer_interface;
 mod rnode_bearer_status;
 

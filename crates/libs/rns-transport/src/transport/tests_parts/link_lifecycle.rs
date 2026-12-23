@@ -79,14 +79,23 @@ async fn dropped_resource_dispatch_can_explicitly_cancel_registration_on_both_si
         })
         .await;
         if advertised {
+            // Line up behind the send for the handler, so that its confirmation
+            // is what waits once the advertisement is queued.
             let handler = transport.get_handler();
+            let before_dispatch = handler.lock().await;
+            drop(gate.lock().expect("gate").take());
+            std::future::poll_fn(|cx| {
+                assert!(sending.as_mut().poll(cx).is_pending());
+                std::task::Poll::Ready(())
+            })
+            .await;
             let mut next_handler = Box::pin(handler.lock());
             std::future::poll_fn(|cx| {
                 assert!(next_handler.as_mut().poll(cx).is_pending());
                 std::task::Poll::Ready(())
             })
             .await;
-            drop(gate.lock().expect("gate").take());
+            drop(before_dispatch);
             std::future::poll_fn(|cx| {
                 assert!(sending.as_mut().poll(cx).is_pending());
                 std::task::Poll::Ready(())
