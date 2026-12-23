@@ -352,6 +352,7 @@ async fn handle_inbound_for_test_accepts_python_style_link_proof_with_none_conte
         .expect("link request should parse");
     let iface = AddressHash::new_from_rand(OsRng);
     assert!(matches!(outbound.handle_packet(&inbound.prove(), iface), LinkHandleResult::Activated));
+    inbound.set_proof_strategy(ProofStrategy::All);
 
     let packet = outbound.data_packet(b"python proof context").expect("link packet");
     let mut proof = match inbound.handle_packet(&packet, iface) {

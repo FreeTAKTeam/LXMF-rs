@@ -249,6 +249,12 @@ unchanged. See the [MeshChat API runbook](../runbooks/meshchat-api.md) and
 
 ### Integrated delivery and router compatibility
 
+- Issue #860 makes Link proofs opt-in. The daemon opts in for its and its
+  services' delivery destinations, for uploads to its propagation node, and for
+  direct Links it opened and identified on, as `LXMRouter` does. The Python IFAC
+  daemon test waits for Python's "delivered" state on both kinds of Link. Unlike
+  `LXMRouter.propagation_packet`, an upload is proven before its stamps are
+  validated.
 - Issue #719 scopes deferred opportunistic receipts to daemon LXMF delivery
   identities, including imported and restored identities. The transport exposes
   a separate bounded proof-capable event stream while preserving `ReceivedData`

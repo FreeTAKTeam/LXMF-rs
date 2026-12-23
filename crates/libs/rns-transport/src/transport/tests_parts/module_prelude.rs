@@ -14,7 +14,9 @@ use crate::channel::{
 
 use crate::destination::link::{Link, LinkEvent, LinkEventData, LinkPayload};
 
-use crate::destination::{DestinationDesc, DestinationName, SingleInputDestination};
+use crate::destination::{
+    DestinationDesc, DestinationName, ProofStrategy, SingleInputDestination,
+};
 
 use crate::error::RnsError;
 

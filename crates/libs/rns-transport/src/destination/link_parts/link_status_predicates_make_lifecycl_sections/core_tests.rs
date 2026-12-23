@@ -1,7 +1,6 @@
     use super::*;
 
-    use crate::destination::{DestinationDesc, DestinationName};
-
+    use crate::destination::{DestinationDesc, DestinationName, ProofStrategy};
     use std::sync::{Arc, Mutex};
 
     #[test]
@@ -237,6 +236,7 @@
             outbound.handle_packet(&payload, AddressHash::new_from_rand(OsRng)),
             LinkHandleResult::None
         ));
+        outbound.set_proof_strategy(ProofStrategy::All);
         assert!(matches!(
             outbound.handle_packet(&payload, bound_iface),
             LinkHandleResult::Proof(_)

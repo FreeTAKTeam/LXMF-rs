@@ -1,4 +1,5 @@
 use super::*;
+use crate::lxmf_destinations::{add_delivery_destination, add_propagation_destination};
 use reticulum_daemon::receipt_bridge::{ReceiptBridge, ReceiptPublisher};
 use rns_transport::destination::DestinationName;
 use rns_transport::iface::{IfaceRole, InterfaceChannel};
@@ -56,12 +57,11 @@ async fn assert_native_transfer(
     };
     let receiver =
         Transport::new(TransportConfig::new("retained-link-peer", &remote_identity, true));
-    let remote_destination = receiver
-        .add_destination(
-            remote_identity.clone(),
-            DestinationName::new("lxmf", if propagated { "propagation" } else { "delivery" }),
-        )
-        .await;
+    let remote_destination = if propagated {
+        add_propagation_destination(&receiver, remote_identity.clone()).await
+    } else {
+        add_delivery_destination(&receiver, remote_identity.clone()).await
+    };
     let descriptor = remote_destination.lock().await.desc;
     let mut receiving =
         receiver.iface_manager().lock().await.new_channel_with_role(64, IfaceRole::Unicast);
@@ -256,6 +256,16 @@ async fn assert_native_transfer(
             .expect("receipt journal"),
         if reject { 2 } else { 1 }
     );
+    if !propagated {
+        assert_reply_is_proven(
+            &sender,
+            &receiver,
+            descriptor.address_hash,
+            &mut sending,
+            &mut receiving,
+        )
+        .await;
+    }
     scheduler.shutdown();
 }
 
@@ -287,4 +297,42 @@ async fn send_creator_signal(
     );
     let frame = receiving.tx_channel.recv().await.expect("signal handoff").packet;
     ingress(sending, frame).await;
+}
+
+/// The peer answers over the Link this side opened and identified on. Without a
+/// proof its message would stay undelivered in its own queue.
+async fn assert_reply_is_proven(
+    sender: &Transport,
+    receiver: &Transport,
+    target: rns_transport::hash::AddressHash,
+    sending: &mut InterfaceChannel,
+    receiving: &mut InterfaceChannel,
+) {
+    let link = sender.delivery_link(&target).await.expect("retained Link");
+    let id = *link.lock().await.id();
+    let remote_link = receiver.find_in_link(&id).await.expect("recipient native Link");
+    let reply = remote_link.lock().await.data_packet(b"backchannel reply").expect("reply");
+    let mut receipt = None;
+    let outcome = receiver
+        .send_link_packet_on_bound_iface_observed(&remote_link, reply.clone(), |observed| {
+            receipt = Some(observed);
+            true
+        })
+        .await
+        .expect("reply handoff");
+    assert_eq!(outcome, Some(rns_transport::transport::SendPacketOutcome::SentDirect));
+    ingress(sending, reply).await;
+    let mut receipt = receipt.expect("tracked reply");
+    tokio::time::timeout(Duration::from_secs(2), async {
+        loop {
+            tokio::select! {
+                result = receipt.wait_proved() => break result.expect("reply receipt"),
+                frame = sending.tx_channel.recv() => {
+                    ingress(receiving, frame.expect("sender frame").packet).await;
+                },
+            }
+        }
+    })
+    .await
+    .expect("reply over an identified Link is proven");
 }

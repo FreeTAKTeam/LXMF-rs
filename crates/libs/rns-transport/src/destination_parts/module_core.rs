@@ -2,6 +2,8 @@ pub use primitives::{
     group_decrypt, group_encrypt, Direction, Group, Input, Output, Plain, Single, Type,
 };
 
+pub(crate) use proof_policy::ProofPolicy;
+
 pub use ratchet::RATCHET_LENGTH;
 
 use ratchet::{try_decrypt_with_ratchets, RatchetState};
@@ -18,11 +20,12 @@ pub const MIN_ANNOUNCE_DATA_LENGTH: usize =
     PUBLIC_KEY_LENGTH * 2 + NAME_HASH_LENGTH + RAND_HASH_LENGTH + SIGNATURE_LENGTH;
 
 /// Mirrors Python Reticulum's `RNS.Destination.PROVE_NONE`/`PROVE_APP`/
-/// `PROVE_ALL` (`RNS/Destination.py`) — whether this destination
-/// automatically generates a delivery proof for a plain opportunistic
-/// `Data` packet it receives (`transport::wire::handle_data`). `None` (the
-/// default, matching Python's own default) never proves; `All` always
-/// proves; `App` defers to `proof_requested_callback`, called per-packet.
+/// `PROVE_ALL` (`RNS/Destination.py`): whether a destination automatically
+/// sends a delivery proof for the plain `Data` packets it receives, both
+/// single packets (`transport::wire::handle_data`) and packets that arrive
+/// over a Link it accepted (`Link::handle_packet`). `None` (the default,
+/// matching Python's own default) never proves; `All` always proves; `App`
+/// asks the destination's `ProofRequestedHandler` for each packet.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Default)]
 pub enum ProofStrategy {
     #[default]
@@ -31,18 +34,21 @@ pub enum ProofStrategy {
     All,
 }
 
-/// Mirrors Python Reticulum's `Destination.set_proof_requested_callback` —
-/// registered via `Destination::set_proof_requested_callback`, consulted by
-/// `transport::wire::handle_data` only when `proof_strategy ==
-/// ProofStrategy::App`. Implemented generically for any `Fn(&Packet) ->
-/// bool + Send + Sync` closure below, so callers can pass a closure
+/// Mirrors Python Reticulum's `Destination.set_proof_requested_callback`:
+/// registered via `Destination::set_proof_requested_callback`, asked only
+/// under `ProofStrategy::App`. Implemented generically for any `Fn(&Packet)
+/// -> bool + Send + Sync` closure below, so callers can pass a closure
 /// directly; a named trait (rather than a bare `dyn Fn` field) matches this
 /// crate's existing `ReceiptHandler` convention (`transport::core`).
 ///
-/// Runs synchronously, inline, while both the transport handler's lock and
-/// this destination's own lock are held (see `handle_data`) — must not
-/// block and must not attempt to re-lock the destination it was registered
-/// on; `tokio::sync::Mutex` is not reentrant.
+/// The packet is passed as received, so its payload is still encrypted. Its
+/// `header.destination_type` tells a packet that came over a Link from a
+/// single packet.
+///
+/// Runs synchronously, inline, while the transport handler's lock is held,
+/// together with this destination's own lock for a single packet or the
+/// Link's lock for a packet that came over a Link. It must not block and must
+/// not attempt to lock any of them; `tokio::sync::Mutex` is not reentrant.
 pub trait ProofRequestedHandler: Send + Sync {
     fn proof_requested(&self, packet: &Packet) -> bool;
 }
@@ -277,8 +283,7 @@ pub struct Destination<I: HashIdentity, D: Direction, T: Type> {
     path_responses: BTreeMap<Vec<u8>, (Instant, Packet)>,
     path_response_queue: VecDeque<(Vec<u8>, Instant)>,
     pub(crate) deferred_proofs: bool,
-    pub(crate) proof_strategy: ProofStrategy,
-    pub(crate) proof_requested_callback: Option<Arc<dyn ProofRequestedHandler>>,
+    pub(crate) proof_policy: ProofPolicy,
     announce_stamp: Option<AnnounceStampExtension>,
 }
 

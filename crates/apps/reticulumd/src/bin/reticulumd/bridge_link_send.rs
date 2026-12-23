@@ -1,11 +1,19 @@
 use super::*;
+use rns_transport::destination::ProofStrategy;
 
 impl DeliveryTask {
     pub(super) async fn identify_link_for_backchannel(
         &self,
         link: &Arc<tokio::sync::Mutex<Link>>,
     ) -> Result<(), std::io::Error> {
-        let link_id = *link.lock().await.id();
+        // The peer may answer over this Link from now on, and expects the
+        // delivery proofs it would get from our delivery destination, as
+        // `LXMRouter` arranges when it identifies on a direct Link.
+        let link_id = {
+            let mut link = link.lock().await;
+            link.set_proof_strategy(ProofStrategy::All);
+            *link.id()
+        };
         let identify_payload =
             remote_control_link::build_link_identify_payload(&self.signer, &link_id);
         remote_control_link::send_link_context_packet(

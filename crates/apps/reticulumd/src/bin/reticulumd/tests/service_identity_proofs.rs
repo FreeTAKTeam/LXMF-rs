@@ -1,5 +1,6 @@
 use super::*;
 use rns_rpc::ServiceIdentityBridge;
+use rns_transport::destination::ProofStrategy;
 use rns_transport::iface::{IfaceSource, InterfaceChannel, RxMessage};
 use rns_transport::packet::{Packet, PacketDataBuffer, PacketType};
 use tokio::time::timeout;
@@ -16,7 +17,9 @@ async fn imported_created_and_restored_services_defer_delivery_proofs() {
         let registered = bridge
             .service_identity_for_destination(&record.delivery_destination)
             .expect("registered destination");
-        assert!(registered.destination.lock().await.deferred_proofs());
+        let destination = registered.destination.lock().await;
+        assert!(destination.deferred_proofs());
+        assert_eq!(destination.proof_strategy(), ProofStrategy::All, "proves over Links");
     }
     let directory = bridge.service_identity_storage_dir();
     let (_, restarted, _, _) =
@@ -26,7 +29,9 @@ async fn imported_created_and_restored_services_defer_delivery_proofs() {
         let restored = restarted
             .service_identity_for_destination(&record.delivery_destination)
             .expect("restored destination");
-        assert!(restored.destination.lock().await.deferred_proofs());
+        let destination = restored.destination.lock().await;
+        assert!(destination.deferred_proofs());
+        assert_eq!(destination.proof_strategy(), ProofStrategy::All, "proves over Links");
     }
 }
 

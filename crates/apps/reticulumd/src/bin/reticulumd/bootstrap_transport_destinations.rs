@@ -1,4 +1,5 @@
 use super::{encode_propagation_node_app_data, pretty_daemon_line};
+use crate::lxmf_destinations::{add_delivery_destination, add_propagation_destination};
 use reticulum_daemon::announce_names::encode_delivery_announce_app_data_with_capabilities;
 use reticulum_daemon::announce_names::PropagationNodeAnnounceConfig;
 use rns_transport::destination::{DestinationName, ProofStrategy, SingleInputDestination};
@@ -31,12 +32,7 @@ pub(super) async fn register_transport_destinations(
     policy: TransportDestinationPolicy,
     propagation_announce_config: PropagationNodeAnnounceConfig,
 ) -> RegisteredTransportDestinations {
-    let delivery = transport
-        .add_destination_with_deferred_proofs(
-            transport_identity.clone(),
-            DestinationName::new("lxmf", "delivery"),
-        )
-        .await;
+    let delivery = add_delivery_destination(transport, transport_identity.clone()).await;
     let (delivery_source_hash, delivery_destination_hash_hex) =
         destination_hash("delivery", &delivery).await;
     // LXMF 1.3.1 announces a 3.25 Link request cost on its delivery and
@@ -76,12 +72,8 @@ pub(super) async fn register_transport_destinations(
         probe = Some(probe_destination);
     }
     if policy.propagation_control_enabled {
-        let propagation_destination = transport
-            .add_destination(
-                transport_identity.clone(),
-                DestinationName::new("lxmf", "propagation"),
-            )
-            .await;
+        let propagation_destination =
+            add_propagation_destination(transport, transport_identity.clone()).await;
         let (_, hash_hex) = destination_hash("propagation", &propagation_destination).await;
         propagation_destination_hash_hex = Some(hash_hex);
         set_link_cost(transport, &propagation_destination, lxmf::constants::PROPAGATION_LINK_COST)
@@ -177,7 +169,9 @@ mod tests {
         )
         .await;
 
-        assert!(destinations.delivery.lock().await.deferred_proofs());
+        let delivery = destinations.delivery.lock().await;
+        assert!(delivery.deferred_proofs());
+        assert_eq!(delivery.proof_strategy(), ProofStrategy::All, "proves over Links");
         let probe = destinations.probe.expect("probe destination");
         assert!(!probe.lock().await.deferred_proofs());
         assert_eq!(probe.lock().await.desc.address_hash, expected.desc.address_hash);

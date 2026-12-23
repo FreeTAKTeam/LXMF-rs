@@ -50,6 +50,7 @@ impl Link {
             event_tx,
             data_signal: None,
             last_signal: None,
+            proof_policy: ProofPolicy::default(),
         }
     }
 
@@ -313,7 +314,9 @@ impl Link {
                             request_id,
                         ),
                     )));
-                    if packet.context == PacketContext::None {
+                    if packet.context == PacketContext::None
+                        && self.proof_policy.requests_proof(packet)
+                    {
                         return LinkHandleResult::Proof(self.prove_packet(packet));
                     }
                     return LinkHandleResult::None;
