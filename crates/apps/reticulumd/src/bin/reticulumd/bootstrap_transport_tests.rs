@@ -2,6 +2,7 @@ use super::{
     build_selected_tcp_server_adapter, reticulum_transport_enabled, selected_fast_flap_policy,
     TcpServerSelection,
 };
+use rns_transport::iface::tcp_client::TcpSocketTuning;
 use rns_transport::iface::InterfaceManager;
 use std::sync::Arc;
 use std::time::Duration;
@@ -33,7 +34,7 @@ fn selected_backbone_server_adapter_enables_socket_tuning_and_liveness() {
     let tcp_server =
         build_selected_tcp_server_adapter("127.0.0.1:0".to_string(), manager.clone(), &tcp);
 
-    assert!(tcp_server.client_socket_tuning().is_empty());
+    assert_eq!(tcp_server.client_socket_tuning(), TcpSocketTuning::plain());
     assert!(!tcp_server.client_hdlc_liveness_enabled());
     assert_eq!(tcp_server.client_forced_bitrate_bps(), None);
     assert!(!tcp_server.prefer_ipv6());
@@ -80,7 +81,7 @@ fn selected_local_server_adapter_forces_shared_instance_bitrate() {
     let server = build_selected_tcp_server_adapter("127.0.0.1:37428".to_string(), manager, &local);
 
     assert_eq!(server.client_forced_bitrate_bps(), Some(1_000_000));
-    assert!(server.client_socket_tuning().is_empty());
+    assert_eq!(server.client_socket_tuning(), TcpSocketTuning::plain());
     assert!(!server.client_hdlc_liveness_enabled());
 }
 

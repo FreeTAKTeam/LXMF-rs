@@ -4090,3 +4090,14 @@ not queued, so a large burst through a relay needs several client retries.
 
 One interface may have at most 1,024 unanswered lookups waiting, and a stamped
 RNS 1.6 path request (64 bytes) no longer counts as a protocol violation.
+
+## TCP_NODELAY on plain TCP (#861, 2026-12-23)
+
+`TcpClient` and the streams a `TcpServer` accepts now disable Nagle's
+algorithm by default, as Python's `TCPClientInterface` and
+`LocalClientInterface` do. Until now only the Backbone and I2P-tunneled
+profiles did, so `tcp_client`, `tcp_server` and shared-instance `local`
+interfaces could hold a small packet back until the peer's delayed ACK.
+Library callers can opt out with
+`with_socket_tuning(TcpSocketTuning::default())`. Python's keepalive probes
+and 24-second user timeout on plain TCP remain a gap.

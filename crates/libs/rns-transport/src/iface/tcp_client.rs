@@ -57,6 +57,16 @@ pub struct TcpSocketTuning {
 }
 
 impl TcpSocketTuning {
+    /// What [`TcpClient`] and `TcpServer` use unless told otherwise. Python's
+    /// `TCPClientInterface` and `LocalClientInterface` disable Nagle's
+    /// algorithm on every socket; left on, a small packet can wait about 40 ms
+    /// for the peer's delayed ACK. Pass [`Self::default`] to
+    /// `with_socket_tuning` to leave a socket untouched.
+    #[must_use]
+    pub fn plain() -> Self {
+        Self { nodelay: Some(true), ..Self::default() }
+    }
+
     #[must_use]
     pub fn backbone() -> Self {
         Self {
@@ -576,7 +586,7 @@ impl TcpClient {
             addr,
             stream: None,
             mtu: Self::DEFAULT_MTU,
-            socket_tuning: TcpSocketTuning::default(),
+            socket_tuning: TcpSocketTuning::plain(),
             hdlc_watchdog: None,
             forced_bitrate_bps: None,
             reconnect_events: None,
@@ -599,7 +609,7 @@ impl TcpClient {
             addr,
             stream: Some(stream),
             mtu: Self::DEFAULT_MTU,
-            socket_tuning: TcpSocketTuning::default(),
+            socket_tuning: TcpSocketTuning::plain(),
             hdlc_watchdog: None,
             forced_bitrate_bps: None,
             reconnect_events: None,
@@ -1310,6 +1320,24 @@ mod tests {
                 Some(Duration::from_secs(24))
             );
         }
+    }
+
+    #[tokio::test]
+    async fn plain_tcp_clients_disable_nagle_like_python() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind listener");
+        let addr = listener.local_addr().expect("listener addr");
+        let stream = TcpStream::connect(addr).await.expect("connect client");
+        let (_server, _) = listener.accept().await.expect("accept server");
+
+        let outbound = TcpClient::new("rmap.world:4242").socket_tuning();
+        assert_eq!(outbound, TcpSocketTuning { nodelay: Some(true), ..Default::default() });
+        outbound.apply_to_stream(&stream).expect("apply tuning");
+        assert!(stream.nodelay().expect("read nodelay"));
+
+        let accepted = TcpClient::new_from_stream(addr.to_string(), stream);
+        assert_eq!(accepted.socket_tuning(), outbound);
+        let untouched = accepted.with_socket_tuning(TcpSocketTuning::default());
+        assert!(untouched.socket_tuning().is_empty(), "callers can opt out");
     }
 
     #[test]
