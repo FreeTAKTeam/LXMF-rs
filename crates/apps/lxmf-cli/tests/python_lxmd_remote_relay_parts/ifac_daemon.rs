@@ -217,16 +217,12 @@ fn python_rust_lxmd_backbone_ifac_bidirectional_daemon_e2e() {
             Some(json!({ "content": "rust-to-python-ifac", "timeout": 60.0 })),
         )?;
 
-        python_control_call(
+        send_from_python_until_delivered(
             python_control_port,
-            "send_message",
-            Some(json!({
-                "destination": rust_hash,
-                "title": "",
-                "content": "python-to-rust-ifac"
-            })),
+            rust_rpc_port,
+            &rust_hash,
+            "python-to-rust-ifac",
         )?;
-        wait_for_inbound_message(rust_rpc_port, "python-to-rust-ifac")?;
 
         require_python_delivery_link(python_control_port, "Python IFAC delivery link")?;
         python_control_call(python_control_port, "teardown_link", None)?;
@@ -340,16 +336,27 @@ fn python_rust_lxmd_backbone_ifac_bidirectional_daemon_e2e() {
             "wait_message",
             Some(json!({ "content": "rust-to-python-ifac-after-restart", "timeout": 60.0 })),
         )?;
-        python_control_call(
+        // Python answers over the Link the Rust node opened and identified on.
+        // On a loaded runner its receipt can miss the 6x RTT deadline; LXMF then
+        // closes that Link and repeats the message over one of its own.
+        send_from_python_until_delivered(
             python_control_port,
-            "send_message",
-            Some(json!({
-                "destination": restarted_hash,
-                "title": "",
-                "content": "python-to-rust-ifac-after-restart"
-            })),
+            rust_rpc_port,
+            &restarted_hash,
+            "python-to-rust-ifac-after-restart",
         )?;
-        wait_for_inbound_message(rust_rpc_port, "python-to-rust-ifac-after-restart")?;
+
+        // With that Link gone it uses its own, to the delivery destination.
+        let closed = python_control_call(python_control_port, "teardown_link", None)?;
+        let own_link = send_from_python_until_delivered(
+            python_control_port,
+            rust_rpc_port,
+            &restarted_hash,
+            "python-to-rust-ifac-own-link",
+        )?;
+        if closed.get("link_id").and_then(Value::as_str) == Some(own_link.as_str()) {
+            return Err(format!("Python used the closed Link {own_link}: {closed}"));
+        }
 
         Ok(())
     })();
@@ -380,7 +387,9 @@ fn python_rust_lxmd_backbone_ifac_bidirectional_daemon_e2e() {
     }
 
     if let Some(details) = failure_details {
-        panic!("Python/Rust IFAC daemon flow failed:\n{details}");
+        // The HIL report keeps only the end of a long failure.
+        let error = outcome.expect_err("details are collected for a failure");
+        panic!("Python/Rust IFAC daemon flow failed:\n{details}\n\nCause: {error}");
     }
 }
 
@@ -1095,4 +1104,37 @@ fn require_python_delivery_link(control_port: u16, label: &str) -> Result<(), St
         (true, Some("active"), _) | (true, Some("closed"), Some("destination_closed")) => Ok(()),
         _ => Err(format!("{label} was not active or closed by Python LXMF: {link}")),
     }
+}
+
+/// Sends one small direct message from Python LXMF and waits until the Rust
+/// node has it and Python holds its delivery receipt. That receipt is the proof
+/// of a packet sent over a Link, which the Rust side gives only where it asks
+/// for it (#860). Returns the ID of the Link Python used.
+fn send_from_python_until_delivered(
+    python_control_port: u16,
+    rust_rpc_port: u16,
+    destination: &str,
+    content: &str,
+) -> Result<String, String> {
+    let sent = python_control_call(
+        python_control_port,
+        "send_message",
+        Some(json!({ "destination": destination, "title": "", "content": content })),
+    )?;
+    let message_hash = sent
+        .get("message_hash")
+        .and_then(Value::as_str)
+        .ok_or_else(|| format!("Python returned no message hash for {content}: {sent}"))?;
+    wait_for_inbound_message(rust_rpc_port, content)?;
+    let delivered = python_control_call(
+        python_control_port,
+        "wait_outbound_state",
+        Some(json!({ "message_hash": message_hash, "state": "delivered", "timeout": 60.0 })),
+    )
+    .map_err(|error| format!("{content} got no delivery receipt from Rust: {error}"))?;
+    delivered
+        .get("handoff_link_id")
+        .and_then(Value::as_str)
+        .map(str::to_owned)
+        .ok_or_else(|| format!("{content} was not sent over a Link: {delivered}"))
 }

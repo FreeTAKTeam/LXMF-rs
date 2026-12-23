@@ -7,6 +7,9 @@ include!("destination_parts/module_prelude.rs");
 #[path = "destination/primitives.rs"]
 mod primitives;
 
+#[path = "destination/proof_policy.rs"]
+mod proof_policy;
+
 #[path = "destination/ratchet.rs"]
 mod ratchet;
 

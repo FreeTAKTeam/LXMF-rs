@@ -13,8 +13,7 @@ impl Destination<PrivateIdentity, Input, Single> {
             path_responses: BTreeMap::new(),
             path_response_queue: VecDeque::new(),
             deferred_proofs: false,
-            proof_strategy: ProofStrategy::default(),
-            proof_requested_callback: None,
+            proof_policy: ProofPolicy::default(),
             announce_stamp: None,
         }
     }
@@ -41,18 +40,25 @@ impl Destination<PrivateIdentity, Input, Single> {
         .concat()
     }
 
-    /// Sets whether this destination automatically proves a plain
-    /// opportunistic `Data` packet it receives. Defaults to
-    /// `ProofStrategy::None` (never prove), matching Python Reticulum's own
-    /// default — must be set explicitly to `All` or `App` to enable
-    /// delivery confirmation. See `ProofStrategy`'s own doc comment.
+    /// Sets whether this destination automatically proves the plain `Data`
+    /// packets it receives, single packets and packets sent over the Links it
+    /// accepts alike. Defaults to `ProofStrategy::None` (never prove),
+    /// matching Python Reticulum's own default, so a sender only gets
+    /// delivery receipts after this is set to `All` or `App`. A change also
+    /// applies to Links that are already up, except those with a strategy of
+    /// their own (`Link::set_proof_strategy`).
     pub fn set_proof_strategy(&mut self, strategy: ProofStrategy) {
-        self.proof_strategy = strategy;
+        self.proof_policy.set_strategy(strategy);
     }
 
-    /// Defer opportunistic proofs to application admission. While enabled, automatic
-    /// proof strategy callbacks are bypassed. Consume the proof-capable transport
-    /// event stream and explicitly complete a proof only after accepting its data.
+    pub fn proof_strategy(&self) -> ProofStrategy {
+        self.proof_policy.strategy()
+    }
+
+    /// Defer opportunistic proofs to application admission. While enabled, the
+    /// proof strategy is bypassed for single packets; packets that arrive over a
+    /// Link still follow it. Consume the proof-capable transport event stream and
+    /// explicitly complete a proof only after accepting its data.
     pub fn set_deferred_proofs(&mut self, enabled: bool) {
         self.deferred_proofs = enabled;
     }
@@ -61,11 +67,11 @@ impl Destination<PrivateIdentity, Input, Single> {
         self.deferred_proofs
     }
 
-    /// Registers the callback consulted when `proof_strategy ==
-    /// ProofStrategy::App`. See `ProofRequestedHandler`'s doc comment for
-    /// the reentrancy/blocking constraints this callback must honor.
+    /// Registers the callback asked under `ProofStrategy::App`. See
+    /// `ProofRequestedHandler`'s doc comment for the reentrancy/blocking
+    /// constraints this callback must honor.
     pub fn set_proof_requested_callback(&mut self, handler: Box<dyn ProofRequestedHandler>) {
-        self.proof_requested_callback = Some(Arc::from(handler));
+        self.proof_policy.set_proof_requested(Arc::from(handler));
     }
 
     pub fn enable_ratchets<P: AsRef<Path>>(&mut self, path: P) -> Result<(), RnsError> {
@@ -308,8 +314,7 @@ impl Destination<Identity, Output, Single> {
             path_responses: BTreeMap::new(),
             path_response_queue: VecDeque::new(),
             deferred_proofs: false,
-            proof_strategy: ProofStrategy::default(),
-            proof_requested_callback: None,
+            proof_policy: ProofPolicy::default(),
             announce_stamp: None,
         }
     }
@@ -328,8 +333,7 @@ impl<D: Direction> Destination<EmptyIdentity, D, Plain> {
             path_responses: BTreeMap::new(),
             path_response_queue: VecDeque::new(),
             deferred_proofs: false,
-            proof_strategy: ProofStrategy::default(),
-            proof_requested_callback: None,
+            proof_policy: ProofPolicy::default(),
             announce_stamp: None,
         }
     }

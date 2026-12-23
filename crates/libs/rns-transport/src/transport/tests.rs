@@ -105,6 +105,9 @@ mod interface_retirement_fence;
 #[path = "tests_parts/deferred_destination_proof.rs"]
 mod deferred_destination_proof;
 
+#[path = "tests_parts/link_proof_strategy.rs"]
+mod link_proof_strategy;
+
 #[path = "tests/shared_child_destination_proof.rs"]
 mod shared_child_destination_proof;
 

@@ -27,7 +27,7 @@ use crate::{
     transport::PacketSignal,
 };
 
-use super::DestinationDesc;
+use super::{DestinationDesc, ProofPolicy};
 
 const LINK_MTU_SIZE: usize = 3;
 

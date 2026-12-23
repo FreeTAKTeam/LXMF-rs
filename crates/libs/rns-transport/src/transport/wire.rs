@@ -304,7 +304,7 @@ pub(super) async fn handle_data<'a>(
             // would have an entry for). See #479.
             //
             // Whether a proof actually gets sent is gated by this
-            // destination's own `proof_strategy` (mirrors Python
+            // destination's own proof strategy (mirrors Python
             // Reticulum's `PROVE_NONE`/`PROVE_APP`/`PROVE_ALL` —
             // see `ProofStrategy`'s doc comment) — a receiver-owned policy
             // decision, not something the crate imposes unconditionally.
@@ -323,14 +323,7 @@ pub(super) async fn handle_data<'a>(
                 let packet_hash = packet.hash();
                 let signature = {
                     let destination_guard = destination.lock().await;
-                    let should_prove = match destination_guard.proof_strategy {
-                        ProofStrategy::None => false,
-                        ProofStrategy::All => true,
-                        ProofStrategy::App => destination_guard
-                            .proof_requested_callback
-                            .as_ref()
-                            .is_some_and(|cb| cb.proof_requested(packet)),
-                    };
+                    let should_prove = destination_guard.proof_policy.requests_proof(packet);
                     should_prove.then(|| destination_guard.identity.sign(&packet_hash.to_bytes()))
                 };
                 if let Some(signature) = signature {
