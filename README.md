@@ -25,13 +25,13 @@ part of the currently shipped Reticulum/LXMF implementation.
 
 <!-- release:install:start -->
 <!-- Generated from docs/releases/release-record.toml by tools/scripts/release_docs.py; edit the record, not this section. -->
-Fabric **v0.19.0** is the latest release, published 2026-12-21 ([release page](https://github.com/FreeTAKTeam/LXMF-rs/releases/tag/v0.19.0), [release notes](docs/release-notes-v0.19.0.md)). Download the archive for your platform with `SHA256SUMS.txt`, verify it, and extract it. On Linux x86-64:
+Fabric **v0.20.0** is the latest release, published 2026-12-23 ([release page](https://github.com/FreeTAKTeam/LXMF-rs/releases/tag/v0.20.0), [release notes](docs/release-notes-v0.20.0.md)). Download the archive for your platform with `SHA256SUMS.txt`, verify it, and extract it. On Linux x86-64:
 
 ```bash
-curl -fLO https://github.com/FreeTAKTeam/LXMF-rs/releases/download/v0.19.0/fabric_0.19.0_linux-x86_64.tar.gz
-curl -fLO https://github.com/FreeTAKTeam/LXMF-rs/releases/download/v0.19.0/SHA256SUMS.txt
+curl -fLO https://github.com/FreeTAKTeam/LXMF-rs/releases/download/v0.20.0/fabric_0.20.0_linux-x86_64.tar.gz
+curl -fLO https://github.com/FreeTAKTeam/LXMF-rs/releases/download/v0.20.0/SHA256SUMS.txt
 sha256sum --check --ignore-missing SHA256SUMS.txt
-mkdir fabric && tar -xzf fabric_0.19.0_linux-x86_64.tar.gz -C fabric && cd fabric
+mkdir fabric && tar -xzf fabric_0.20.0_linux-x86_64.tar.gz -C fabric && cd fabric
 ./bin/reticulumd --help
 ```
 
@@ -41,8 +41,8 @@ Rust applications depend on the published crates:
 
 ```toml
 [dependencies]
-lxmf = "0.19.0"
-reticulum-rs = "0.19.0"
+lxmf = "0.20.0"
+reticulum-rs = "0.20.0"
 ```
 <!-- release:install:end -->
 
@@ -114,9 +114,9 @@ options and additional run commands.
 
 <!-- release:status:start -->
 <!-- Generated from docs/releases/release-record.toml by tools/scripts/release_docs.py; edit the record, not this section. -->
-The latest release is Fabric v0.19.0, published 2026-12-21; all 22 public packages are published on crates.io at `0.19.0`. It requires Rust 1.89 or newer. It adds RNS 1.6.1 network stamps (#768 WP1) toward current Python parity, without claiming full parity. See the [v0.19.0 release notes](docs/release-notes-v0.19.0.md) and the [release page](https://github.com/FreeTAKTeam/LXMF-rs/releases/tag/v0.19.0) for downloads and qualification limits.
+The latest release is Fabric v0.20.0, published 2026-12-23; all 22 public packages are published on crates.io at `0.20.0`. It requires Rust 1.89 or newer. It adds the network stamps of RNS 1.6.2 and the stamp and cost rules of LXMF 1.3.2 in the daemon, the Rust tools and the embedded mini node, without claiming full parity with those versions. See the [v0.20.0 release notes](docs/release-notes-v0.20.0.md) and the [release page](https://github.com/FreeTAKTeam/LXMF-rs/releases/tag/v0.20.0) for downloads and qualification limits.
 
-`main` is preparing 0.20.0 and is not a release. Source builds of `main` require Rust 1.89 or newer; use the `v0.19.0` tag to reproduce published artifacts.
+`main` carries changes merged after v0.20.0; they are unreleased until the next version. Source builds of `main` require Rust 1.89 or newer; use the `v0.20.0` tag to reproduce published artifacts.
 
 The canonical release reference remains Python Reticulum 1.5.2 at `ea98db4f53dcf0defc0e71a16e60d28b1229c4e6`, with Python LXMF 0.9.6 at `727830cefda83d9c6e3982b48675425f3f988f9c`. `main` also runs against Python Reticulum 1.6.2 at `88bbf939a8e2a3b61f2504d011cfd685c9de290c` and Python LXMF 1.3.2 at `15ca16fc37e7992cbc6c18cc936479befebad91c` for stamp and tunnel-synthesis cases (#818); this does not claim full parity with those versions.
 <!-- release:status:end -->
