@@ -5,10 +5,16 @@ use rns_core::RnsError;
 pub enum MiniNodeError {
     QueueFull,
     LinkDown,
-    MtuExceeded { frame_len: usize, mtu: usize },
+    MtuExceeded {
+        frame_len: usize,
+        mtu: usize,
+    },
     StorageError,
     InvalidPacket,
     MissingIdentity,
+    /// An announce stamp that does not reach the required value over this
+    /// node's destination.
+    InvalidStamp,
     Rns(RnsError),
     Lxmf(LxmfError),
 }

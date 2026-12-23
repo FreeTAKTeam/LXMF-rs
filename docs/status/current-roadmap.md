@@ -4014,6 +4014,20 @@ starting from stamps mined ahead of time. `independent-interop-node` stays
 unstamped: its peers (rns-rs, reticulum-go) do not use stamps. Embedded
 nodes remain with #821.
 
+## Announce stamps on embedded mini nodes (#821, 2026-12-22)
+
+`rns-embedded-mininode`, the embedded crate that sends Reticulum announces
+itself, now stamps them as RNS 1.6.2 does once it holds a stamp. A stamp
+mined elsewhere over `announce_stamp_material()` is taken with
+`set_announce_stamp` (it must reach 23.5), or the node finds one with
+`search_announce_stamp` in bounded slices of candidates. The stamp is kept in
+the node snapshot and checked against the destination when restored. A
+stamped mini node announce is accepted by Python RNS 1.6.2 with enforcement
+on. Until it holds a stamp the node announces unstamped. The node sends no
+path or Link requests. `rns-embedded-runtime` and `rns-embedded-ffi` speak
+their own framing to a host-side peer and send no Reticulum packets, so RNS
+stamps do not apply to them.
+
 ## Link request stamp edge cases (#821, 2026-12-22)
 
 A Link request whose stamped-key search runs past `lr_stamp_timeout` is no
