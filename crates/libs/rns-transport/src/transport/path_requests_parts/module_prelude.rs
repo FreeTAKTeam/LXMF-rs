@@ -187,11 +187,29 @@ impl PathRequests {
         self.outgoing_request_queue.push_back((*destination, now));
     }
 
+    #[cfg(test)]
     pub fn decode(&mut self, data: &[u8], on_iface: AddressHash) -> Option<PathRequest> {
-        self.decode_at(data, on_iface, Instant::now())
+        self.decode_with_cost(data, on_iface, None)
     }
 
-    fn decode_at(&mut self, data: &[u8], _on_iface: AddressHash, now: Instant) -> Option<PathRequest> {
+    /// [`Self::decode`], judging the stamp against `interface_cost` when the
+    /// receiving interface sets its own (RNS 1.6.2 per-interface `pr_cost`).
+    pub fn decode_with_cost(
+        &mut self,
+        data: &[u8],
+        on_iface: AddressHash,
+        interface_cost: Option<rns_core::stamp::StampCost>,
+    ) -> Option<PathRequest> {
+        self.decode_at(data, on_iface, interface_cost, Instant::now())
+    }
+
+    fn decode_at(
+        &mut self,
+        data: &[u8],
+        _on_iface: AddressHash,
+        interface_cost: Option<rns_core::stamp::StampCost>,
+        now: Instant,
+    ) -> Option<PathRequest> {
         let path_request = PathRequest::decode(data, &self.name);
         self.prune_cache(now);
 
@@ -216,8 +234,10 @@ impl PathRequests {
         }
 
         let mut request = path_request?;
-        request.judge_stamp(&self.stamps.policy);
-        if !self.stamps.policy.admits(&request.stamp) {
+        let mut policy = self.stamps.policy;
+        policy.required = interface_cost.unwrap_or(policy.required);
+        request.judge_stamp(&policy);
+        if !policy.admits(&request.stamp) {
             log::debug!("tp({}): dropping path request without a valid stamp", self.name);
             return None;
         }

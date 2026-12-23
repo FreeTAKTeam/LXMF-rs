@@ -46,6 +46,8 @@ impl InterfaceConfig {
         insert_opt_bool(&mut settings, "announces_from_internal", self.announces_from_internal);
         insert_opt_bool(&mut settings, "announces_to_internal", self.announces_to_internal);
         insert_opt_bool(&mut settings, "recursive_prs", self.recursive_prs);
+        insert_opt_f64(&mut settings, "destination_cost", self.destination_cost);
+        insert_opt_f64(&mut settings, "pr_cost", self.pr_cost);
         insert_opt_bool(&mut settings, "ignore_config_warnings", self.ignore_config_warnings);
         insert_opt_u64(&mut settings, "ifac_size", self.ifac_size);
         insert_opt_string(&mut settings, "network_name", self.ifac_network_name());
@@ -641,6 +643,8 @@ impl InterfaceConfig {
             }
         }
         self.validate_finite_shared_float(index, "ic_burst_hold", self.ic_burst_hold)?;
+        self.validate_finite_shared_float(index, "destination_cost", self.destination_cost)?;
+        self.validate_finite_shared_float(index, "pr_cost", self.pr_cost)?;
         self.validate_finite_shared_float(index, "ic_burst_freq_new", self.ic_burst_freq_new)?;
         self.validate_finite_shared_float(index, "ic_burst_freq", self.ic_burst_freq)?;
         self.validate_finite_shared_float(

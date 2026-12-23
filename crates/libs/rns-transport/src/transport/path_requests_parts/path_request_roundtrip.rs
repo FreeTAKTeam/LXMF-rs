@@ -56,11 +56,11 @@ mod tests {
         let packet = testee.generate(&destination, Some(tag));
         let now = Instant::now();
 
-        assert!(testee.decode_at(packet.data.as_slice(), iface, now).is_some());
-        assert!(testee.decode_at(packet.data.as_slice(), iface, now).is_none());
+        assert!(testee.decode_at(packet.data.as_slice(), iface, None, now).is_some());
+        assert!(testee.decode_at(packet.data.as_slice(), iface, None, now).is_none());
 
         assert!(testee
-            .decode_at(packet.data.as_slice(), iface, now + Duration::from_millis(1100))
+            .decode_at(packet.data.as_slice(), iface, None, now + Duration::from_millis(1100))
             .is_some());
     }
 
@@ -72,15 +72,15 @@ mod tests {
         let packet = testee.generate(&AddressHash::new_from_rand(OsRng), Some(tag.clone()));
         let now = Instant::now();
 
-        assert!(testee.decode_at(packet.data.as_slice(), iface, now).is_some());
+        assert!(testee.decode_at(packet.data.as_slice(), iface, None, now).is_some());
         // A replay inside the window must not move the entry's expiry away from its queue slot.
         assert!(testee
-            .decode_at(packet.data.as_slice(), iface, now + Duration::from_millis(500))
+            .decode_at(packet.data.as_slice(), iface, None, now + Duration::from_millis(500))
             .is_none());
 
         let later = testee.generate(&AddressHash::new_from_rand(OsRng), Some(tag));
         assert!(testee
-            .decode_at(later.data.as_slice(), iface, now + Duration::from_secs(3))
+            .decode_at(later.data.as_slice(), iface, None, now + Duration::from_secs(3))
             .is_some());
         assert_eq!(testee.cache.len(), 1, "expired duplicate key must be pruned");
         assert_eq!(testee.cache_queue.len(), 1);
@@ -98,10 +98,10 @@ mod tests {
         let now = Instant::now();
 
         let decoded = receiver
-            .decode_at(packet.data.as_slice(), iface, now)
+            .decode_at(packet.data.as_slice(), iface, None, now)
             .expect("first request should be accepted");
         assert_eq!(decoded.requesting_transport, Some(requester));
-        assert!(receiver.decode_at(packet.data.as_slice(), iface, now).is_none());
+        assert!(receiver.decode_at(packet.data.as_slice(), iface, None, now).is_none());
     }
 
     #[test]
@@ -119,17 +119,17 @@ mod tests {
         let packet_b = sender_b.generate(&destination, Some(tag));
         let now = Instant::now();
 
-        assert!(receiver.decode_at(packet_a.data.as_slice(), iface_a, now).is_some());
+        assert!(receiver.decode_at(packet_a.data.as_slice(), iface_a, None, now).is_some());
         assert!(
-            receiver.decode_at(packet_b.data.as_slice(), iface_a, now).is_none(),
+            receiver.decode_at(packet_b.data.as_slice(), iface_a, None, now).is_none(),
             "same destination/tag must be suppressed for a distinct requester"
         );
         assert!(
-            receiver.decode_at(packet_a.data.as_slice(), iface_b, now).is_none(),
+            receiver.decode_at(packet_a.data.as_slice(), iface_b, None, now).is_none(),
             "same destination/tag must be suppressed on a distinct interface"
         );
         assert!(
-            receiver.decode_at(packet_a.data.as_slice(), iface_a, now).is_none(),
+            receiver.decode_at(packet_a.data.as_slice(), iface_a, None, now).is_none(),
             "same destination/tag/requester/iface should still be suppressed"
         );
     }

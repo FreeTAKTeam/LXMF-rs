@@ -4027,3 +4027,16 @@ destination that asked for more than 12.5 is still stamped to its cost
 instead of falling back to 12.5 and being refused. A cost heard from a newer
 announce since start is kept. Upstream also keeps the cost for known
 destinations without a stored path; Fabric does not yet.
+
+## Per-interface stamp costs (#821, 2026-12-22)
+
+An interface entry's `destination_cost` and `pr_cost` (RNS 1.6.2
+`Interface.destination_cost` / `pr_cost`) are now read instead of ignored.
+Announces and path requests arriving on that interface are judged against
+them in place of the `[stamps]` values; `enforce_stamps` still decides
+whether a miss is dropped. The costs are clamped to `0..=100` and refused
+when not finite, are copied onto clients a listener accepts, follow a
+hot-applied reload, and are what the node reports for that interface in an
+extended tunnel synthesis, as `Transport.synthesize_tunnel` does. Interface
+discovery records do not carry them yet, so Rust discovery neither
+publishes them nor filters auto-connect on them.

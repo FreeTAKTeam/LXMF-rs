@@ -14,13 +14,13 @@
 
 use rand_core::OsRng;
 use reticulum_daemon::config::{DaemonConfig, StampPolicyConfig};
-use rns_core::stamp::AnnounceStamp;
+use rns_core::stamp::{AnnounceStamp, StampCost};
 use rns_transport::destination::link::{Link, LinkStatus};
 use rns_transport::destination::{DestinationName, SingleInputDestination};
 use rns_transport::hash::AddressHash;
 use rns_transport::identity::PrivateIdentity;
 use rns_transport::iface::{
-    IfaceRole, IfaceSource, InterfaceChannel, InterfaceRxSender, RxMessage,
+    IfaceRole, IfaceSource, InterfaceChannel, InterfaceRxSender, InterfaceSharedConfig, RxMessage,
 };
 use rns_transport::transport::{Transport, TransportConfig};
 use std::path::Path;
@@ -65,6 +65,8 @@ fn node(name: &str, toml: &str, store: Option<&Path>) -> Transport {
 /// Two transports joined by one point-to-point interface each.
 struct Wire {
     pumps: [JoinHandle<()>; 2],
+    /// The interface each side receives on: `a`'s, then `b`'s.
+    ends: [AddressHash; 2],
 }
 
 impl Drop for Wire {
@@ -93,7 +95,8 @@ async fn wire(a: &Transport, b: &Transport) -> Wire {
     }
     let (left_at, left_in) = (left.address, left.rx_channel.clone());
     let (right_at, right_in) = (right.address, right.rx_channel.clone());
-    Wire { pumps: [pump(left, right_at, right_in), pump(right, left_at, left_in)] }
+    let pumps = [pump(left, right_at, right_in), pump(right, left_at, left_in)];
+    Wire { pumps, ends: [left_at, right_at] }
 }
 
 async fn destination(transport: &Transport, label: &str) -> Arc<Mutex<SingleInputDestination>> {
@@ -158,6 +161,38 @@ async fn announces_follow_each_side_of_the_policy() {
     // ... and whether a strict peer accepts us by the sender alone.
     assert!(announce_accepted(&default_node(), &strict()).await, "strict accepts default");
     assert!(!announce_accepted(&closed(), &strict()).await, "closed node is not accepted");
+}
+
+/// RNS 1.6.2 per-interface costs: a strict receiver whose `[stamps]` cost
+/// the sender's 8.0 stamp misses still accepts it on an interface that asks
+/// 8.0, and only there.
+#[tokio::test]
+async fn an_interface_cost_replaces_the_section_cost_on_that_interface() {
+    let sender = node("sender", &default_node(), None);
+    let receiver =
+        node("receiver", "[stamps]\nenforce_stamps = true\ndestination_cost = 30\n", None);
+    let relaxed = wire(&sender, &receiver).await;
+    let own = InterfaceSharedConfig {
+        destination_cost: Some(StampCost::from_cost(8.0).expect("cost")),
+        ..Default::default()
+    };
+    let manager = receiver.iface_manager();
+    assert!(manager.lock().await.try_set_shared_config(relaxed.ends[1], own).expect("config"));
+    let mut heard = receiver.recv_announces().await;
+    let local = destination(&sender, "relaxed").await;
+    let hash = local.lock().await.desc.address_hash;
+    sender.send_announce(&local, None).await;
+    assert!(hears(&mut heard, hash, ARRIVAL).await, "accepted on the 8.0 interface");
+    drop(relaxed);
+
+    let other = node("other", &default_node(), None);
+    let _plain = wire(&other, &receiver).await;
+    let local = destination(&other, "plain").await;
+    let hash = local.lock().await.desc.address_hash;
+    other.send_announce(&local, None).await;
+    // The stamped announce follows within a second at 8.0.
+    let dropped = !hears(&mut heard, hash, QUIET * 4).await;
+    assert!(dropped, "dropped on an interface without its own cost");
 }
 
 #[tokio::test]

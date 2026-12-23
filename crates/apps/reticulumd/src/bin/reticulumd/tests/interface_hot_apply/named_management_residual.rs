@@ -151,7 +151,8 @@ async fn named_management_reload_publishes_new_inherited_policy_to_accepted_chil
     let mut second = tcp_server_record("spawner", "127.0.0.1", port);
     second.settings = Some(json!({
         "interface_mode": "boundary", "bitrate": 1200, "announce_cap": 1,
-        "recursive_prs": true, "announces_from_internal": false, "announces_to_internal": true
+        "recursive_prs": true, "announces_from_internal": false, "announces_to_internal": true,
+        "destination_cost": 8.5, "pr_cost": 4.0
     }));
     management::apply(
         context(),
@@ -175,6 +176,8 @@ async fn named_management_reload_publishes_new_inherited_policy_to_accepted_chil
         assert_eq!(shared.recursive_prs, Some(true));
         assert_eq!(shared.announces_from_internal, Some(false));
         assert_eq!(shared.announces_to_internal, Some(true));
+        let cost = |value| rns_core::stamp::StampCost::from_cost(value).ok();
+        assert_eq!((shared.destination_cost, shared.pr_cost), (cost(8.5), cost(4.0)));
         assert_eq!(
             manager_guard.unknown_path_search(&address),
             Some(rns_transport::iface::UnknownPathSearch::AllInterfaces),
