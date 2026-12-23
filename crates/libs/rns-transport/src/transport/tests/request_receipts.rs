@@ -330,16 +330,20 @@ async fn cancellation_commit_can_abandon_optional_io_on_a_full_live_queue() {
             assert!(pair.local.handler.try_lock().is_ok(), "observer holds no handler lock");
             committed.send(cancelled).expect("local completion latch");
         }));
+    // A full queue alone parks the frame, so hold the interfaces to block it.
+    let interfaces = pair.local.iface_manager();
+    let dispatch_gate = interfaces.lock().await;
     std::future::poll_fn(|cx| {
         assert!(
             cancellation.as_mut().poll(cx).is_pending(),
-            "optional frame is blocked on a full live queue"
+            "optional frame is blocked at the interfaces"
         );
         std::task::Poll::Ready(())
     })
     .await;
     assert!(commit.try_recv().expect("native cleanup already committed"));
     drop(cancellation);
+    drop(dispatch_gate);
     assert_eq!(receipt.wait().await, Err(RequestFailure::Cancelled));
     assert!(!pair
         .local
