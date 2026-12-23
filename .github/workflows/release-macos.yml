@@ -1,0 +1,289 @@
+name: Release macOS
+
+# Builds the macOS binaries for a published release tag, attaches them to that
+# release and updates the Homebrew tap. The Release workflow queues this after it
+# publishes, so a hosted macOS runner that never arrives cannot block a release.
+# Run it by hand to publish macOS for a release that does not have it yet.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Published release tag to build macOS for, for example v0.20.0
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-macos-${{ inputs.version }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
+jobs:
+  prepare:
+    name: Validate release ref
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+      version: ${{ steps.release.outputs.version }}
+      checkout_ref: ${{ steps.release.outputs.checkout_ref }}
+      prerelease: ${{ steps.release.outputs.prerelease }}
+      linux_only: ${{ steps.release.outputs.linux_only }}
+      macos_build_matrix: ${{ steps.release.outputs.macos_build_matrix }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: release
+        name: Validate release tag and select macOS targets
+        shell: bash
+        env:
+          RELEASE_INPUT_TAG: ${{ inputs.version }}
+        run: |
+          python3 tools/scripts/release_config.py prepare \
+            --tag "$RELEASE_INPUT_TAG" --publish true --output "$GITHUB_OUTPUT"
+
+  build:
+    name: Build ${{ matrix.label }}
+    needs: prepare
+    if: needs.prepare.outputs.linux_only != 'true'
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.prepare.outputs.macos_build_matrix) }}
+    runs-on: ${{ matrix.os }}
+    env:
+      TARGET: ${{ matrix.target }}
+      RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+      BINARY_SUFFIX: ${{ matrix.suffix }}
+    # Same steps as the build job in release.yml; test_release_workflow.py keeps them equal.
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.checkout_ref }}
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - name: Install native Linux musl toolchain
+        if: runner.os == 'Linux' && matrix.use_cross == false
+        run: |
+          if [[ -f tools/scripts/ci-ubuntu-apt-mirror.sh ]]; then bash tools/scripts/ci-ubuntu-apt-mirror.sh; fi
+          sudo apt-get update
+          sudo apt-get install -y musl-tools
+      - name: Install cross
+        if: matrix.use_cross == true
+        shell: bash
+        run: cargo install cross --locked
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-targets: true
+          cache-on-failure: false
+      - name: Build release binaries
+        shell: bash
+        run: |
+          set -euo pipefail
+          builder=cargo
+          if [[ "${{ matrix.use_cross }}" == "true" ]]; then
+            builder=cross
+          fi
+
+          "${builder}" build --locked --release --target "${TARGET}" -p lxmf-cli --bins
+          "${builder}" build --locked --release --target "${TARGET}" -p reticulumd --bins
+          "${builder}" build --locked --release --target "${TARGET}" \
+            -p rns-tools \
+            --bin rnsd \
+            --bin rnstatus-rs \
+            --bin rnx
+      - name: Stage binary archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          stage="dist/bin"
+          mkdir -p "${stage}"
+          binaries=(
+            lxmd lxmf lxmf-cli reticulumd lxm-interchange rnsd rnstatus-rs rnx
+          )
+          for binary in "${binaries[@]}"; do
+            source="target/${TARGET}/release/${binary}${BINARY_SUFFIX}"
+            test -f "${source}"
+            cp "${source}" "${stage}/${binary}${BINARY_SUFFIX}"
+          done
+          cp README.md dist/README.md
+
+          archive_stem="fabric_${RELEASE_VERSION}_${{ matrix.artifact_arch }}"
+          # Windows packaging creates the final ZIP after signing.
+          if [[ "${RUNNER_OS}" != "Windows" ]]; then
+            tar -C dist -czf "dist/${archive_stem}.tar.gz" bin README.md
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-build-${{ matrix.id }}
+          path: dist
+          if-no-files-found: error
+          retention-days: 14
+
+  package:
+    name: Package macOS universal
+    needs: [prepare, build]
+    # lipo, codesign and tar do not depend on the host architecture. The Intel
+    # runner is used because Apple Silicon runners are the ones that go missing.
+    runs-on: macos-15-intel
+    env:
+      RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+      APPLE_CERTIFICATE_BASE64: ${{ secrets.APPLE_CERTIFICATE_BASE64 }}
+      APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.checkout_ref }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-build-macos-x86_64
+          path: artifacts/x86_64
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-build-macos-aarch64
+          path: artifacts/aarch64
+      - name: Build universal binaries
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist/bin
+          for binary in lxmd lxmf lxmf-cli reticulumd lxm-interchange rnsd rnstatus-rs rnx; do
+            lipo -create \
+              "artifacts/x86_64/bin/${binary}" \
+              "artifacts/aarch64/bin/${binary}" \
+              -output "dist/bin/${binary}"
+          done
+          chmod 0755 dist/bin/*
+          cp README.md dist/README.md
+      - name: Import macOS signing certificate
+        if: env.APPLE_CERTIFICATE_BASE64 != '' && env.APPLE_CERTIFICATE_PASSWORD != ''
+        uses: apple-actions/import-codesign-certs@v3
+        with:
+          p12-file-base64: ${{ env.APPLE_CERTIFICATE_BASE64 }}
+          p12-password: ${{ env.APPLE_CERTIFICATE_PASSWORD }}
+      - name: Sign macOS binaries
+        if: env.APPLE_CERTIFICATE_BASE64 != '' && env.APPLE_CERTIFICATE_PASSWORD != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          identity="$(security find-identity -v -p codesigning | awk -F '"' 'NR == 1 { print $2 }')"
+          test -n "${identity}"
+          for binary in dist/bin/*; do
+            codesign --force --options runtime --sign "${identity}" "${binary}"
+          done
+      - name: Note unsigned macOS artifacts
+        if: env.APPLE_CERTIFICATE_BASE64 == '' || env.APPLE_CERTIFICATE_PASSWORD == ''
+        run: echo 'Apple signing secrets are not configured; macOS artifacts will be unsigned.'
+      - name: Create macOS archive
+        shell: bash
+        run: tar -C dist -czf "dist/fabric_${RELEASE_VERSION}_macos-universal.tar.gz" bin README.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-macos
+          path: dist/*.tar.gz
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    name: Attach macOS assets to the release
+    needs: [prepare, build, package]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+    steps:
+      - name: Require a published release for the tag
+        shell: bash
+        run: |
+          set -euo pipefail
+          draft="$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)"
+          test "$draft" = false || { echo "Release $RELEASE_TAG is a draft; publish it first." >&2; exit 1; }
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: artifacts
+          merge-multiple: false
+      - name: Collect macOS archives and checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release-assets
+          find artifacts -type f -name '*.tar.gz' -print0 | while IFS= read -r -d '' file; do
+            destination="release-assets/$(basename "$file")"
+            test ! -e "$destination" || { echo "Duplicate release asset: $destination" >&2; exit 1; }
+            cp "$file" "$destination"
+          done
+          # Two per-architecture archives and the universal one.
+          test "$(find release-assets -type f | wc -l)" -eq 3
+          # The main SHA256SUMS.txt is already signed and published, so macOS gets its own.
+          (cd release-assets && sha256sum *.tar.gz > SHA256SUMS-macos.txt)
+      - uses: sigstore/cosign-installer@v3
+      - name: Sign checksums with keyless cosign
+        shell: bash
+        run: |
+          cosign sign-blob --yes \
+            --bundle release-assets/SHA256SUMS-macos.txt.cosign.bundle \
+            release-assets/SHA256SUMS-macos.txt
+      - name: Attest release files
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: release-assets/*
+      - name: Attach to the release
+        shell: bash
+        # No --clobber: published assets are never replaced. If an asset already
+        # exists, this fails and the release keeps what it has.
+        run: gh release upload "$RELEASE_TAG" release-assets/* --repo "$GITHUB_REPOSITORY"
+
+  homebrew:
+    name: Update Homebrew tap
+    needs: [prepare, publish]
+    if: needs.prepare.outputs.prerelease != 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+      HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.checkout_ref }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-macos
+          path: release-assets
+      - name: Update Homebrew tap
+        if: env.HOMEBREW_TAP_TOKEN != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$(find release-assets -name '*_macos-universal.tar.gz' -print -quit)"
+          test -n "${archive}"
+          sha256="$(sha256sum "${archive}" | awk '{print $1}')"
+          git clone "https://x-access-token:${HOMEBREW_TAP_TOKEN}@github.com/FreeTAKTeam/homebrew-tap.git" tap
+          mkdir -p tap/Formula
+          sed \
+            -e "s/@TAG@/${{ needs.prepare.outputs.tag }}/g" \
+            -e "s/@VERSION@/${RELEASE_VERSION}/g" \
+            -e "s/@SHA256@/${sha256}/g" \
+            packaging/homebrew/lxmf-rs.rb.tmpl > tap/Formula/lxmf-rs.rb
+          git -C tap config user.name github-actions[bot]
+          git -C tap config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git -C tap add Formula/lxmf-rs.rb
+          if ! git -C tap diff --cached --quiet; then
+            git -C tap commit -m "Update lxmf-rs to ${RELEASE_VERSION}"
+            git -C tap push origin HEAD
+          fi
+      - name: Note skipped Homebrew update
+        if: env.HOMEBREW_TAP_TOKEN == ''
+        run: echo 'HOMEBREW_TAP_TOKEN is not configured; skipping Homebrew tap update.'

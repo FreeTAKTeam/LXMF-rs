@@ -24,20 +24,47 @@ class ReleaseConfigurationTests(unittest.TestCase):
         self.assertEqual([p["build_id"] for p in packages], [t["id"] for t in targets])
         self.assertEqual([p["arch"] for p in packages], ["amd64", "arm64", "armhf"])
 
-    def test_full_release_preserves_all_six_targets(self):
+    def test_full_release_keeps_six_targets_with_macos_in_its_own_matrix(self):
         metadata = release_metadata("v1.2.3", "1.2.3")
         self.assertEqual(metadata["prerelease"], "false")
         self.assertEqual(metadata["linux_only"], "false")
-        self.assertEqual(len(json.loads(metadata["build_matrix"])["include"]), 6)
+        main = [t["id"] for t in json.loads(metadata["build_matrix"])["include"]]
+        macos = [t["id"] for t in json.loads(metadata["macos_build_matrix"])["include"]]
+        self.assertEqual(main, ["linux-x86_64", "linux-aarch64", "linux-armv7", "windows-x86_64"])
+        self.assertEqual(macos, ["macos-x86_64", "macos-aarch64"])
+        linux_only = release_metadata("v1.2.3-linux", "1.2.3-linux")
+        self.assertEqual(json.loads(linux_only["macos_build_matrix"])["include"], [])
 
     def test_macos_release_jobs_use_supported_architecture_runners(self):
         metadata = release_metadata("v1.2.3", "1.2.3")
-        targets = {target["id"]: target for target in json.loads(metadata["build_matrix"])["include"]}
+        targets = {target["id"]: target for target in json.loads(metadata["macos_build_matrix"])["include"]}
         self.assertEqual(targets["macos-x86_64"]["os"], "macos-15-intel")
         self.assertEqual(targets["macos-aarch64"]["os"], "macos-15")
+        self.assertNotIn("workflow", targets["macos-aarch64"])
+        macos = (ROOT / ".github/workflows/release-macos.yml").read_text()
+        package = macos.split("\n  package:\n", 1)[1].split("\n  publish:\n", 1)[0]
+        self.assertIn("runs-on: macos-15-intel\n", package)
+
+    def test_a_missing_macos_runner_cannot_block_the_release(self):
         release = (ROOT / ".github/workflows/release.yml").read_text()
-        package = release.split("\n  package-macos:\n", 1)[1].split("\n  sbom:\n", 1)[0]
-        self.assertIn("runs-on: macos-15\n", package)
+        macos = (ROOT / ".github/workflows/release-macos.yml").read_text()
+        # No job of the Release workflow runs on macOS or waits for one that does.
+        self.assertNotIn("macos-15", release)
+        self.assertNotIn("package-macos", release)
+        queue = release.split("\n  publish-macos:\n", 1)[1]
+        self.assertIn("needs: [prepare, release]", queue)
+        self.assertIn("needs.prepare.outputs.linux_only != 'true'", queue)
+        self.assertIn('gh workflow run release-macos.yml', queue)
+        self.assertIn('-f version="$RELEASE_TAG"', queue)
+        # Both workflows build with the same steps.
+        def build_steps(text, following):
+            return text.split("\n  build:\n", 1)[1].split(following, 1)[0].split("    steps:\n", 1)[1].strip()
+        self.assertEqual(build_steps(release, "\n  package-linux:\n"), build_steps(macos, "\n  package:\n"))
+        self.assertIn("matrix: ${{ fromJSON(needs.prepare.outputs.macos_build_matrix) }}", macos)
+        publish = macos.split("\n  publish:\n", 1)[1].split("\n  homebrew:\n", 1)[0]
+        self.assertIn("SHA256SUMS-macos.txt", publish)
+        self.assertNotIn("--clobber\n", publish)
+        self.assertNotIn("--clobber ", publish.replace("No --clobber", ""))
 
     def test_every_supported_semver_prerelease_is_nonstable(self):
         for tag in ["v1.2.3-rc.1-linux", "1.2.3-preview.4", "v1.2.3-canary.7", "v1.2.3-0", "v1.2.3-linux", "v1.2.3--"]:
@@ -56,12 +83,11 @@ class ReleaseConfigurationTests(unittest.TestCase):
     def needs(self, linux_only=True):
         needs = {name: {"result": "success"} for name in [
             "prepare", "sdk-wrapper-parity", "build", "package-linux", "sbom", "container",
-            "package-windows", "package-macos",
+            "package-windows",
         ]}
         needs["prepare"]["outputs"] = {"linux_only": str(linux_only).lower()}
         if linux_only:
-            for name in ["package-windows", "package-macos"]:
-                needs[name]["result"] = "skipped"
+            needs["package-windows"]["result"] = "skipped"
         return needs
 
     def test_only_intentional_platform_skips_are_accepted(self):
@@ -222,7 +248,7 @@ class PromotionTests(unittest.TestCase):
 class ReleaseWorkflowWiringTests(unittest.TestCase):
     def test_stable_crate_publication_requires_a_successful_published_release(self):
         release = (ROOT / ".github/workflows/release.yml").read_text()
-        job = release.split("\n  publish-crates:\n", 1)[1].split("\n  homebrew:\n", 1)[0]
+        job = release.split("\n  publish-crates:\n", 1)[1].split("\n  publish-macos:\n", 1)[0]
         self.assertIn("needs: [prepare, release]", job)
         self.assertIn("if: needs.prepare.outputs.publish == 'true' && needs.prepare.outputs.prerelease == 'false'", job)
         self.assertNotIn("always()", job)
@@ -232,7 +258,7 @@ class ReleaseWorkflowWiringTests(unittest.TestCase):
 
     def test_crate_dispatch_uses_the_tag_for_source_and_concurrency_and_propagates_failure(self):
         release = (ROOT / ".github/workflows/release.yml").read_text()
-        job = release.split("\n  publish-crates:\n", 1)[1].split("\n  homebrew:\n", 1)[0]
+        job = release.split("\n  publish-crates:\n", 1)[1].split("\n  publish-macos:\n", 1)[0]
         script = textwrap.dedent(job.split("        run: |\n", 1)[1])
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -267,10 +293,10 @@ class ReleaseWorkflowWiringTests(unittest.TestCase):
         build = release.split("\n  build:\n", 1)[1].split("\n  package-linux:\n", 1)[0]
         self.assertIn("needs: [prepare, sdk-wrapper-parity]", build)
         self.assertNotIn("          - id:", build)
-        for job in ["package-windows", "package-macos"]:
+        for job in ["package-windows"]:
             block = release.split(f"\n  {job}:\n", 1)[1].split("\n  ", 1)[0]
             self.assertIn("if: needs.prepare.outputs.linux_only != 'true'", block)
-        publish = release.split("\n  release:\n", 1)[1].split("\n  homebrew:\n", 1)[0]
+        publish = release.split("\n  release:\n", 1)[1].split("\n  publish-crates:\n", 1)[0]
         self.assertIn("always() && !cancelled()", publish)
         self.assertLess(publish.index("release_config.py check-needs"), publish.index("actions/download-artifact"))
         self.assertIn("RELEASE_NEEDS: ${{ toJSON(needs) }}", publish)

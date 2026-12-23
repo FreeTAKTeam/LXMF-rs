@@ -142,7 +142,7 @@ sha256_check() {
 }
 
 download_release() {
-  local target base sums archive
+  local target base sums archive name
   target="$(platform)" || fail "no published archive for $(uname -s) $(uname -m)"
   if [[ "$release" == "latest" ]]; then
     base="https://github.com/$repo/releases/latest/download"
@@ -150,10 +150,17 @@ download_release() {
     base="https://github.com/$repo/releases/download/v${release#v}"
   fi
   mkdir -p "$work_dir/release"
+  # Since v0.20.0 the macOS archives are attached by a separate workflow and are
+  # listed in SHA256SUMS-macos.txt; older releases list them in SHA256SUMS.txt.
+  local -a sums_names=(SHA256SUMS.txt)
+  [[ "$target" == macos-* ]] && sums_names=(SHA256SUMS-macos.txt SHA256SUMS.txt)
   (
     cd "$work_dir/release"
-    curl -fsSL --retry 3 -o SHA256SUMS.txt "$base/SHA256SUMS.txt"
-  ) || fail "could not download SHA256SUMS.txt from $base"
+    for name in "${sums_names[@]}"; do
+      curl -fsSL --retry 3 -o SHA256SUMS.txt "$base/$name" && exit 0
+    done
+    exit 1
+  ) || fail "could not download ${sums_names[*]} from $base"
   sums="$work_dir/release/SHA256SUMS.txt"
   archive="$(awk -v t="_$target.tar.gz" 'index($2, t) && $2 ~ /^\*?fabric_/ { sub(/^\*/, "", $2); print $2; exit }' "$sums")"
   [[ -n "$archive" ]] || fail "release has no archive for $target"

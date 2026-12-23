@@ -202,6 +202,37 @@ class PublishedVerificationTests(unittest.TestCase):
         self.assertIn("GitHub's latest release is v0.20.0", problems[0])
         self.assertIn("Update [published]", problems[0])
 
+    def test_macos_assets_may_arrive_after_the_release(self) -> None:
+        assets = expected_assets(self.record)
+        release = self.record.published
+        latest = {"tag_name": release.tag, "draft": False, "prerelease": False,
+                  "published_at": f"{release.date}T00:00:00Z"}
+        cargo = b'rust-version = "' + self.record.minimum_rust.encode() + b'"\n'
+
+        def run(published, checksum_files):
+            def fetch(url, **_):
+                name = url.rsplit("/", 1)[-1]
+                if name == "Cargo.toml":
+                    return 200, cargo
+                listed = checksum_files.get(name)
+                return (404, b"") if listed is None else (200, "".join(f"0  {n}\n" for n in listed).encode())
+            latest["assets"] = [{"name": name} for name in published]
+            with mock.patch.object(release_docs_verify, "fetch_json", return_value=latest), \
+                    mock.patch.object(release_docs_verify, "verify_prerelease", return_value=[]), \
+                    mock.patch.object(release_docs_verify, "fetch", side_effect=fetch):
+                return release_docs_verify.verify_github(self.record, assets)
+
+        macos = [name for name in assets if "_macos-" in name]
+        others = [name for name in assets if name not in macos]
+        self.assertEqual(len(macos), 3)
+        # Published without macOS: reported, not a failure.
+        self.assertEqual(run(others, {"SHA256SUMS.txt": others}), [])
+        # macOS attached later with its own checksum file.
+        self.assertEqual(run(assets, {"SHA256SUMS.txt": others, "SHA256SUMS-macos.txt": macos}), [])
+        # A macOS archive without a checksum entry, or any other missing asset, still fails.
+        self.assertIn("no entry for", run(assets, {"SHA256SUMS.txt": others})[0])
+        self.assertIn("lacks documented assets", run(others[1:], {"SHA256SUMS.txt": others})[0])
+
     def test_partial_crates_io_publication_is_detected(self) -> None:
         def fetch(url, **_):
             return (404, b"") if "/lxmf-sdk/" in url else (200, b"{}")
