@@ -383,7 +383,7 @@ pub fn report(config: &HilConfig, args: ReportArgs) -> Result<()> {
 
 /// Lines of a failed command's output echoed to the job log, so a CI failure
 /// can be read without downloading the evidence artifact.
-const FAILURE_TAIL_LINES: usize = 80;
+const FAILURE_TAIL_LINES: usize = 250;
 
 fn print_failure_tail(case_id: &str, stream: &str, bytes: &[u8]) {
     let text = String::from_utf8_lossy(bytes);
