@@ -495,6 +495,10 @@ jobs:
           image: ghcr.io/freetakteam/lxmf-rs:${{ needs.prepare.outputs.version }}
           format: cyclonedx-json
           output-file: sbom-container.cdx.json
+          # The release job attaches the SBOM. This job has no contents:write, and the
+          # action fails when the release already exists (Independent interoperability
+          # can create it first).
+          upload-release-assets: false
       - uses: actions/upload-artifact@v4
         if: needs.prepare.outputs.publish == 'true'
         with:
