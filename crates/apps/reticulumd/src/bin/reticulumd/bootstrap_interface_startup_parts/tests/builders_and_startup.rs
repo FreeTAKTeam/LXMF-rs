@@ -13,7 +13,7 @@ fn tcp_client_builder_uses_python_fixed_mtu() {
 
     assert_eq!(adapter.addr(), "rmap.world:4242");
     assert_eq!(adapter.mtu_value(), 4096);
-    assert!(adapter.socket_tuning().is_empty());
+    assert_eq!(adapter.socket_tuning(), TcpSocketTuning::plain());
     assert!(!adapter.hdlc_liveness_enabled());
     assert!(!adapter.reconnect_events_enabled());
 }
@@ -209,7 +209,7 @@ fn local_client_builder_forces_shared_instance_bitrate() {
     let adapter = build_tcp_client_adapter("127.0.0.1:37428".to_string(), &iface, None);
 
     assert_eq!(adapter.forced_bitrate_bps(), Some(1_000_000));
-    assert!(adapter.socket_tuning().is_empty());
+    assert_eq!(adapter.socket_tuning(), TcpSocketTuning::plain());
     assert!(!adapter.hdlc_liveness_enabled());
     assert!(!adapter.reconnect_events_enabled());
 }

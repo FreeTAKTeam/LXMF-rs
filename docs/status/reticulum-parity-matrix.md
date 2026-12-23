@@ -677,6 +677,10 @@ extend the physical or public-network evidence boundary.
   `0` keeps the default TCP MTU and non-zero values below the Reticulum MTU of
   500 bytes are rejected, plus KISS-framed client modes. TCP server and
   Backbone listener sockets set Python-style `SO_REUSEADDR` before bind.
+  Plain TCP clients and accepted server streams set `TCP_NODELAY` by default,
+  as Python's `TCPClientInterface` and `LocalClientInterface` do. Python also
+  sets keepalive probes and a 24-second user timeout on plain TCP; Fabric
+  applies those to Backbone and I2P-tunneled streams only.
   Python-style `i2p_tunneled` TCP clients and TCP server accepted streams use
   the Reticulum I2P socket profile (`TCP_NODELAY`, keepalive enabled, and on
   Linux/Android 45-second user timeout, 10-second keepalive idle, 9-second

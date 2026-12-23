@@ -4054,3 +4054,14 @@ hot-applied reload, and are what the node reports for that interface in an
 extended tunnel synthesis, as `Transport.synthesize_tunnel` does. Interface
 discovery records do not carry them yet, so Rust discovery neither
 publishes them nor filters auto-connect on them.
+
+## TCP_NODELAY on plain TCP (#861, 2026-12-23)
+
+`TcpClient` and the streams a `TcpServer` accepts now disable Nagle's
+algorithm by default, as Python's `TCPClientInterface` and
+`LocalClientInterface` do. Until now only the Backbone and I2P-tunneled
+profiles did, so `tcp_client`, `tcp_server` and shared-instance `local`
+interfaces could hold a small packet back until the peer's delayed ACK.
+Library callers can opt out with
+`with_socket_tuning(TcpSocketTuning::default())`. Python's keepalive probes
+and 24-second user timeout on plain TCP remain a gap.
