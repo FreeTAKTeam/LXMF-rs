@@ -12,6 +12,16 @@ mod slow_tcp_proxy;
 
 use slow_tcp_proxy::{SlowTcpProxy, SLOW_PATH_FIRST_RESPONSE_DELAY};
 
+/// The tool under test, sending unstamped. Mining a 25.0 announce stamp and
+/// the path and Link request stamps takes an unpredictable share of the CPU,
+/// enough to miss the short timeouts these process tests are about;
+/// `rncp_strict_stamps_python_interop` covers the stamped tools.
+fn unstamped(binary: &str) -> Command {
+    let mut command = Command::new(binary);
+    command.arg("--no-stamps");
+    command
+}
+
 fn free_port() -> io::Result<u16> {
     Ok(TcpListener::bind("127.0.0.1:0")?.local_addr()?.port())
 }
@@ -41,7 +51,7 @@ fn run_client_output(
 ) -> io::Result<std::process::Output> {
     let binary = env!("CARGO_BIN_EXE_rncp");
     let source = source.to_string_lossy();
-    let mut command = Command::new(binary);
+    let mut command = unstamped(binary);
     command
         .arg(source.as_ref())
         .arg(destination)
@@ -85,7 +95,7 @@ fn rncp_send_and_fetch_cross_process_with_binary_data() -> io::Result<()> {
 
     let port = free_port()?;
     let binary = env!("CARGO_BIN_EXE_rncp");
-    let mut listener = Command::new(binary)
+    let mut listener = unstamped(binary)
         .args([
             "--listen",
             &format!("127.0.0.1:{port}"),
@@ -102,7 +112,7 @@ fn rncp_send_and_fetch_cross_process_with_binary_data() -> io::Result<()> {
         .spawn()?;
     let result = (|| {
         wait_for_port(port, &mut listener)?;
-        let destination_output = Command::new(binary)
+        let destination_output = unstamped(binary)
             .args(["--print-identity", "--identity-seed", "rncp-process-server"])
             .output()?;
         if !destination_output.status.success() {
@@ -118,7 +128,7 @@ fn rncp_send_and_fetch_cross_process_with_binary_data() -> io::Result<()> {
         let received = listener_root.join("payload.bin");
         assert_eq!(fs::read(&received)?, payload);
 
-        let fetched = Command::new(binary)
+        let fetched = unstamped(binary)
             .arg(&received)
             .arg(&destination)
             .args(["--fetch", "--connect", &format!("127.0.0.1:{port}"), "--no-compress", "--save"])
@@ -136,7 +146,7 @@ fn rncp_send_and_fetch_cross_process_with_binary_data() -> io::Result<()> {
         }
         assert_eq!(fs::read(fetch_root.join("payload.bin"))?, payload);
 
-        let missing = Command::new(binary)
+        let missing = unstamped(binary)
             .arg("missing.bin")
             .arg(&destination)
             .args([
@@ -177,7 +187,7 @@ fn rncp_denied_sender_reports_nonzero_status() -> io::Result<()> {
 
     let port = free_port()?;
     let binary = env!("CARGO_BIN_EXE_rncp");
-    let mut listener = Command::new(binary)
+    let mut listener = unstamped(binary)
         .args(["--listen", &format!("127.0.0.1:{port}"), "--save"])
         .arg(&listener_root)
         .args(["--identity-seed", "rncp-process-denied-server", "--silent", "--timeout", "5"])
@@ -187,7 +197,7 @@ fn rncp_denied_sender_reports_nonzero_status() -> io::Result<()> {
         .spawn()?;
     let result = (|| {
         wait_for_port(port, &mut listener)?;
-        let destination_output = Command::new(binary)
+        let destination_output = unstamped(binary)
             .args(["--print-identity", "--identity-seed", "rncp-process-denied-server"])
             .output()?;
         if !destination_output.status.success() {
@@ -233,7 +243,7 @@ fn rncp_fetch_jail_escape_reports_denial_without_creating_output() -> io::Result
 
     let port = free_port()?;
     let binary = env!("CARGO_BIN_EXE_rncp");
-    let mut listener = Command::new(binary)
+    let mut listener = unstamped(binary)
         .args(["--listen", &format!("127.0.0.1:{port}"), "--allow-fetch", "--no-auth", "--jail"])
         .arg(&jail_root)
         .args(["--identity-seed", "rncp-process-fetch-jail", "--silent"])
@@ -243,7 +253,7 @@ fn rncp_fetch_jail_escape_reports_denial_without_creating_output() -> io::Result
         .spawn()?;
     let result = (|| {
         wait_for_port(port, &mut listener)?;
-        let destination_output = Command::new(binary)
+        let destination_output = unstamped(binary)
             .args(["--print-identity", "--identity-seed", "rncp-process-fetch-jail"])
             .output()?;
         if !destination_output.status.success() {
@@ -254,7 +264,7 @@ fn rncp_fetch_jail_escape_reports_denial_without_creating_output() -> io::Result
             .find_map(|line| line.strip_prefix("Listening on : "))
             .ok_or_else(|| io::Error::other("rncp identity query omitted destination"))?
             .to_owned();
-        let fetched = Command::new(binary)
+        let fetched = unstamped(binary)
             .arg("../outside-secret.bin")
             .arg(destination)
             .args(["--fetch", "--connect", &format!("127.0.0.1:{port}"), "--save"])
@@ -290,7 +300,7 @@ fn rncp_fetch_jail_escape_reports_denial_without_creating_output() -> io::Result
 fn rncp_rejects_invalid_identity_and_unusable_save_path() -> io::Result<()> {
     let temp = tempfile::tempdir()?;
     let binary = env!("CARGO_BIN_EXE_rncp");
-    let invalid_identity = Command::new(binary)
+    let invalid_identity = unstamped(binary)
         .args([
             "--connect",
             "127.0.0.1:1",
@@ -310,7 +320,7 @@ fn rncp_rejects_invalid_identity_and_unusable_save_path() -> io::Result<()> {
 
     let save_file = temp.path().join("save-file");
     fs::write(&save_file, b"not a directory")?;
-    let unusable_save = Command::new(binary)
+    let unusable_save = unstamped(binary)
         .args(["--listen", "127.0.0.1:0", "--identity-seed", "rncp-process-save-file", "--save"])
         .arg(&save_file)
         .output()?;
@@ -347,7 +357,7 @@ fn rncp_reports_path_discovery_timeout() -> io::Result<()> {
     let port = free_port()?;
     let binary = env!("CARGO_BIN_EXE_rncp");
     let destination = "00000000000000000000000000000000";
-    let output = Command::new(binary)
+    let output = unstamped(binary)
         .arg(&source)
         .arg(destination)
         .args([
@@ -447,7 +457,7 @@ fn rncp_listener_restart_preserves_identity_and_transfer() -> io::Result<()> {
     let port = free_port()?;
     let binary = env!("CARGO_BIN_EXE_rncp");
     let start_listener = || {
-        Command::new(binary)
+        unstamped(binary)
             .args(["--listen", &format!("127.0.0.1:{port}"), "--no-auth", "--save"])
             .arg(&listener_root)
             .args(["--identity", identity.to_str().expect("identity path is UTF-8"), "--silent"])
@@ -457,10 +467,8 @@ fn rncp_listener_restart_preserves_identity_and_transfer() -> io::Result<()> {
             .spawn()
     };
     let destination_for = || -> io::Result<String> {
-        let output = Command::new(binary)
-            .args(["--print-identity", "--identity"])
-            .arg(&identity)
-            .output()?;
+        let output =
+            unstamped(binary).args(["--print-identity", "--identity"]).arg(&identity).output()?;
         if !output.status.success() {
             return Err(io::Error::other("rncp identity query failed"));
         }
@@ -513,7 +521,7 @@ fn rncp_fetch_reports_destination_disk_error() -> io::Result<()> {
 
     let port = free_port()?;
     let binary = env!("CARGO_BIN_EXE_rncp");
-    let mut listener = Command::new(binary)
+    let mut listener = unstamped(binary)
         .args(["--listen", &format!("127.0.0.1:{port}"), "--allow-fetch", "--no-auth", "--save"])
         .arg(&listener_root)
         .args(["--identity-seed", "rncp-process-disk-error", "--silent"])
@@ -523,7 +531,7 @@ fn rncp_fetch_reports_destination_disk_error() -> io::Result<()> {
         .spawn()?;
     let result = (|| {
         wait_for_port(port, &mut listener)?;
-        let destination_output = Command::new(binary)
+        let destination_output = unstamped(binary)
             .args(["--print-identity", "--identity-seed", "rncp-process-disk-error"])
             .output()?;
         if !destination_output.status.success() {
@@ -534,7 +542,7 @@ fn rncp_fetch_reports_destination_disk_error() -> io::Result<()> {
             .find_map(|line| line.strip_prefix("Listening on : "))
             .map(str::to_owned)
             .ok_or_else(|| io::Error::other("rncp identity query omitted destination"))?;
-        let fetched = Command::new(binary)
+        let fetched = unstamped(binary)
             .arg(&remote)
             .arg(destination)
             .args(["--fetch", "--connect", &format!("127.0.0.1:{port}"), "--save"])
@@ -576,7 +584,7 @@ fn rncp_listener_reports_received_file_disk_error() -> io::Result<()> {
 
     let port = free_port()?;
     let binary = env!("CARGO_BIN_EXE_rncp");
-    let mut listener = Command::new(binary)
+    let mut listener = unstamped(binary)
         .args(["--listen", &format!("127.0.0.1:{port}"), "--no-auth", "--overwrite", "--save"])
         .arg(&listener_root)
         .args(["--identity-seed", "rncp-process-receiver-disk-error"])
@@ -600,7 +608,7 @@ fn rncp_listener_reports_received_file_disk_error() -> io::Result<()> {
 
     let result = (|| {
         wait_for_port(port, &mut listener)?;
-        let destination_output = Command::new(binary)
+        let destination_output = unstamped(binary)
             .args(["--print-identity", "--identity-seed", "rncp-process-receiver-disk-error"])
             .output()?;
         if !destination_output.status.success() {
@@ -672,7 +680,7 @@ fn rncp_ctrl_c_reports_cancellation() -> io::Result<()> {
     fs::write(&source, b"cancel payload")?;
     let port = free_port()?;
     let binary = env!("CARGO_BIN_EXE_rncp");
-    let client = Command::new(binary)
+    let client = unstamped(binary)
         .arg(&source)
         .arg("00000000000000000000000000000000")
         .args([
@@ -710,7 +718,7 @@ fn rncp_listener_accepts_multiple_concurrent_clients() -> io::Result<()> {
     fs::create_dir_all(&client_root)?;
     let port = free_port()?;
     let binary = env!("CARGO_BIN_EXE_rncp");
-    let mut listener = Command::new(binary)
+    let mut listener = unstamped(binary)
         .args(["--listen", &format!("127.0.0.1:{port}"), "--no-auth", "--no-compress", "--save"])
         .arg(&listener_root)
         .args(["--identity-seed", "rncp-process-multi-server", "--silent"])
@@ -720,7 +728,7 @@ fn rncp_listener_accepts_multiple_concurrent_clients() -> io::Result<()> {
         .spawn()?;
     let result = (|| {
         wait_for_port(port, &mut listener)?;
-        let destination_output = Command::new(binary)
+        let destination_output = unstamped(binary)
             .args(["--print-identity", "--identity-seed", "rncp-process-multi-server"])
             .output()?;
         if !destination_output.status.success() {
@@ -742,7 +750,7 @@ fn rncp_listener_accepts_multiple_concurrent_clients() -> io::Result<()> {
             fs::write(&source, &payload)?;
             payloads.push((source.clone(), payload));
             clients.push(
-                Command::new(binary)
+                unstamped(binary)
                     .arg(&source)
                     .arg(&destination)
                     .args([
@@ -798,7 +806,7 @@ fn rncp_interrupted_link_reports_resource_failure() -> io::Result<()> {
 
     let port = free_port()?;
     let binary = env!("CARGO_BIN_EXE_rncp");
-    let mut listener = Command::new(binary)
+    let mut listener = unstamped(binary)
         .args(["--listen", &format!("127.0.0.1:{port}"), "--no-auth", "--no-compress", "--save"])
         .arg(&listener_root)
         .args(["--identity-seed", "rncp-process-interrupted-server", "--silent"])
@@ -808,7 +816,7 @@ fn rncp_interrupted_link_reports_resource_failure() -> io::Result<()> {
         .spawn()?;
     let result = (|| {
         wait_for_port(port, &mut listener)?;
-        let destination_output = Command::new(binary)
+        let destination_output = unstamped(binary)
             .args(["--print-identity", "--identity-seed", "rncp-process-interrupted-server"])
             .output()?;
         if !destination_output.status.success() {
@@ -820,7 +828,7 @@ fn rncp_interrupted_link_reports_resource_failure() -> io::Result<()> {
             .map(str::to_owned)
             .ok_or_else(|| io::Error::other("rncp identity query omitted destination"))?;
 
-        let mut client = Command::new(binary)
+        let mut client = unstamped(binary)
             .arg(&source)
             .arg(&destination)
             .args([
@@ -902,7 +910,7 @@ fn rncp_ctrl_c_during_resource_transfer_reports_cancellation() -> io::Result<()>
 
     let port = free_port()?;
     let binary = env!("CARGO_BIN_EXE_rncp");
-    let mut listener = Command::new(binary)
+    let mut listener = unstamped(binary)
         .args(["--listen", &format!("127.0.0.1:{port}"), "--no-auth", "--no-compress", "--save"])
         .arg(&listener_root)
         .args(["--identity-seed", "rncp-process-cancel-transfer-server", "--silent"])
@@ -912,7 +920,7 @@ fn rncp_ctrl_c_during_resource_transfer_reports_cancellation() -> io::Result<()>
         .spawn()?;
     let result = (|| {
         wait_for_port(port, &mut listener)?;
-        let destination_output = Command::new(binary)
+        let destination_output = unstamped(binary)
             .args(["--print-identity", "--identity-seed", "rncp-process-cancel-transfer-server"])
             .output()?;
         if !destination_output.status.success() {
@@ -923,7 +931,7 @@ fn rncp_ctrl_c_during_resource_transfer_reports_cancellation() -> io::Result<()>
             .find_map(|line| line.strip_prefix("Listening on : "))
             .map(str::to_owned)
             .ok_or_else(|| io::Error::other("rncp transfer-cancellation identity was omitted"))?;
-        let mut client = Command::new(binary)
+        let mut client = unstamped(binary)
             .arg(&source)
             .arg(&destination)
             .args([
@@ -1009,7 +1017,7 @@ fn rncp_uses_medium_timeout_after_interface_activation() -> io::Result<()> {
 
     let port = free_port()?;
     let binary = env!("CARGO_BIN_EXE_rncp");
-    let mut listener = Command::new(binary)
+    let mut listener = unstamped(binary)
         .args(["--listen", &format!("127.0.0.1:{port}"), "--no-auth"])
         .arg("--identity-seed")
         .arg("rncp-process-adaptive-timeout-server")
@@ -1021,7 +1029,7 @@ fn rncp_uses_medium_timeout_after_interface_activation() -> io::Result<()> {
     let result = (|| {
         wait_for_port(port, &mut listener)?;
         let started = Instant::now();
-        let client = Command::new(binary)
+        let client = unstamped(binary)
             .arg(&source)
             .arg("00000000000000000000000000000000")
             .args([
@@ -1072,7 +1080,7 @@ fn rncp_completes_after_delayed_first_hop_on_a_rate_limited_tcp_path() -> io::Re
     let port = free_port()?;
     let binary = env!("CARGO_BIN_EXE_rncp");
     let identity_seed = "rncp-process-slow-path-server";
-    let mut listener = Command::new(binary)
+    let mut listener = unstamped(binary)
         .args(["--listen", &format!("127.0.0.1:{port}"), "--no-auth"])
         .args(["--identity-seed", identity_seed, "--silent", "--timeout", "5"])
         .current_dir(&listener_root)
@@ -1082,7 +1090,7 @@ fn rncp_completes_after_delayed_first_hop_on_a_rate_limited_tcp_path() -> io::Re
 
     let result = (|| {
         wait_for_port(port, &mut listener)?;
-        let identity_output = Command::new(binary)
+        let identity_output = unstamped(binary)
             .args(["--print-identity", "--identity-seed", identity_seed])
             .output()?;
         if !identity_output.status.success() {
@@ -1102,7 +1110,7 @@ fn rncp_completes_after_delayed_first_hop_on_a_rate_limited_tcp_path() -> io::Re
         let proxy = SlowTcpProxy::start(upstream)?;
         let proxy_address = format!("127.0.0.1:{}", proxy.port);
         let started = Instant::now();
-        let output = Command::new(binary)
+        let output = unstamped(binary)
             .arg(&source)
             .arg(&destination)
             .args([
