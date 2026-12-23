@@ -353,7 +353,7 @@ fn python_rust_lxmd_backbone_ifac_bidirectional_daemon_e2e() {
             "python-to-rust-ifac-own-link",
         )?;
         if own_link == answer_link {
-            return Err(format!("Python reused the closed Link {answer_link}"));
+            return Err(format!("Python used Link {own_link} for both messages"));
         }
 
         Ok(())
@@ -385,7 +385,9 @@ fn python_rust_lxmd_backbone_ifac_bidirectional_daemon_e2e() {
     }
 
     if let Some(details) = failure_details {
-        panic!("Python/Rust IFAC daemon flow failed:\n{details}");
+        // The HIL report keeps only the end of a long failure.
+        let error = outcome.expect_err("details are collected for a failure");
+        panic!("Python/Rust IFAC daemon flow failed:\n{details}\n\nCause: {error}");
     }
 }
 
