@@ -151,5 +151,26 @@ mod tests {
         table.note_local_synthesis(iface);
         assert!(remote_of(&table, &iface).is_none());
     }
+
+    #[test]
+    fn inactive_interface_synthesis_entries_are_pruned() {
+        let mut table = TunnelTable::new();
+        let active_iface = AddressHash::new_from_slice(&[1u8; 16]);
+        let closed_local = AddressHash::new_from_slice(&[2u8; 16]);
+        let reconnected = AddressHash::new_from_slice(&[3u8; 16]);
+
+        table.note_local_synthesis(active_iface);
+        table.note_local_synthesis(closed_local);
+        let first = table.note_received_synthesis(reconnected, Some(remote_info()));
+        assert_eq!(first, SynthesisAction { reverse: true, register: true });
+
+        let pruned = table.prune_inactive_synthesis(|iface| *iface == active_iface);
+        assert_eq!(pruned, 2);
+        assert!(remote_of(&table, &reconnected).is_none());
+
+        // After reconnect on the same interface hash, reverse synthesis is emitted again.
+        let after_reconnect = table.note_received_synthesis(reconnected, Some(remote_info()));
+        assert_eq!(after_reconnect, SynthesisAction { reverse: true, register: true });
+    }
 }
 

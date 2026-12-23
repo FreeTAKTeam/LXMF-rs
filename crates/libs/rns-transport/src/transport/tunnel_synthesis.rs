@@ -245,6 +245,20 @@ impl Transport {
     }
 }
 
+impl super::tunnels::TunnelTable {
+    /// Evicts per-interface synthesis state for interfaces that are no longer
+    /// active in `IfaceManager`, bounding memory growth and resetting reverse
+    /// synthesis state when an interface is torn down.
+    pub(super) fn prune_inactive_synthesis<F>(&mut self, mut is_active: F) -> usize
+    where
+        F: FnMut(&AddressHash) -> bool,
+    {
+        let before = self.synthesis.len();
+        self.synthesis.retain(|iface, _| is_active(iface));
+        before - self.synthesis.len()
+    }
+}
+
 #[cfg(test)]
 #[path = "tunnel_synthesis_tests.rs"]
 mod tests;

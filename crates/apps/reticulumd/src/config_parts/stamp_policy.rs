@@ -113,14 +113,17 @@ impl StampsConfigRaw {
             Some(value) => StampCost::from_cost(value)
                 .map_err(|_| format!("[stamps] {key} must be a finite number, got {value}")),
         };
+        const MAX_LR_STAMP_TIMEOUT_SECS: f64 = 86_400.0;
         let lr_stamp_timeout = match self.lr_stamp_timeout {
             None => defaults.lr_stamp_timeout,
-            Some(secs) if secs.is_finite() => {
-                Duration::from_secs_f64(secs.max(MIN_LR_STAMP_TIMEOUT_SECS))
+            Some(secs) if secs.is_finite() && secs <= MAX_LR_STAMP_TIMEOUT_SECS => {
+                Duration::try_from_secs_f64(secs.max(MIN_LR_STAMP_TIMEOUT_SECS)).map_err(|_| {
+                    format!("[stamps] lr_stamp_timeout is out of range, got {secs}")
+                })?
             }
             Some(secs) => {
                 return Err(format!(
-                    "[stamps] lr_stamp_timeout must be a finite number, got {secs}"
+                    "[stamps] lr_stamp_timeout must be a finite number <= {MAX_LR_STAMP_TIMEOUT_SECS}, got {secs}"
                 ))
             }
         };
