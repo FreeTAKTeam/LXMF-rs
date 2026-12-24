@@ -1,7 +1,8 @@
 //! RNS adapter (feature `rns`): resolve an object from its Destination alone,
 //! and serve or call owner operations on `/rdo/1/op` over identified Links.
 //!
-//! [`object`] registers, resolves and opens binding v2 objects.
+//! [`object`] registers, resolves and opens binding v2 objects, and
+//! [`records`] serves and fetches many of them over one Link.
 //! [`register_object`] and [`resolve_object`] are for the legacy binding v1.
 //! Service and calls are the same for both.
 
@@ -36,6 +37,7 @@ const MAX_REQUEST_TRANSFER: usize = ((4 + REQUEST_ENVELOPE + MAX_MESSAGE) / 16 +
 const PATH_RETRY: Duration = Duration::from_secs(2);
 
 pub mod object;
+pub mod records;
 mod requests;
 
 use requests::{exchange, link_ends, request_data, respond, Inbound};

@@ -45,6 +45,10 @@ name = "rns_owner"
 required-features = ["rns"]
 
 [[test]]
+name = "rns_records"
+required-features = ["rns"]
+
+[[test]]
 name = "rns_requests"
 required-features = ["rns"]
 
@@ -57,4 +61,8 @@ workspace = true
 
 [[test]]
 name = "python_interop"
+required-features = ["rns"]
+
+[[example]]
+name = "record_fetch"
 required-features = ["rns"]

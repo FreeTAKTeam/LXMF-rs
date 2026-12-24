@@ -10,6 +10,9 @@
 //! is the legacy binding v1, a shared Identity with tokens, still pinned by
 //! RPP. Both use the same [`revision`] and [`owner`] operations, but an object
 //! has a different RDO ID under each.
+//!
+//! A [`record`] (binding v2 only) lets a receiver check a revision whoever
+//! sent it, and [`batch`] reads the records of many objects over one Link.
 
 pub mod batch;
 pub mod cbor;
