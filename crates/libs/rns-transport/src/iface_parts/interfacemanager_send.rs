@@ -8,11 +8,11 @@ impl InterfaceManager {
         message: TxMessage,
         announce_policy: Option<AnnounceBroadcastPolicy>,
     ) -> TxDispatchTrace {
-        self.send_with_options(message, announce_policy, false, false, None).await
+        self.send_with_options(message, announce_policy, false, false, None, None).await
     }
 
     pub async fn send_path_request(&mut self, message: TxMessage) -> TxDispatchTrace {
-        self.send_with_options(message, None, false, true, None).await
+        self.send_with_options(message, None, false, true, None, None).await
     }
 
     pub async fn send_recursive_path_request(&mut self, message: TxMessage) -> TxDispatchTrace {
@@ -24,7 +24,7 @@ impl InterfaceManager {
         message: TxMessage,
         allowed_modes: Option<&[InterfaceMode]>,
     ) -> TxDispatchTrace {
-        self.send_with_options(message, None, true, true, allowed_modes).await
+        self.send_with_options(message, None, true, true, allowed_modes, None).await
     }
 
     async fn send_with_options(
@@ -34,6 +34,7 @@ impl InterfaceManager {
         apply_egress_control: bool,
         is_path_request: bool,
         allowed_modes: Option<&[InterfaceMode]>,
+        path_request_lifetime: Option<Duration>,
     ) -> TxDispatchTrace {
         self.cleanup();
         let mut trace = TxDispatchTrace::default();
@@ -42,11 +43,13 @@ impl InterfaceManager {
         // Python relays a request with one `request_path(on_interface=interface,
         // recursive=True)` per outgoing interface, so each interface answers for
         // its own announce budget and the requester's is never consulted (#858).
-        let relays_path_request =
-            apply_egress_control && matches!(message.tx_type, TxMessageType::Broadcast(Some(_)));
+        let requester = match message.tx_type {
+            TxMessageType::Broadcast(requester) if apply_egress_control => requester,
+            _ => None,
+        };
 
         // One allocation per broadcast, shared by every interface queue it lands in.
-        let mut shared_announce: Option<Arc<TxMessage>> = None;
+        let mut shared_message: Option<Arc<TxMessage>> = None;
         for iface in &mut self.ifaces {
             let should_send = match message.tx_type {
                 TxMessageType::Broadcast(address) => {
@@ -82,13 +85,7 @@ impl InterfaceManager {
             if should_send && iface.outgoing && !iface.stop.is_cancelled() {
                 trace.matched_ifaces += 1;
                 let now = Instant::now();
-                let spends_announce_budget = relays_path_request && !iface.is_shared_instance;
-                if spends_announce_budget
-                    && (!iface.announce_queue.is_empty() || now < iface.announce_allowed_at)
-                {
-                    trace.failed_ifaces += 1;
-                    continue;
-                }
+                let relayed_for = requester.filter(|_| !iface.is_shared_instance);
                 if is_path_request && Self::should_egress_limit_pr(iface, now) {
                     trace.failed_ifaces += 1;
                     continue;
@@ -102,15 +99,32 @@ impl InterfaceManager {
                     continue;
                 }
 
+                // Python drops a relayed lookup that is over budget (#858).
+                let over_budget = !iface.announce_queue.is_empty()
+                    || !iface.path_request_queue.is_empty()
+                    || now < iface.announce_allowed_at;
+                if let Some(requester) = relayed_for.filter(|_| over_budget) {
+                    let queued = path_request_lifetime.is_some_and(|lifetime| {
+                        let shared = shared_message
+                            .get_or_insert_with(|| Arc::new(message.clone()))
+                            .clone();
+                        Self::queue_path_request(iface, requester, shared, lifetime, now)
+                    });
+                    if queued {
+                        trace.queued_ifaces += 1;
+                        self.path_request_queued.notify_one();
+                    } else {
+                        trace.failed_ifaces += 1;
+                    }
+                    continue;
+                }
+
                 let is_paced_announce = message.packet.header.packet_type == PacketType::Announce
                     && message.packet.header.hops > 0
                     && matches!(message.tx_type, TxMessageType::Broadcast(_));
-                if is_paced_announce
-                    && !iface.is_shared_instance
-                    && (!iface.announce_queue.is_empty() || now < iface.announce_allowed_at)
-                {
+                if is_paced_announce && !iface.is_shared_instance && over_budget {
                     let shared =
-                        shared_announce.get_or_insert_with(|| Arc::new(message.clone())).clone();
+                        shared_message.get_or_insert_with(|| Arc::new(message.clone())).clone();
                     if Self::queue_announce(iface, shared, now) {
                         trace.queued_ifaces += 1;
                     } else {
@@ -131,7 +145,7 @@ impl InterfaceManager {
                 match Self::send_to_iface(iface, message.clone()) {
                     TxIfaceSendResult::Sent => {
                         trace.sent_ifaces += 1;
-                        if spends_announce_budget {
+                        if relayed_for.is_some() {
                             iface.announce_allowed_at = now
                                 + announce_wait(
                                     &message.packet,

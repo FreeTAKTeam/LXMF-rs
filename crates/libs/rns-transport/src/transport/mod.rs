@@ -201,7 +201,8 @@ pub struct TransportConfig {
     announce_queue_len: usize,
     announce_cap: usize,
     path_request_timeout_secs: u64,
-    link_proof_timeout_secs: u64,
+    /// `None` for Python's time per hop.
+    link_proof_timeout_secs: Option<u64>,
     // Retains propagated LinkTable entries; direct-link watchdog timing stays RTT-driven in Link.
     link_idle_timeout_secs: u64,
     inbound_queue_limits: InboundQueueLimits,

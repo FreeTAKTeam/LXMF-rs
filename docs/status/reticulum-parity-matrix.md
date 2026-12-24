@@ -1032,7 +1032,10 @@ percentages below 1 remain unsupported by the Rust config parser.
 A relayed unknown path request is paced per outgoing interface, as
 `Transport.request_path(on_interface, recursive=True)` does, and a retry is
 relayed when no interface could send the first one (#858; RNS 1.6.2 ignores
-such retries until its 15-second discovery entry expires).
+such retries until its 15-second discovery entry expires). A request over
+budget waits for the budget, where RNS 1.6.2 drops it; what an interface sends
+stays within `announce_cap`
+([limits](current-roadmap.md#queued-lookups-and-shorter-waits-at-relays-858-2026-12-24)).
 Duplicate filtering now matches two additional pinned-reference cases: attached
 shared-instance clients defer duplicate rejection to their owner, while a
 standalone transport suppresses an exact repeated `LinkRequest`. Both have
@@ -1055,7 +1058,8 @@ Routed link-table proof timeouts now model Python's unresponsive-path
 exception for one-hop paths and link requests that previously took a one-hop
 route: Rust marks the existing path unresponsive, requests rediscovery while
 blocking the ingress interface, and allows a same-timebase higher-hop announce
-to replace the unresponsive route.
+to replace the unresponsive route. The timeout is Python's, six seconds per
+remaining hop plus one packet on the outgoing interface, checked every second.
 Never-activated outbound links now expire their stale destination path and
 schedule Python-style rediscovery path requests, with the 20-second
 `PATH_REQUEST_MI` throttle and shared-instance client suppression.

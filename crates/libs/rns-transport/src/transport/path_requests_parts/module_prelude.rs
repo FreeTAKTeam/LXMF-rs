@@ -465,6 +465,11 @@ impl PathRequests {
         Some(self.build(&request.destination, &request.tag_bytes, extension))
     }
 
+    /// How long a relayed lookup may wait for an answer.
+    pub fn request_timeout(&self) -> Duration {
+        self.request_timeout
+    }
+
     pub fn set_request_timeout_lower_bound(&mut self, timeout: Duration) {
         self.request_timeout = self.configured_request_timeout.max(timeout);
     }
