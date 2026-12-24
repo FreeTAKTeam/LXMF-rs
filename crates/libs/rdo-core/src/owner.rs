@@ -113,8 +113,8 @@ impl Request {
             id: id.into_fixed()?,
             object: object.into_fixed()?,
             op: op.as_uint()?,
-            expected: nullable(expected, Value::into_fixed)?,
-            args: nullable(args, Value::into_map)?,
+            expected: expected.into_nullable(Value::into_fixed)?,
+            args: args.into_nullable(Value::into_map)?,
             expires: expires.as_uint()?,
         })
     }
@@ -164,16 +164,9 @@ impl OpResult {
         Ok(Self {
             id: id.into_fixed()?,
             status: Status::from_u64(status.as_uint()?)?,
-            version: nullable(digest, Value::into_fixed)?,
-            value: nullable(value, Value::into_bytes)?,
+            version: digest.into_nullable(Value::into_fixed)?,
+            value: value.into_nullable(Value::into_bytes)?,
         })
-    }
-}
-
-fn nullable<T>(value: Value, convert: impl FnOnce(Value) -> Result<T>) -> Result<Option<T>> {
-    match value {
-        Value::Null => Ok(None),
-        other => convert(other).map(Some),
     }
 }
 
@@ -186,6 +179,22 @@ pub trait Policy {
     /// Whether the caller may end the object for good. The right to propose
     /// changes does not include it.
     fn may_withdraw(&self, _initiator: &PublicIdentity, _object: &Destination) -> bool {
+        false
+    }
+    /// Whether a lookup of `named` may return `record`, which names it. Override
+    /// this for records that others offered: by offering one, its owner lets the
+    /// node show it to whoever may read the object it names.
+    fn may_read_reference(
+        &self,
+        initiator: &PublicIdentity,
+        record: &Destination,
+        _named: &Destination,
+    ) -> bool {
+        self.may_read(initiator, record)
+    }
+    /// Whether to keep records that `sender` offers. It need not own them: each
+    /// record is checked on its own.
+    fn may_offer(&self, _sender: &PublicIdentity) -> bool {
         false
     }
 }
@@ -219,7 +228,10 @@ impl Owner {
         for revision in &history {
             Revision::verify(&revision.bytes, &identity.public())?;
         }
-        store.create(&history[0].object, &history)?;
+        let key = identity.public();
+        let object = history[0].object;
+        let is_v2 = ObjectIdentity::new(key).destination() == object;
+        store.create(&object, is_v2.then_some(&key), &history)?;
         Ok(Self { identity, history, statement: None, store })
     }
 
@@ -271,7 +283,7 @@ impl Owner {
     }
 
     /// Withdrawal belongs to binding v2; for v1 op 2 is unassigned.
-    fn is_object_identity(&self) -> bool {
+    pub(crate) fn is_object_identity(&self) -> bool {
         ObjectIdentity::new(self.key()).destination() == self.object()
     }
 
@@ -431,6 +443,9 @@ fn load(
         return Err(StoreError::Corrupt("revisions do not end at the recorded head".into()).into());
     }
     let identity = ObjectIdentity::new(*owner);
+    if chain.key.is_none() && identity.destination() == *object {
+        store.set_key(object, owner)?;
+    }
     let statement =
         chain.statement.map(|bytes| OwnerStatement::accept(&bytes, &identity)).transpose()?;
     Ok((history, statement))

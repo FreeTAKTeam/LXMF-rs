@@ -64,6 +64,10 @@ name = "rns_owner_store"
 required-features = ["rns"]
 
 [[test]]
+name = "rns_references"
+required-features = ["rns", "sqlite"]
+
+[[test]]
 name = "owner_sqlite"
 required-features = ["sqlite"]
 
@@ -81,3 +85,7 @@ required-features = ["rns"]
 [[example]]
 name = "record_fetch"
 required-features = ["rns"]
+
+[[example]]
+name = "reference_lookup"
+required-features = ["rns", "sqlite"]

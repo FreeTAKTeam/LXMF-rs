@@ -2,11 +2,12 @@
 //! and serve or call owner operations on `/rdo/1/op` over identified Links.
 //!
 //! [`object`] registers, resolves and opens binding v2 objects, and
-//! [`records`] serves and fetches many of them over one Link.
+//! [`records`] serves and fetches many of them over one Link. [`references`]
+//! finds what names an object, and [`offers`] tells other nodes about it.
 //! [`register_object`] and [`resolve_object`] are for the legacy binding v1.
 //! Service and calls are the same for both.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, Mutex as StdMutex, MutexGuard};
 use std::time::Duration;
 
@@ -17,7 +18,7 @@ use rns_transport::destination::{
 use rns_transport::hash::AddressHash;
 use rns_transport::identity::{Identity, PrivateIdentity};
 use rns_transport::transport::{SendPacketOutcome, Transport};
-use tokio::sync::{broadcast, Mutex, Semaphore};
+use tokio::sync::{broadcast, Mutex, Notify, Semaphore};
 
 use crate::error::{RdoError, Result};
 use crate::identity::{Destination, PublicIdentity};
@@ -37,7 +38,9 @@ const MAX_REQUEST_TRANSFER: usize = ((4 + REQUEST_ENVELOPE + MAX_MESSAGE) / 16 +
 const PATH_RETRY: Duration = Duration::from_secs(2);
 
 pub mod object;
+pub mod offers;
 pub mod records;
+pub mod references;
 mod requests;
 
 use requests::{exchange, link_ends, request_data, respond, Inbound};
@@ -116,8 +119,17 @@ pub struct OwnerService {
     transport: Arc<Transport>,
     owners: StdMutex<HashMap<Destination, Arc<StdMutex<Owner>>>>,
     in_progress: Arc<Semaphore>,
+    changed: Arc<Changed>,
     policy: Arc<dyn Policy + Send + Sync>,
     clock: Clock,
+}
+
+/// Objects with a new head since an [`offers::Outbox`] last looked. At most one
+/// entry per owned object, also if nothing ever takes them.
+#[derive(Default)]
+struct Changed {
+    objects: StdMutex<BTreeSet<Destination>>,
+    added: Notify,
 }
 
 impl OwnerService {
@@ -127,7 +139,8 @@ impl OwnerService {
         clock: Clock,
     ) -> Self {
         let in_progress = Arc::new(Semaphore::new(MAX_IN_PROGRESS));
-        Self { transport, owners: StdMutex::default(), in_progress, policy, clock }
+        let (owners, changed) = (StdMutex::default(), Arc::default());
+        Self { transport, owners, in_progress, changed, policy, clock }
     }
 
     pub fn add(&self, owner: Owner) {
@@ -138,6 +151,18 @@ impl OwnerService {
     /// locked while a request on that object waits for the disk.
     pub fn owner(&self, object: &Destination) -> Option<Arc<StdMutex<Owner>>> {
         lock(&self.owners).get(object).cloned()
+    }
+
+    /// Waits until a request has changed an object since the last
+    /// [`offers::Outbox::deliver`].
+    pub async fn changed(&self) {
+        while lock(&self.changed.objects).is_empty() {
+            self.changed.added.notified().await;
+        }
+    }
+
+    fn take_changed(&self) -> BTreeSet<Destination> {
+        std::mem::take(&mut lock(&self.changed.objects))
     }
 
     /// Runs until the transport's event channels close. A request up to the
@@ -156,12 +181,19 @@ impl OwnerService {
         let Some(owner) = self.owner(&destination) else { return };
         let Ok(permit) = self.in_progress.clone().acquire_owned().await else { return };
         let (policy, clock) = (self.policy.clone(), self.clock);
-        let transport = self.transport.clone();
+        let (transport, changed) = (self.transport.clone(), self.changed.clone());
         tokio::spawn(async move {
             let _permit = permit;
             // Signing and the store's disk I/O block; keep them off the runtime.
             let handled = tokio::task::spawn_blocking(move || {
-                lock(&owner).handle(peer.as_ref(), &destination, &request, clock(), &*policy)
+                let mut owner = lock(&owner);
+                let head = owner.head().id;
+                let result = owner.handle(peer.as_ref(), &destination, &request, clock(), &*policy);
+                if owner.head().id != head {
+                    lock(&changed.objects).insert(destination);
+                    changed.added.notify_one();
+                }
+                result
             });
             match handled.await {
                 Ok(Some(result)) => respond(&transport, link_id, request_id, result).await,
@@ -255,7 +287,13 @@ pub async fn open_object_link(
     };
     // `link` reuses an already active Link to the same Destination.
     if !active {
-        wait_active(&mut events, link_id, timeout).await?;
+        if let Err(error) = wait_active(&mut events, link_id, timeout).await {
+            // `link` would hand out this one again until its own timeout.
+            if let Err(error) = transport.teardown_link(&link).await {
+                log::debug!("rdo: unanswered link {link_id} dropped without notice: {error:?}");
+            }
+            return Err(error);
+        }
     }
     let identify = {
         let guard = link.lock().await;

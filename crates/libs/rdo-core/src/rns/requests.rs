@@ -10,13 +10,15 @@ use rns_transport::hash::{address_hash, AddressHash};
 use rns_transport::packet::PacketContext;
 use rns_transport::resource::{ResourceEvent, ResourceEventKind};
 use rns_transport::transport::{ReceivedData, Transport};
-use tokio::sync::{broadcast, Mutex};
+use tokio::sync::{broadcast, Mutex, Semaphore};
 
 use super::{destination_bytes, public_identity, transport_error};
 use crate::error::{RdoError, Result};
 use crate::identity::{Destination, PublicIdentity};
 use crate::owner::MAX_MESSAGE;
 
+/// Answers in progress at once, each on one blocking thread and up to 64 KiB.
+const MAX_IN_PROGRESS: usize = 8;
 /// Room for the RNS response envelope around a full result.
 const MAX_RESPONSE: usize = MAX_MESSAGE + 64;
 
@@ -110,6 +112,47 @@ pub(super) async fn link_ends(
     let guard = link.lock().await;
     let destination = destination_bytes(&guard.destination().address_hash);
     Some((destination, guard.identified_peer_identity().map(public_identity)))
+}
+
+/// One request that arrived on a Link of this transport.
+pub(super) struct Call {
+    pub path: &'static str,
+    /// The local Destination that the Link reached.
+    pub destination: Destination,
+    pub peer: Option<PublicIdentity>,
+    pub request: Vec<u8>,
+}
+
+/// Runs `answer` on a blocking thread for every request on one of `paths`, until
+/// the transport's event channels close. `None` drops the request. At most
+/// [`MAX_IN_PROGRESS`] run at once; further ones wait in the transport's queue.
+pub(super) async fn serve(
+    transport: &Arc<Transport>,
+    paths: &[&'static str],
+    answer: impl Fn(Call) -> Option<Vec<u8>> + Send + Sync + 'static,
+) -> Result<()> {
+    let mut inbound = Inbound::subscribe(transport);
+    let in_progress = Arc::new(Semaphore::new(MAX_IN_PROGRESS));
+    let answer = Arc::new(answer);
+    loop {
+        let InboundRequest { link_id, request_id, packed } = inbound.next().await?;
+        let found = paths.iter().find_map(|path| Some((*path, request_data(&packed, path)?)));
+        let Some((path, request)) = found else { continue };
+        let Some((destination, peer)) = link_ends(transport, &link_id).await else { continue };
+        let Ok(permit) = in_progress.clone().acquire_owned().await else {
+            return Err(RdoError::Transport("service stopped".into()));
+        };
+        let (answer, transport) = (answer.clone(), transport.clone());
+        tokio::spawn(async move {
+            let _permit = permit;
+            let call = Call { path, destination, peer, request };
+            match tokio::task::spawn_blocking(move || answer(call)).await {
+                Ok(Some(result)) => respond(&transport, link_id, request_id, result).await,
+                Ok(None) => {}
+                Err(error) => log::error!("rdo: {path} on link {link_id} failed: {error}"),
+            }
+        });
+    }
 }
 
 pub(super) async fn respond(

@@ -1,17 +1,23 @@
 //! What an owner must keep: accepted revision chains and duplicate-request
-//! records, changed together in one transaction.
+//! records, changed together in one transaction. [`RecordStore`] is the same
+//! store seen by lookups.
 
 use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard};
 
-use crate::identity::{Destination, Digest};
+use crate::identity::{Destination, Digest, PublicIdentity};
 use crate::owner::{RequestId, Status};
 use crate::revision::Revision;
 
+mod memory_records;
+mod records;
 #[cfg(feature = "sqlite")]
 mod sqlite;
 #[cfg(feature = "sqlite")]
 pub use sqlite::SqliteStore;
+
+use memory_records::Records;
+pub use records::{Provenance, RecordStore, ReplicaLimits, Scope, Terms};
 
 /// Bytes charged for one replay record on top of its request: key, result,
 /// expiry and index entries.
@@ -72,6 +78,8 @@ pub struct Commit<'a> {
 pub struct Chain {
     pub head: Digest,
     pub revisions: Vec<Vec<u8>>,
+    /// The object's key, if it is a binding v2 object known to the store.
+    pub key: Option<PublicIdentity>,
     /// Encoded owner statement to attach to the object's record.
     pub statement: Option<Vec<u8>>,
 }
@@ -79,11 +87,22 @@ pub struct Chain {
 /// Storage for the objects of one or more [`Owner`](crate::Owner)s. Calls may
 /// block on disk I/O.
 pub trait OwnerStore: Send + Sync {
-    /// Stores a new object with its accepted chain, genesis first.
-    fn create(&self, object: &Destination, chain: &[Revision]) -> StoreResult<()>;
+    /// Stores a new object with its accepted chain, genesis first. `key` is
+    /// `None` for a legacy v1 object, which has no record and is not listed in
+    /// lookups. An owned object replaces its replica.
+    fn create(
+        &self,
+        object: &Destination,
+        key: Option<&PublicIdentity>,
+        chain: &[Revision],
+    ) -> StoreResult<()>;
 
     /// The object's chain; [`StoreError::UnknownObject`] if it was never created.
     fn load(&self, object: &Destination) -> StoreResult<Chain>;
+
+    /// Adds the key to an object that was stored without it, so that lookups
+    /// can return the object.
+    fn set_key(&self, object: &Destination, key: &PublicIdentity) -> StoreResult<()>;
 
     /// Replaces the object's owner statement.
     fn set_statement(&self, object: &Destination, statement: Option<&[u8]>) -> StoreResult<()>;
@@ -124,6 +143,7 @@ pub struct MemoryStore {
 struct MemoryState {
     chains: HashMap<Destination, Chain>,
     replays: HashMap<ReplayKey, Replay>,
+    records: Records,
 }
 
 impl MemoryStore {
@@ -133,17 +153,30 @@ impl MemoryStore {
 }
 
 impl OwnerStore for MemoryStore {
-    fn create(&self, object: &Destination, chain: &[Revision]) -> StoreResult<()> {
+    fn create(
+        &self,
+        object: &Destination,
+        key: Option<&PublicIdentity>,
+        chain: &[Revision],
+    ) -> StoreResult<()> {
         let mut state = lock(&self.state);
         if state.chains.contains_key(object) {
             return Err(StoreError::ObjectExists);
         }
-        state.chains.insert(*object, to_chain(chain)?);
-        Ok(())
+        state.records.remove(object)?;
+        state.chains.insert(*object, to_chain(key, chain)?);
+        state.list_head(object)
     }
 
     fn load(&self, object: &Destination) -> StoreResult<Chain> {
         lock(&self.state).chains.get(object).cloned().ok_or(StoreError::UnknownObject)
+    }
+
+    fn set_key(&self, object: &Destination, key: &PublicIdentity) -> StoreResult<()> {
+        let mut state = lock(&self.state);
+        let chain = state.chains.get_mut(object).ok_or(StoreError::UnknownObject)?;
+        chain.key = Some(*key);
+        state.list_head(object)
     }
 
     fn set_statement(&self, object: &Destination, statement: Option<&[u8]>) -> StoreResult<()> {
@@ -159,7 +192,7 @@ impl OwnerStore for MemoryStore {
 
     fn commit(&self, commit: &Commit<'_>, now: u64) -> StoreResult<()> {
         let mut state = lock(&self.state);
-        let MemoryState { chains, replays } = &mut *state;
+        let MemoryState { chains, replays, records } = &mut *state;
         replays.retain(|_, replay| replay.expires > now);
         let chain = chains.get_mut(&commit.key.object).ok_or(StoreError::UnknownObject)?;
         if chain.head != commit.expected || replays.contains_key(&commit.key) {
@@ -177,6 +210,10 @@ impl OwnerStore for MemoryStore {
             return Err(StoreError::ReplayFull);
         }
         if let Some(successor) = commit.successor {
+            if let (Some(_), Some(head)) = (chain.key, chain.revisions.last()) {
+                let head = records::stored(Revision::decode_stored(head))?;
+                records.reindex(Some(&head), Some(successor));
+            }
             chain.revisions.push(successor.bytes.clone());
             chain.head = successor.id;
         }
@@ -185,10 +222,10 @@ impl OwnerStore for MemoryStore {
     }
 }
 
-fn to_chain(revisions: &[Revision]) -> StoreResult<Chain> {
+fn to_chain(key: Option<&PublicIdentity>, revisions: &[Revision]) -> StoreResult<Chain> {
     let head = revisions.last().ok_or_else(|| StoreError::Corrupt("empty history".into()))?.id;
     let revisions = revisions.iter().map(|r| r.bytes.clone()).collect();
-    Ok(Chain { head, revisions, statement: None })
+    Ok(Chain { head, revisions, key: key.copied(), statement: None })
 }
 
 fn replay_cost(replay: &Replay) -> usize {

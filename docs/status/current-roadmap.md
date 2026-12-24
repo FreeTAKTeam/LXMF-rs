@@ -3858,8 +3858,9 @@ Since 2026-12-24 binding v1 is the legacy form, kept for `rpp-core`. `rdo-core`
 also implements the candidate binding v2, which gives every object its own
 Identity, with signed records and batch reads over one Link. Relationships have
 optional roles, an owner can withdraw an object for good, and a record can carry
-a statement of which twin owns it. It reproduces every
-`owner-v2` vector. Both bindings pass the network gate in both directions against Python
+a statement of which twin owns it. A node answers which Relationships and
+Properties name an object, its own and those that other twins offered to it. It
+reproduces every `owner-v2` and `relationships-v2` vector. Both bindings pass the network gate in both directions against Python
 RNS 1.6.2 with stamps enforced, at a lowered announce cost.
 
 ## RPP 0.3 RC1 engine and Resource contract (#766, #767; 2026-11-19)
