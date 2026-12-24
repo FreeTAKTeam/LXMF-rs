@@ -37,3 +37,7 @@ include!("rnode_ble_parts/issue_614_startup_cancel_tests.rs");
 
 #[cfg(all(test, feature = "rnode-ble"))]
 include!("rnode_ble_parts/ifac_worker_tests.rs");
+
+#[cfg(test)]
+#[path = "rnode_ble_parts/windows_paired_tests.rs"]
+mod windows_paired_tests;

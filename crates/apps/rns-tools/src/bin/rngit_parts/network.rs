@@ -273,11 +273,6 @@ async fn serve_with_intervals(
     }
 }
 
-#[cfg(test)]
-mod periodic_cleanup_tests {
-    include!("periodic_cleanup_tests.rs");
-}
-
 include!("page_link_cleanup.rs");
 
 async fn process_request(
@@ -492,4 +487,9 @@ async fn send_response(
 
 fn address_array(value: &AddressHash) -> [u8; 16] {
     value.as_slice().try_into().unwrap_or(NULL_IDENTITY)
+}
+
+#[cfg(test)]
+mod periodic_cleanup_tests {
+    include!("periodic_cleanup_tests.rs");
 }
