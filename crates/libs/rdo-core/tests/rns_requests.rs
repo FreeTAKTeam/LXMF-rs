@@ -76,7 +76,9 @@ impl Pair {
         self.genesis.object
     }
     fn commits(&self) -> usize {
-        self.service.owners().lock().expect("owners")[&self.object()].history().len()
+        let owner = self.service.owner(&self.object()).expect("owner");
+        let owner = owner.lock().expect("lock");
+        owner.history().len()
     }
     async fn call(&self, request: &Request) -> rdo_core::Result<OpResult> {
         call(&self.client, &self.link, request, TIMEOUT).await

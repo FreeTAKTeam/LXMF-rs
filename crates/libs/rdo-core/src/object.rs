@@ -3,11 +3,14 @@
 //! The Destination name is always `rdo.object`, so one key gives exactly one
 //! RDO ID and two objects cannot share a key.
 
+use std::sync::Arc;
+
 use crate::error::{RdoError, Result};
 use crate::identity::{destination_hash, Destination, PublicIdentity, SigningIdentity};
 use crate::lookup::APP_NAME;
 use crate::owner::Owner;
 use crate::revision::Revision;
+use crate::store::{MemoryStore, OwnerStore};
 
 /// The only aspect after the app name [`APP_NAME`].
 pub const OBJECT_ASPECT: &str = "object";
@@ -74,12 +77,28 @@ pub fn verify_announce(raw: &[u8], wanted: &Destination) -> Result<ObjectIdentit
     bind(announce.key, &announce.advertised, wanted)
 }
 
+/// Binding v2 owners. Every revision must name the Destination of `identity`,
+/// so one Identity cannot own a second object.
 impl Owner {
-    /// The owner of a binding v2 object. Every revision must name the
-    /// Destination of `identity`, so one Identity cannot own a second object.
+    /// Keeps history and replay records in memory, like [`Owner::new`].
     pub fn for_object(identity: SigningIdentity, history: Vec<Revision>) -> Result<Self> {
+        Self::create_object(identity, history, Arc::new(MemoryStore::default()))
+    }
+
+    /// [`Owner::create`] for a binding v2 object.
+    pub fn create_object(
+        identity: SigningIdentity,
+        history: Vec<Revision>,
+        store: Arc<dyn OwnerStore>,
+    ) -> Result<Self> {
         let object = ObjectIdentity::new(identity.public());
         history.iter().try_for_each(|revision| object.check_object(revision))?;
-        Owner::new(identity, history)
+        Self::create(identity, history, store)
+    }
+
+    /// [`Owner::open`] for a binding v2 object, which its key already names.
+    pub fn open_object(identity: SigningIdentity, store: Arc<dyn OwnerStore>) -> Result<Self> {
+        let object = ObjectIdentity::new(identity.public()).destination();
+        Self::open(identity, &object, store)
     }
 }

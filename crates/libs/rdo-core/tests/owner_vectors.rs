@@ -2,10 +2,13 @@
 
 mod common;
 
+use std::sync::Arc;
+
 use common::*;
 use rdo_core::lookup::{announce_app_data, object_destination};
 use rdo_core::{
-    Destination, OpResult, Owner, Policy, PublicIdentity, RdoError, Request, Revision, Status,
+    Destination, OpResult, Owner, OwnerStore, Policy, PublicIdentity, RdoError, Request, Revision,
+    Status,
 };
 
 #[test]
@@ -64,9 +67,23 @@ fn invalid_revision_is_refused() {
 
 #[test]
 fn owner_operations_match_every_case() {
+    operations_match_every_case(in_memory);
+}
+
+#[cfg(feature = "sqlite")]
+#[test]
+fn owner_operations_match_every_case_in_sqlite() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    operations_match_every_case(in_sqlite(dir.path()));
+}
+
+fn operations_match_every_case(new_store: impl Fn(&str) -> Arc<dyn OwnerStore>) {
     let fixtures = fixtures();
-    let new_owner = |history| Owner::new(owner(&fixtures), history).expect("owner");
-    assert_eq!(check_operations(&fixtures, &owner(&fixtures).public(), new_owner), 6);
+    let create = |history, store| Owner::create(owner(&fixtures), history, store).expect("create");
+    let link: Destination = fixed(hex(&binding(&fixtures, "Property")["destination_hex"]));
+    let open = |store| Owner::open(owner(&fixtures), &link, store).expect("open");
+    let key = owner(&fixtures).public();
+    assert_eq!(check_operations(&fixtures, &key, new_store, create, open), 6);
 }
 
 #[test]

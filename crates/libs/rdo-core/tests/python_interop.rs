@@ -171,7 +171,8 @@ async fn rust_owner_python_client(object: NetObject) {
     assert_eq!(step("stale")["status"], Status::Stale as u64);
     assert_eq!(step("large")["packet"], false);
     assert_eq!(step("large")["status"], Status::Rejected as u64, "not a Property body");
-    assert_eq!(service.owners().lock().expect("owners")[&object.wanted].history().len(), 2);
+    let committed = service.owner(&object.wanted).expect("owner");
+    assert_eq!(committed.lock().expect("lock").history().len(), 2);
     if object.token.is_none() {
         let batch = step("batch");
         assert_eq!((&batch["answered"], &batch["nulls"]), (&Json::from(900), &Json::from(899)));

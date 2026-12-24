@@ -2696,6 +2696,7 @@ dependencies = [
  "reticulum-rs-core",
  "reticulum-rs-transport",
  "rmpv",
+ "rusqlite",
  "serde_json",
  "sha2 0.10.9",
  "tempfile",

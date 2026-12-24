@@ -12,14 +12,17 @@ description = "Reticulum Distributed Object (RDO) owner binding: codec, revision
 default = []
 # Raw announce validation, object resolution and the `/rdo/1/op` owner
 # service over reticulum-rs-transport Links.
-rns = ["dep:rns-core", "dep:rns-transport", "dep:tokio", "dep:rmpv", "dep:log"]
+rns = ["dep:rns-core", "dep:rns-transport", "dep:tokio", "dep:rmpv"]
+# Durable owner store: revisions and replay records in one SQLite database.
+sqlite = ["dep:rusqlite"]
 
 [dependencies]
 rns-core = { workspace = true, optional = true }
 rns-transport = { workspace = true, optional = true }
 tokio = { workspace = true, optional = true }
 rmpv = { workspace = true, optional = true }
-log = { workspace = true, optional = true }
+log.workspace = true
+rusqlite = { workspace = true, optional = true }
 ed25519-dalek = { workspace = true, features = ["rand_core"] }
 sha2.workspace = true
 x25519-dalek = { workspace = true, features = ["static_secrets"] }
@@ -55,6 +58,18 @@ required-features = ["rns"]
 [[test]]
 name = "rns_multi_hop_lookup"
 required-features = ["rns"]
+
+[[test]]
+name = "rns_owner_store"
+required-features = ["rns"]
+
+[[test]]
+name = "owner_sqlite"
+required-features = ["sqlite"]
+
+[[example]]
+name = "owner_commits"
+required-features = ["sqlite"]
 
 [lints]
 workspace = true

@@ -34,7 +34,8 @@ publication records are now verified by `rdo_core::Revision`.
 | `object` | Binding v2. `ObjectIdentity` derives the Destination from the object's key. `bind` and, with feature `rns`, `verify_announce` require the announced key to rebuild both the advertised and the requested Destination. `ObjectIdentity::verify_revision` and `Owner::for_object` refuse a revision about any other object, so one Identity cannot own two. |
 | `lookup` | Legacy binding v1. `rdo.object.<hex token>` derivation, the 19-byte `CBOR([1, token])` announce payload, and `bind`: the signed token and public Identity must rebuild both the advertised and the requested Destination. With feature `rns`, `verify_announce` validates a raw RNS announce packet first. |
 | `revision` | `[1, object, parent, type, body, signature]`: sign, verify, revision ID over the signed bytes, successor rule, Property/Relationship body structure. |
-| `owner` | `/rdo/1/op` READ and PROPOSE. NOT_AUTHORIZED before anything is disclosed, replay keyed by (initiator, request ID) with exact-byte retries, conflicting reuse REJECTED, 1–300 s freshness, STALE with the current head, only the owner signs successors. The caller supplies a `Policy`, which decides by (initiator, object, read or propose). The object is the one the Link reaches, never the one named in the request. |
+| `owner` | `/rdo/1/op` READ and PROPOSE. NOT_AUTHORIZED before anything is disclosed, replay keyed by (initiator, object, request ID) with exact-byte retries, conflicting reuse REJECTED, 1–300 s freshness, STALE with the current head, only the owner signs successors. The caller supplies a `Policy`, which decides by (initiator, object, read or propose). The object is the one the Link reaches, never the one named in the request. |
+| `store` | What an owner keeps, behind the `OwnerStore` trait. `MemoryStore` is the default; `SqliteStore` (feature `sqlite`) survives a restart. See [Owner state](#owner-state). |
 | `record` | Binding v2. `Record` is `[1, public_key, revision]`. `Record::accept` requires the key to derive the requested object, the revision to name it, and that key to have signed it. `Revision::compare_offer` applies the successor rule for a receiver that already holds a head. |
 | `batch` | Binding v2. The `/rdo/1/batch` request and result, the node's `answer` (read policy per object, stop at 64 KiB) and the requester's `check_result`. |
 | `rns::object` (feature `rns`) | Binding v2 on the network: `register`, `resolve` (starting from only the Destination) and `open_link` (identified Link to a resolved or cached object). |
@@ -95,6 +96,55 @@ timeout set for the test, because a Link does not report a lost TCP peer.
 cargo run --release -p rdo-core --features rns --example record_fetch
 ```
 
+## Owner state
+
+`Owner::new` keeps history and replay records in memory. `Owner::create`
+publishes a chain to an `OwnerStore`, and `Owner::open` loads it again:
+
+```rust
+let store = Arc::new(SqliteStore::open("rdo.db")?); // many objects, one file
+Owner::create_object(key, vec![genesis], store.clone())?; // once per object
+let owner = Owner::open_object(key_again, store)?;        // after every restart
+```
+
+These are for binding v2 and refuse a revision about any object but the one the
+key derives. A legacy v1 owner uses `Owner::create` and `Owner::open`, and
+`Owner::for_object` is the in-memory form for v2.
+
+**Object private keys are not stored.** The database holds signed revisions and
+replay records only. With one key per object, storing, encrypting and backing
+up those keys stays with the application. An object whose key is lost cannot be
+opened or changed again, even with its database.
+
+- **One transaction.** The store compares the head, appends the revision and
+  adds the replay record together. The result leaves the owner only after that
+  transaction is durable. `SqliteStore` uses WAL with `synchronous=FULL`: SQLite
+  syncs the log once per commit. (`NORMAL` could lose the last commits on power
+  loss.) WAL needs a local disk.
+- **Every admitted request is recorded**, READ included, so a READ also costs
+  one commit: the binding stores request and result through expiry and makes no
+  exception for READ. It also means that every result is checked against the stored
+  head: a second `Owner` on the same database cannot commit on an old head or
+  answer READ from one. It loads the chain again and answers STALE.
+- **A failed commit answers ERROR** and is logged. Nothing changes in memory
+  and the result is not retained, because it could not be. REJECTED would say
+  that the owner decided. An identical retry either commits, or finds in the
+  store that the first attempt reached the disk.
+- **Replay records are bounded** (`ReplayLimits`): 8 MiB per initiator and 64 MiB
+  per store of unexpired records, counted as request bytes plus 256. At the bound
+  new work gets ERROR until records expire, at most 300 s later. Retained
+  results still answer.
+- **Requests outside their lifetime** (expired, or more than 300 s ahead) and
+  requests that name another object get REJECTED without a record.
+- **Loading verifies** every signature and link, and that the chain ends at the
+  recorded head. A missing or altered row is an error.
+- `OwnerService` runs each request on a blocking thread, one at a time per
+  object and up to 32 at once. SQLite has one writer, so commits of different
+  objects in one database queue for it.
+
+`cargo run --release -p rdo-core --features sqlite --example owner_commits [DIR]`
+measures commits per second on a disk and database bytes per revision and object.
+
 ## Evidence
 
 - `tests/object_vectors.rs` and `tests/object_lookup_vectors.rs`: the binding v2
@@ -114,7 +164,15 @@ cargo run --release -p rdo-core --features rns --example record_fetch
   operation cases (read, apply, foreign mutation, stale, identical and
   conflicting retry) reproduce the exact result bytes and commit counts. A
   grant for one object gives nothing on another, and naming that other object
-  does not reveal the grant.
+  does not reveal the grant. The operation cases of both bindings run against
+  both stores, with the owner reopened before each retry.
+- `tests/owner_sqlite.rs` (`--features sqlite`): lost response and restart,
+  commits that fail before or after the disk has them, a transaction aborted at
+  its last write, an owner process killed while committing, two owners on one
+  database, missing and altered rows, replay expiry and bounds. Loss of power is
+  not tested.
+- `tests/rns_owner_store.rs` (`--features rns`): while one object's commit waits
+  for its disk, another object answers and the runtime keeps running.
 - `tests/lookup_vectors.rs` (`--features rns`): the seven raw v1 announce packets
   bind to their owner; the five negative lookups are refused.
 - `tests/rns_multi_hop_lookup.rs`: four unannounced objects looked up together
@@ -151,7 +209,8 @@ RETICULUM_PY_REPO=../Reticulum cargo test -p rdo-core --all-features \
 
 - Announces stamped to the stock cost of 25.0 against an enforcing peer in the
   RDO network test ([#768](https://github.com/FreeTAKTeam/LXMF-rs/issues/768)).
-- Owner replay and history are in memory; a durable store and the
-  lost-response-after-restart case belong to the embedding application.
+- The lost-response retry after a restart is tested on the owner, not yet over
+  a network with two processes.
+- Each owner keeps its whole history in memory as well as in the store.
 - Text items are capped at 1 KiB (the RPP limit); RDO itself only caps the
   whole revision at 48 KiB.

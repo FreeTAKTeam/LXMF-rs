@@ -41,7 +41,7 @@ pub trait RecordSource: Send + Sync {
 /// record, so its owner supplies none.
 impl RecordSource for OwnerService {
     fn record(&self, object: &Destination) -> Result<Option<Vec<u8>>> {
-        let record = lock(&self.owners).get(object).and_then(|owner| owner.record().ok());
+        let record = self.owner(object).and_then(|owner| lock(&owner).record().ok());
         Ok(record.map(|record| record.encode()))
     }
 }

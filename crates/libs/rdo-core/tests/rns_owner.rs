@@ -103,7 +103,7 @@ async fn owner_operations(object: NetObject) {
         .await
         .expect("reader read");
     let replica_bytes = replica.value.expect("signed revision");
-    assert_eq!(service.owners().lock().expect("owners")[&wanted].history().len(), 2);
+    assert_eq!(service.owner(&wanted).expect("owner").lock().expect("lock").history().len(), 2);
 
     // Offline replica: the owner's signature alone validates the cached copy.
     drop(service);
