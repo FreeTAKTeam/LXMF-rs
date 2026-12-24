@@ -12,7 +12,44 @@ opened and the memory figures agreed within a few percent. With the default
 limits, private mesh and 64 lookups in parallel, 6 of 1,000 were resolved in the
 first 5 seconds, so the misses are not an effect of the load.
 
-## Result
+## With #884: met with the default limits
+
+[#884](https://github.com/FreeTAKTeam/LXMF-rs/pull/884) makes relays queue a
+lookup that is over the announce budget instead of dropping it. Private mesh and
+default stamps then resolve 1,000 of 1,000 in every case, with `reticulumd`'s
+default limits, and no relay drops one:
+
+| Stamps | RTT | In parallel | Resolved | p50 / p95 / p99 / max, ms | Retried | Total s |
+|---|---|---:|---:|---|---:|---:|
+| off | 0 | 1 | 1,000 | 3.3 / 4.5 / 4.7 / 6.7 | 0 | 3.28 |
+| off | 0 | 16 | 1,000 | 43 / 44 / 44 / 45 | 0 | 2.68 |
+| off | 0 | 64 | 1,000 | 171 / 173 / 173 / 174 | 0 | 2.68 |
+| off | 0 | 256 | 1,000 | 670 / 671 / 672 / 2682 | 6 | 2.68 |
+| off | 50 | 1 | 1,000 | 55 / 55 / 56 / 59 | 0 | 54.82 |
+| off | 50 | 16 | 1,000 | 55 / 58 / 72 / 98 | 0 | 3.52 |
+| off | 50 | 64 | 1,000 | 171 / 174 / 200 / 226 | 0 | 2.74 |
+| off | 50 | 256 | 1,000 | 686 / 688 / 715 / 742 | 0 | 2.74 |
+| default | 0 | 1 | 1,000 | 5.5 / 17 / 25 / 56 | 0 | 7.56 |
+| default | 0 | 16 | 1,000 | 82 / 126 / 152 / 186 | 0 | 5.12 |
+| default | 0 | 64 | 1,000 | 322 / 432 / 554 / 566 | 0 | 5.11 |
+| default | 0 | 256 | 1,000 | 1280 / 2282 / 2502 / 2547 | 97 | 5.01 |
+| default | 50 | 1 | 1,000 | 58 / 69 / 77 / 92 | 0 | 59.53 |
+| default | 50 | 16 | 1,000 | 81 / 116 / 135 / 165 | 0 | 5.32 |
+| default | 50 | 64 | 1,000 | 303 / 437 / 560 / 600 | 0 | 4.89 |
+| default | 50 | 256 | 1,000 | 1242 / 2226 / 2426 / 2471 | 99 | 4.93 |
+
+- Resolve, Link and READ of 1,000 at 50 ms, 64 at a time: 2.8 seconds, target 10.
+- The 2% announce budget still holds and sets the pace: about 370 lookups a second
+  at the 10 Mbit/s TCP guess. A slow interface passes few: 140 in 60 seconds with
+  `bitrate = 62500`, and 3 with `bitrate = 1200`.
+- Nobody needs to open the three limits below any more, apart from someone who
+  wants the 1,000 in less than 3 seconds.
+- A stock Python relay on the way still drops what is over its budget.
+
+The machine was idle, and the case at 256 in parallel took 4 seconds with 44
+retries in another run. Everything below was measured without #884.
+
+## Result without #884
 
 The target is 1,000 of 1,000 in both stamp profiles.
 
