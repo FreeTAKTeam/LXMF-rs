@@ -6,11 +6,12 @@ use std::time::{Duration, Instant};
 
 use rdo_core::batch::Outcome;
 use rdo_core::{OpResult, Request};
+use tokio::task::JoinSet;
 
 use super::change::{commit, retyped, twin};
 use super::offers::{ends, spread, stays_gone, withdraw};
 use super::{batch, graph, yes_or, Run};
-use crate::call::{propose, random_id, Caller};
+use crate::call::{expires, propose, random_id, Caller};
 use crate::control::Command;
 use crate::manifest::{Id, Item, Kind, Persona};
 use crate::report::Report;
@@ -24,10 +25,14 @@ const DOWN: u64 = 40;
 const CATCH_UP: Duration = Duration::from_secs(120);
 const SPREAD: Duration = Duration::from_secs(40);
 /// How long a restarted node may take to be found again by relays that still
-/// know its old connection.
-const PATIENCE: Duration = Duration::from_secs(45);
+/// know its old connection. They need 6 seconds per hop to give up on it, and
+/// the client half a minute to try again. Behind a stock relay it needs a third
+/// try, after 62 seconds.
+const PATIENCE: Duration = Duration::from_secs(90);
 /// The same after the relays have forgotten it too.
 const RETURN: Duration = Duration::from_secs(120);
+/// For every object of that node, asked for at once. Each has a path of its own.
+const ALL_BACK: Duration = PATIENCE;
 
 /// Repeats `request` on new Links until it is answered.
 async fn retry(caller: &Caller, id: Id, request: &Request, limit: Duration) -> Res<OpResult> {
@@ -70,6 +75,7 @@ async fn after_restart(
     let expected = format!("within {} s", PATIENCE.as_secs());
     report.line(check, what, expected, observed, first.is_ok());
     if first.is_ok() {
+        all_back(run, report, check, owner).await;
         return first;
     }
     let restarted = run.restart_relays().await;
@@ -79,7 +85,26 @@ async fn after_restart(
          object then answered: {}",
         yes_or(&answer)
     ));
+    all_back(run, report, check, owner).await;
     answer
+}
+
+/// Reads everything that `owner` owns. Without this, a later check would be the
+/// first to use one of the old paths, and fail for that alone.
+async fn all_back(run: &Run, report: &mut Report, check: &'static str, owner: &str) {
+    let started = Instant::now();
+    let mut reads = JoinSet::new();
+    for item in run.manifest.items.iter().filter(|item| item.owner == owner) {
+        let (caller, id) = (run.patient(Persona::Editor), item.id);
+        reads.spawn(async move {
+            let request = Request::read(random_id(), id.0, expires());
+            retry(&caller, id, &request, ALL_BACK).await.is_ok().then(|| started.elapsed())
+        });
+    }
+    let all = reads.len();
+    let back: Vec<_> = reads.join_all().await.into_iter().flatten().collect();
+    report.equal(check, format!("all objects of {owner} found again"), all, back.len());
+    report.times("object of a restarted Twin found again", back);
 }
 
 pub async fn lost_answer(run: &Arc<Run>, report: &mut Report) {
@@ -186,7 +211,7 @@ async fn down(run: &Run, report: &mut Report) -> Res<()> {
     report.equal("9", "all of that while it was down", true, still_down);
 
     tokio::time::sleep(Duration::from_secs(DOWN).saturating_sub(since.elapsed())).await;
-    let request = Request::read(random_id(), objects[0].0, crate::call::expires());
+    let request = Request::read(random_id(), objects[0].0, expires());
     let back = after_restart(run, report, "9", &gone.name, (objects[0], &request)).await?;
     report.equal("9", "READ at the owner again", "Applied", format!("{:?}", back.status));
 

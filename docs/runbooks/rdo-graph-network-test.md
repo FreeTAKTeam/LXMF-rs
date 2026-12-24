@@ -140,8 +140,8 @@ sends a copy of each lookup to all its other connections. Far fewer copies than
 that mean that its 2% announce limit dropped the rest. After failures in 2, some
 in 10 follow from them, because the client compares with what it has read.
 
-"Found again" in 8 and 9 is expected to fail for now: see below. The checks after
-it still run, because the test then restarts its own relays.
+"Found again" in 8 and 9 needs a Fabric with #884. Without it both fail, and the
+test then restarts its own relays, so that the checks after it still run.
 
 **Send back** `quick.json`, `full.json`, the `.log` files, and for each run the
 options and a line on the connection (Wi-Fi, LTE, VPN, distance).
@@ -152,6 +152,37 @@ options and a line on the connection (Wi-Fi, LTE, VPN, distance).
 properties. RDO Draft 0.4 at `fb8e5d8`. The first run was the last one and had
 the machine to itself. The others shared it with up to three more runs, so their
 times are rough.
+
+### With #884
+
+#884 makes relays queue lookups that are over their announce budget, and give up on
+an unanswered Link request after 6 seconds per hop. Here with three Twins:
+
+| Run | Lines passed | Resolve p50 / p99 ms | Link | READ | Lookup | Commit p50 |
+|---|---|---|---|---|---|---|
+| Defaults, no stamps | 69 of 69 | 2.8 / 1,154 | 3.6 / 7.1 | 4.3 / 9.0 | 7.5 / 16 | 2.1 |
+| Default stamps | 69 of 69 | 9.3 / 1,174 | 4.1 / 8.4 | 6.3 / 34 | 12 / 74 | 2.4 |
+| `relay-near` stock RNS 1.6.2, limits open | 68 of 68 | 11 / 1,022 | 7.8 / 18 | 9.5 / 24 | 15 / 69 | 1.9 |
+| `relay-far` stock RNS 1.6.2, limits open, 3 runs | 68 of 68 | 8.8 / 1,400 | 5.3 / 14 | 6.8 / 19 | 10 / 64 | 2.1 |
+| `relay-near` stock, default limits, `--quick --pace 500` | 47 of 49 | 9.2 / 1,270 | 2.0 / 3.8 | 2.3 / 7.7 | 2.5 / 31 | 2.0 |
+
+- All 400 objects of a restarted Twin are found again within 33 seconds, asked for
+  at once. Most of that is the client waiting for its first Link: each object has a
+  path of its own, so the first Link to each still fails once.
+- 64 lookups at once with the default limits, `--no-offers`: 1,200 of 1,200 found,
+  p99 170 ms, instead of 1,112. No relay dropped one.
+- **Behind a stock `relay-far` a restarted Twin can take one more try:** 62 seconds
+  instead of 31, for one of the two Twins in each of three runs. The test allows
+  90 for that reason. It allowed 45 before #884.
+- **A stock relay still drops lookups that are over its budget.** With the default
+  limits and a stock `relay-near`, two lookups a second found 161 of 165 objects,
+  and 64 at once 1 of 1,008, as before. Give the stock relay a higher
+  `announce_cap` or `bitrate`, or pace the client.
+
+### Before #884
+
+These runs did not yet read every object of a restarted Twin, so they have two
+lines less.
 
 | Run | Lines passed | Resolve p50 / p99 ms | Link | READ | Lookup | Commit p50 |
 |---|---|---|---|---|---|---|
@@ -165,7 +196,7 @@ times are rough.
 | `relay-far` stock RNS 1.6.2, limits open, `--quick` | 49 of 49 | 50 / 1,042 | 4.2 / 8.4 | 4.7 / 10 | 8.8 / 60 | 1.9 |
 
 - The two failures in every full run are the same: **a restarted Twin is not
-  found again within 45 seconds.** `relay-near` keeps the path to the old
+  found again within the 45 seconds then allowed.** `relay-near` keeps the path to the old
   connection until the Link request it passed on expires, after 600 seconds; stock
   Reticulum waits 6 seconds per hop. In a run that waited, the object came back after 648
   seconds. By then the lost request had expired, and its retry was REJECTED instead

@@ -84,13 +84,13 @@ impl Report {
 
     pub fn print_summary(&self) {
         println!(
-            "\n{:<34}{:>6}{:>10}{:>10}{:>10}{:>10}",
+            "\n{:<40}{:>6}{:>10}{:>10}{:>10}{:>10}",
             "ms", "count", "p50", "p95", "p99", "max"
         );
         for (what, times) in &self.times {
             let at = |percent| percentile(times, percent).map_or("-".into(), |t| format!("{t:.1}"));
             let (p50, p95, p99, max) = (at(50), at(95), at(99), at(100));
-            println!("{what:<34}{:>6}{p50:>10}{p95:>10}{p99:>10}{max:>10}", times.len());
+            println!("{what:<40}{:>6}{p50:>10}{p95:>10}{p99:>10}{max:>10}", times.len());
         }
         if !self.notes.is_empty() {
             println!();
