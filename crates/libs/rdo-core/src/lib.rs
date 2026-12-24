@@ -11,12 +11,14 @@
 //! RPP. Both use the same [`revision`] and [`owner`] operations, but an object
 //! has a different RDO ID under each.
 
+pub mod batch;
 pub mod cbor;
 pub mod error;
 pub mod identity;
 pub mod lookup;
 pub mod object;
 pub mod owner;
+pub mod record;
 pub mod revision;
 #[cfg(feature = "rns")]
 pub mod rns;
@@ -26,4 +28,5 @@ pub use identity::{Destination, Digest, PublicIdentity, SigningIdentity};
 pub use lookup::{object_destination, ObjectBinding, Token};
 pub use object::ObjectIdentity;
 pub use owner::{Op, OpResult, Owner, Policy, Request, Status};
+pub use record::{Offered, Record};
 pub use revision::Revision;
