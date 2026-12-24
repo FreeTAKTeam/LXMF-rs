@@ -4088,11 +4088,45 @@ batched onto it until the discovery expires (30 seconds by default). RNS 1.6.2
 swallows such retries for 15 seconds, so this goes further than the reference.
 Requesters keep waiting, so an announce still answers them. A request sent on
 some interfaces but over budget on others is still not repeated on the
-latter before it expires, as upstream. Over-budget requests are dropped and
-not queued, so a large burst through a relay needs several client retries.
+latter before it expires, as upstream. Over-budget requests were dropped
+until the queue described under the next heading.
 
 One interface may have at most 1,024 unanswered lookups waiting, and a stamped
 RNS 1.6 path request (64 bytes) no longer counts as a protocol violation.
+
+## Queued lookups and shorter waits at relays (#858, 2026-12-24)
+
+A relayed path request that is over an interface's announce budget now waits
+for that budget. RNS 1.6.2 drops it, and so did Rust. A drop at the second relay
+cost 30 seconds, because the first one ignored retries meanwhile. With the
+defaults of `reticulumd` on loopback TCP, two relays resolved 16 to 205 of 1,000
+unannounced destinations in a minute; now they resolve all of them in 3 seconds.
+
+What an interface sends does not grow: lookups and announces still share
+`announce_cap`, 2% of `bitrate`. The limits on waiting are:
+
+| Limit | Value | Reason |
+|---|---|---|
+| Time | A lookup waits only if its turn comes within the path request timeout, 30 s, or more on a very slow medium | Nobody waits for the answer after that. This is what limits radio: at 1,200 bit/s one lookup waits, at 62.5 kbit/s about 70, at 10 Mbit/s as many as the next limit allows |
+| Number | 1,024 lookups for each requesting interface | As many as may be unanswered. One needs about 0.6 kB, shared by all interfaces it waits on |
+| Fairness | Requesting interfaces take turns, and so do lookups and announces | A flood from one neighbour delays only its own lookups |
+
+A lookup that has no room is dropped as before and its next retry is let
+through. One that is answered or expires while it waits is not sent. Egress
+control (`ec_pr_freq`) also holds for waiting lookups, and ingress control is
+unchanged. A worker sends each lookup when the budget allows it instead of at
+the next announce tick, a second later. Library callers get the queue with
+`InterfaceManager::relay_path_request`.
+
+A relay now waits for the proof of a Link request as long as Python does: six
+seconds for each hop left, plus the time of one packet on the outgoing
+interface. It was 600 seconds, checked every 90. Until then the relay kept the
+path to a destination that had restarted elsewhere. The link table is checked
+every second. `set_link_proof_timeout_secs` still fixes the wait, and a request
+handed to a shared instance, whose distance is unknown, still waits 600 seconds.
+
+Known limit, as upstream: each destination has a path of its own, so the first
+Link to each destination of a restarted node can still time out.
 
 ## TCP_NODELAY on plain TCP (#861, 2026-12-23)
 

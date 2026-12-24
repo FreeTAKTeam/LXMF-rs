@@ -10,6 +10,7 @@ impl InterfaceManager {
             ifaces: Vec::new(),
             worker_tasks: std::collections::HashMap::new(),
             packet_signals: crate::transport::PacketSignalCache::default(),
+            path_request_queued: Arc::default(),
         }
     }
 
@@ -97,6 +98,7 @@ impl InterfaceManager {
             gravity: 0,
             outgoing: true,
             announce_queue: VecDeque::new(),
+            path_request_queue: PathRequestQueue::default(),
             announce_allowed_at: Instant::now(),
             announce_bitrate_bps: DEFAULT_IFACE_BITRATE_BPS,
             announce_cap_percent: DEFAULT_ANNOUNCE_CAP_PERCENT,
@@ -365,6 +367,7 @@ impl InterfaceManager {
             gravity,
             outgoing: host_iface.outgoing,
             announce_queue: VecDeque::new(),
+            path_request_queue: PathRequestQueue::default(),
             announce_allowed_at: Instant::now(),
             announce_bitrate_bps: host_iface.announce_bitrate_bps,
             announce_cap_percent: host_iface.announce_cap_percent,
@@ -450,49 +453,5 @@ impl InterfaceManager {
         let next = iface.announce_queue.remove(index).map(|entry| Arc::unwrap_or_clone(entry.message));
         release_sparse_announce_capacity(&mut iface.announce_queue);
         next
-    }
-
-    fn outgoing_pr_frequency(iface: &mut LocalInterface, now: Instant) -> f64 {
-        while let Some(oldest) = iface.outgoing_pr_history.front().copied() {
-            if now.duration_since(oldest) > OUTGOING_PR_FREQ_DECAY {
-                iface.outgoing_pr_history.pop_front();
-            } else {
-                break;
-            }
-        }
-
-        let Some(oldest) = iface.outgoing_pr_history.front().copied() else {
-            return 0.0;
-        };
-        let span = now.duration_since(oldest);
-        if span.is_zero() {
-            0.0
-        } else {
-            iface.outgoing_pr_history.len() as f64 / span.as_secs_f64()
-        }
-    }
-
-    fn should_egress_limit_pr(iface: &mut LocalInterface, now: Instant) -> bool {
-        // RNS 1.5.2 deliberately leaves the local shared-instance carrier
-        // outside Backbone ingress/egress dataplane control. The shared
-        // instance already owns admission and pacing for that socket; adding
-        // a second limiter here can unnecessarily throttle local clients.
-        if iface.is_shared_instance || iface.shared_config.egress_control != Some(true) {
-            return false;
-        }
-        let threshold = iface
-            .shared_config
-            .ec_pr_freq
-            .filter(|value| value.is_finite() && *value >= 0.0)
-            .unwrap_or(DEFAULT_EGRESS_PR_FREQ_HZ);
-        Self::outgoing_pr_frequency(iface, now) > threshold
-            && iface.outgoing_pr_history.len() >= OUTGOING_PR_MIN_LIMIT_SAMPLES
-    }
-
-    fn record_outgoing_pr(iface: &mut LocalInterface, now: Instant) {
-        iface.outgoing_pr_history.push_back(now);
-        while iface.outgoing_pr_history.len() > OUTGOING_PR_FREQ_SAMPLES {
-            iface.outgoing_pr_history.pop_front();
-        }
     }
 }
