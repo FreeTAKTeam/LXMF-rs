@@ -117,8 +117,7 @@ fn a_new_resource_starts_from_the_window_the_last_one_earned() {
         name: DestinationName::new("lxmf", "resource"),
     };
     let (tx, _) = tokio::sync::broadcast::channel(1);
-    let mut link = Link::new(destination, tx);
-    link.request();
+    let mut link = Link::new_in_session(destination, tx);
     let mut manager = ResourceManager::new_with_config(Duration::from_secs(1), 2);
 
     // Stand in for a previous resource on this link having finished at 24.
@@ -155,8 +154,7 @@ fn a_carried_window_may_start_above_the_new_resources_ceiling() {
         name: DestinationName::new("lxmf", "resource"),
     };
     let (tx, _) = tokio::sync::broadcast::channel(1);
-    let mut link = Link::new(destination, tx);
-    link.request();
+    let mut link = Link::new_in_session(destination, tx);
     let mut manager = ResourceManager::new_with_config(Duration::from_secs(1), 2);
 
     manager.link_stats.entry(*link.id()).or_insert_with(LinkStats::new).last_window =

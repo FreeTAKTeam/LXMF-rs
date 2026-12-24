@@ -114,6 +114,8 @@ async fn issue_858_a_request_no_interface_sent_does_not_swallow_the_retry() {
     let identity = PrivateIdentity::new_from_rand(OsRng);
     let mut config = TransportConfig::new("unsent-relay", &identity, true);
     config.set_retransmit(true);
+    // Shorter than the wait for the budget below, so nothing is queued.
+    config.set_path_request_timeout_secs(1);
     let transport = Transport::new(config);
     let (mut target, requester) = {
         let manager = transport.iface_manager();
@@ -149,6 +151,37 @@ async fn issue_858_a_request_no_interface_sent_does_not_swallow_the_retry() {
     tokio::time::sleep(Duration::from_millis(3_000)).await;
     receive_request(&transport, requester, &second).await;
     target.tx_channel.try_recv().expect("the retry is relayed once the budget allows it");
+}
+
+#[tokio::test]
+async fn a_lookup_over_budget_is_relayed_without_a_retry() {
+    let identity = PrivateIdentity::new_from_rand(OsRng);
+    let mut config = TransportConfig::new("queueing-relay", &identity, true);
+    config.set_retransmit(true);
+    let transport = Transport::new(config);
+    let (mut target, requester) = {
+        let manager = transport.iface_manager();
+        let mut manager = manager.lock().await;
+        let target = manager.new_channel(16);
+        let requester = *manager.new_channel(16).address();
+        assert!(manager.try_set_shared_config(requester, recursive()).expect("plain config"));
+        // About 210 ms of this interface's budget for each lookup.
+        assert!(manager.set_announce_pacing(*target.address(), 125_000, 2));
+        (target, requester)
+    };
+    let started = std::time::Instant::now();
+    let lookups: Vec<_> = (0..4).map(|_| AddressHash::new_from_rand(OsRng)).collect();
+    for destination in &lookups {
+        receive_request(&transport, requester, destination).await;
+    }
+    for destination in &lookups {
+        let relayed = timeout(Duration::from_secs(2), target.tx_channel.recv())
+            .await
+            .expect("each lookup leaves in turn")
+            .expect("tx channel open");
+        assert_eq!(&relayed.packet.data.as_slice()[..16], destination.as_slice());
+    }
+    assert!(started.elapsed() >= Duration::from_millis(600), "the budget still holds");
 }
 
 #[tokio::test]

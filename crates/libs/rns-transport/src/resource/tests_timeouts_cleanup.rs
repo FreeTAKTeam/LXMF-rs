@@ -8,8 +8,7 @@ fn resource_manager_removes_link_scoped_state_on_link_close() {
         name: DestinationName::new("lxmf", "resource"),
     };
     let (tx, _) = tokio::sync::broadcast::channel(1);
-    let mut link = Link::new(destination, tx);
-    link.request();
+    let mut link = Link::new_in_session(destination, tx);
 
     let mut manager = ResourceManager::new_with_config(Duration::from_secs(1), 2);
     let (resource_hash, _) =
@@ -60,8 +59,7 @@ fn resource_manager_exhausts_missing_fragment_retries_after_partial_progress() {
         name: DestinationName::new("lxmf", "resource"),
     };
     let (tx, _) = tokio::sync::broadcast::channel(1);
-    let mut link = Link::new(destination, tx);
-    link.request();
+    let mut link = Link::new_in_session(destination, tx);
 
     let parts = [b"received-part".as_slice(), b"missing-part".as_slice()];
     let random_hash = [0x6D; RANDOM_HASH_SIZE];
@@ -131,8 +129,7 @@ fn resource_receiver_slides_window_without_redundant_requests() {
         name: DestinationName::new("lxmf", "resource"),
     };
     let (tx, _) = tokio::sync::broadcast::channel(1);
-    let mut link = Link::new(destination, tx);
-    link.request();
+    let mut link = Link::new_in_session(destination, tx);
 
     let mut manager = ResourceManager::new();
 

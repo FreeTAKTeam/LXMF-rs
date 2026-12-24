@@ -1,4 +1,6 @@
 impl InterfaceManager {
+    /// Sends the announces and relayed lookups that each interface's announce
+    /// budget now allows.
     pub async fn release_queued_announces(&mut self) -> TxDispatchTrace {
         self.cleanup();
         let mut trace = TxDispatchTrace::default();
@@ -9,7 +11,7 @@ impl InterfaceManager {
             if iface.stop.is_cancelled()
                 || !iface.outgoing
                 || iface.is_shared_instance
-                || iface.announce_queue.is_empty()
+                || (iface.announce_queue.is_empty() && iface.path_request_queue.is_empty())
                 || now < iface.announce_allowed_at
             {
                 continue;
@@ -22,12 +24,14 @@ impl InterfaceManager {
                 iface.announce_allowed_at.max(now.checked_sub(ANNOUNCE_RELEASE_MAX_CREDIT).unwrap_or(now));
             // One expiry sweep per tick, not one per released announce.
             Self::expire_queued_announces(iface, now);
+            iface.path_request_queue.expire(now);
             // Stop before the tx channel is full: a full channel drops broadcasts.
             while deadline <= now && iface.tx_send.capacity() > 0 {
-                let Some(message) = Self::take_next_announce(iface) else {
+                let Some((message, is_path_request)) = Self::take_next_paced(iface, now) else {
                     break;
                 };
                 let wire_len = packet_wire_len_for_dispatch(&message);
+                let packet_type = message.packet.header.packet_type;
 
                 trace.matched_ifaces += 1;
                 deadline += announce_wait(
@@ -39,11 +43,14 @@ impl InterfaceManager {
                 match Self::send_to_iface(iface, message) {
                     TxIfaceSendResult::Sent => {
                         trace.sent_ifaces += 1;
+                        if is_path_request {
+                            Self::record_outgoing_pr(iface, now);
+                        }
                         if let Some(wire_len) = wire_len {
                             Self::record_outbound_traffic(
                                 iface,
-                                PacketType::Announce,
-                                false,
+                                packet_type,
+                                is_path_request,
                                 wire_len,
                                 now,
                             );

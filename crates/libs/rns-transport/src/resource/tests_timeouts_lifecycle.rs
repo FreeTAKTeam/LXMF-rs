@@ -11,7 +11,7 @@ fn resource_sender_emits_outbound_failed_when_status_is_failed() {
         name: DestinationName::new("lxmf", "resource"),
     };
     let (tx, _) = tokio::sync::broadcast::channel(1);
-    let link = Link::new(destination, tx);
+    let link = Link::new_in_session(destination, tx);
 
     let mut manager = ResourceManager::new_with_config(Duration::from_secs(1), 2);
     let (resource_hash, _) =
@@ -44,8 +44,7 @@ fn resource_manager_link_close_allows_later_resource_on_new_link() {
         name: DestinationName::new("lxmf", "resource"),
     };
     let (tx, _) = tokio::sync::broadcast::channel(1);
-    let mut first_link = Link::new(destination, tx.clone());
-    first_link.request();
+    let mut first_link = Link::new_in_session(destination, tx.clone());
 
     let mut manager = ResourceManager::new_with_config(Duration::from_secs(1), 2);
     // Random, not a repeated byte — see `resource_manager_times_out_
@@ -78,8 +77,7 @@ fn resource_manager_link_close_allows_later_resource_on_new_link() {
     let _ = manager.handle_packet(&incoming_packet, &mut first_link);
     manager.remove_link_state(*first_link.id());
 
-    let mut second_link = Link::new(destination, tx);
-    second_link.request();
+    let mut second_link = Link::new_in_session(destination, tx);
     let mut second_payload = vec![0u8; PACKET_MDU + 24];
     OsRng.fill_bytes(&mut second_payload);
     let (second_hash, _) = manager.start_send(&second_link, second_payload, None).expect("second send");

@@ -46,3 +46,19 @@ pub(super) async fn handle_link_table_cleanup<'a>(mut handler: MutexGuard<'a, Tr
         handler.request_path(&destination, blocked_if, None).await;
     }
 }
+
+/// Once a second, as Python checks its links: until this has run, a relay goes
+/// on sending Link requests along a path that no longer answers.
+async fn run_link_table_cleanup(
+    handler: Arc<Mutex<TransportHandler>>,
+    cancel: tokio_util::sync::CancellationToken,
+) {
+    loop {
+        tokio::select! {
+            _ = cancel.cancelled() => break,
+            _ = time::sleep(INTERVAL_LINKS_CHECK) => {
+                handle_link_table_cleanup(handler.lock().await).await;
+            }
+        }
+    }
+}

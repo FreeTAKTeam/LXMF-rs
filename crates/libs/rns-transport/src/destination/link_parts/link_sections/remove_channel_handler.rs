@@ -310,23 +310,25 @@ impl Link {
         }
     }
 
-    pub fn encrypt<'a>(&self, text: &[u8], out_buf: &'a mut [u8]) -> Result<&'a [u8], RnsError> {
-        if let Some(session_cipher) = &self.session_cipher {
-            let token = session_cipher.encrypt(OsRng, PlainText::from(text), out_buf)?;
-            Ok(token.as_bytes())
-        } else {
-            self.priv_identity.encrypt(OsRng, text, &self.derived_key, out_buf)
-        }
+    /// The session's cipher. A Link has one from its handshake until it closes;
+    /// outside that time nothing may be encrypted or accepted.
+    pub(crate) fn session_cipher(&self) -> Result<&CachedFernet, RnsError> {
+        self.session_cipher.as_ref().ok_or(RnsError::ConnectionError)
     }
 
+    /// Fails with [`RnsError::ConnectionError`] before the handshake and after
+    /// the Link has closed, as `RNS.Link.encrypt` raises.
+    pub fn encrypt<'a>(&self, text: &[u8], out_buf: &'a mut [u8]) -> Result<&'a [u8], RnsError> {
+        let token = self.session_cipher()?.encrypt(OsRng, PlainText::from(text), out_buf)?;
+        Ok(token.as_bytes())
+    }
+
+    /// Fails like [`Self::encrypt`] when the Link has no session.
     pub fn decrypt<'a>(&self, text: &[u8], out_buf: &'a mut [u8]) -> Result<&'a [u8], RnsError> {
-        if let Some(session_cipher) = &self.session_cipher {
-            let verified = session_cipher.verify(Token::from(text))?;
-            let plain_text = session_cipher.decrypt(verified, out_buf)?;
-            Ok(plain_text.as_bytes())
-        } else {
-            self.priv_identity.decrypt(OsRng, text, &self.derived_key, out_buf)
-        }
+        let session_cipher = self.session_cipher()?;
+        let verified = session_cipher.verify(Token::from(text))?;
+        let plain_text = session_cipher.decrypt(verified, out_buf)?;
+        Ok(plain_text.as_bytes())
     }
 
     pub fn destination(&self) -> &DestinationDesc {
@@ -358,6 +360,9 @@ impl Link {
         self.identified_peer_identity.as_ref()
     }
 
+    /// # Panics
+    ///
+    /// If the Link has no session yet, or none any more.
     pub fn create_rtt(&self) -> Packet {
         let rtt = self.rtt.as_secs_f32();
         let mut buf = Vec::new();
@@ -402,9 +407,9 @@ impl Link {
         self.status = LinkStatus::Handshake;
         self.peer_identity = peer_identity;
 
-        self.derived_key =
+        let derived_key =
             self.priv_identity.derive_key(&self.peer_identity.public_key, Some(self.id.as_slice()));
-        let key_bytes = self.derived_key.as_bytes();
+        let key_bytes = derived_key.as_bytes();
         let split = key_bytes.len() / 2;
         self.session_cipher =
             Some(CachedFernet::new_from_slices(&key_bytes[..split], &key_bytes[split..]));
