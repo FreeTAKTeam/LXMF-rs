@@ -14,7 +14,7 @@ publication records are now verified by `rdo_core::Revision`.
 |---|---|
 | `lookup` | `rdo.object.<hex token>` derivation, the 19-byte `CBOR([1, token])` announce payload, and `bind`: the signed token and public Identity must rebuild both the advertised and the requested Destination. With feature `rns`, `verify_announce` validates a raw RNS announce packet first. |
 | `revision` | `[1, object, parent, type, body, signature]`: sign, verify, revision ID over the signed bytes, successor rule, Property/Relationship body structure. |
-| `owner` | `/rdo/1/op` READ and PROPOSE. NOT_AUTHORIZED before anything is disclosed, replay keyed by (initiator, request ID) with exact-byte retries, conflicting reuse REJECTED, 1–300 s freshness, STALE with the current head, only the owner signs successors. The caller supplies a `Policy`. |
+| `owner` | `/rdo/1/op` READ and PROPOSE. NOT_AUTHORIZED before anything is disclosed, replay keyed by (initiator, request ID) with exact-byte retries, conflicting reuse REJECTED, 1–300 s freshness, STALE with the current head, only the owner signs successors. The caller supplies a `Policy`, which decides by (initiator, object, read or propose). The object is the one the Link reaches, never the one named in the request. |
 | `rns` (feature) | `register_object` (also sets the path-response app data), `resolve_object` (starting from only the Destination: path request, signed announce, binding), `open_object_link` (identified Link), `call`, and `OwnerService` serving every registered object. |
 
 ## Evidence
@@ -22,7 +22,9 @@ publication records are now verified by `rdo_core::Revision`.
 - `tests/owner_vectors.rs`: every binding Destination and announce payload;
   revisions verified and re-signed byte for byte; the invalid revision; all six
   operation cases (read, apply, foreign mutation, stale, identical and
-  conflicting retry) reproduce the exact result bytes and commit counts.
+  conflicting retry) reproduce the exact result bytes and commit counts. A
+  grant for one object gives nothing on another, and naming that other object
+  does not reveal the grant.
 - `tests/lookup_vectors.rs` (`--features rns`): the seven raw announce packets
   bind to their owner; the five negative lookups are refused.
 - `tests/rns_multi_hop_lookup.rs`: four unannounced objects looked up together

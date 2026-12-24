@@ -20,7 +20,7 @@ use rdo_core::rns::{
     call, open_object_link, public_identity, register_object, resolve_object, system_clock,
     OwnerService,
 };
-use rdo_core::{Owner, Policy, PublicIdentity, Request, Revision, Status};
+use rdo_core::{Destination, Owner, Policy, PublicIdentity, Request, Revision, Status};
 use rns_transport::identity::PrivateIdentity;
 use rns_transport::iface::tcp_client::TcpClient;
 use rns_transport::iface::tcp_server::TcpServer;
@@ -117,10 +117,10 @@ fn hex_string(bytes: &[u8]) -> String {
 struct EditorOnly(PublicIdentity);
 
 impl Policy for EditorOnly {
-    fn may_read(&self, who: &PublicIdentity) -> bool {
+    fn may_read(&self, who: &PublicIdentity, _object: &Destination) -> bool {
         *who == self.0
     }
-    fn may_propose(&self, who: &PublicIdentity) -> bool {
+    fn may_propose(&self, who: &PublicIdentity, _object: &Destination) -> bool {
         *who == self.0
     }
 }
