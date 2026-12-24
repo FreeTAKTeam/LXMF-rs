@@ -291,6 +291,10 @@ measures commits per second on a disk and database bytes per revision and object
   owners. One is changed, then withdrawn while a node is down, which learns of it
   after its restart. A forged record, a false owner statement and an unknown
   sender are refused.
+- `examples/graph_network`: three twins, a replica and a client as separate
+  processes over two relays, on one machine or several, with 1,200 objects,
+  nodes that are killed, and a stock Python relay. Commands and results are in the
+  [runbook](../runbooks/rdo-graph-network-test.md).
 - `tests/rns_records.rs`: an owner and a replica node over loopback TCP. The
   replica case uses the 500-byte RNS MTU and answers that stop at the size
   limit, refuses a record of another object, and continues on a new Link.
