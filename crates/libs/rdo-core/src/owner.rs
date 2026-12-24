@@ -17,7 +17,7 @@ pub const MAX_LIFETIME: u64 = 300;
 
 pub type RequestId = [u8; 16];
 
-/// RDO v1 result status.
+/// RDO result status.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Status {
     Applied = 0,
@@ -179,6 +179,9 @@ pub struct Owner {
 
 impl Owner {
     /// Starts from an accepted chain (genesis first), verifying every link.
+    ///
+    /// Legacy binding v1: one Identity may own many objects, so the object is
+    /// not compared with the key. Use [`Owner::for_object`] for binding v2.
     pub fn new(identity: SigningIdentity, history: Vec<Revision>) -> Result<Self> {
         let Some(genesis) = history.first() else {
             return Err(RdoError::InvalidRevision("history is empty"));

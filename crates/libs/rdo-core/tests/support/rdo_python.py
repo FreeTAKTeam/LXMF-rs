@@ -1,8 +1,10 @@
-"""Python Reticulum side of the RDO owner binding v1 network gate.
+"""Python Reticulum side of the RDO network gate, binding v1 (legacy) and v2.
 
 Usage (RNS importable via PYTHONPATH):
   rdo_python.py owner  CONFIG_DIR OWNER_PRIVATE_HEX TOKEN_HEX GENESIS_HEX EDITOR_HASH_HEX
-  rdo_python.py client CONFIG_DIR CLIENT_PRIVATE_HEX DESTINATION_HEX OWNER_PUBLIC_HEX SUCCESSOR_BODY_HEX
+  rdo_python.py client CONFIG_DIR CLIENT_PRIVATE_HEX DESTINATION_HEX KEY_PUBLIC_HEX SUCCESSOR_BODY_HEX v1|v2
+
+TOKEN_HEX is `-` for binding v2, whose Destination has no token.
 
 The client starts with only the Destination. It prints one JSON line per
 step; the owner serves until killed.
@@ -103,9 +105,11 @@ def start(config_dir):
 def run_owner(config_dir, private_hex, token_hex, genesis_hex, editor_hash_hex):
     start(config_dir)
     identity = RNS.Identity.from_bytes(bytes.fromhex(private_hex))
-    token = bytes.fromhex(token_hex)
+    token = None if token_hex == "-" else bytes.fromhex(token_hex)
+    aspects = ["object"] if token is None else ["object", token.hex()]
+    app_data = None if token is None else enc([1, token])
     destination = RNS.Destination(
-        identity, RNS.Destination.IN, RNS.Destination.SINGLE, "rdo", "object", token.hex()
+        identity, RNS.Destination.IN, RNS.Destination.SINGLE, "rdo", *aspects
     )
     history = [bytes.fromhex(genesis_hex)]
     retained = {}
@@ -151,15 +155,17 @@ def run_owner(config_dir, private_hex, token_hex, genesis_hex, editor_hash_hex):
         retained[key] = (raw, out)
         return out
 
+    # A path response has to carry the v1 token as well.
+    destination.set_default_app_data(app_data)
     destination.register_request_handler(PATH, handler, RNS.Destination.ALLOW_ALL)
     emit(step="owner_ready", destination=destination.hash.hex())
     while True:
-        destination.announce(app_data=enc([1, token]))
+        destination.announce(app_data=app_data)
         time.sleep(1)
 
 
 # --- client ---------------------------------------------------------------
-def run_client(config_dir, private_hex, destination_hex, owner_public_hex, body_hex):
+def run_client(config_dir, private_hex, destination_hex, key_public_hex, body_hex, binding):
     start(config_dir)
     me = RNS.Identity.from_bytes(bytes.fromhex(private_hex))
     wanted = bytes.fromhex(destination_hex)
@@ -172,11 +178,16 @@ def run_client(config_dir, private_hex, destination_hex, owner_public_hex, body_
         time.sleep(0.2)
     owner = RNS.Identity.recall(wanted)
     app_data = RNS.Identity.recall_app_data(wanted)
-    version, token = dec(app_data)
-    assert version == 1 and len(token) == 16
-    out = RNS.Destination(owner, RNS.Destination.OUT, RNS.Destination.SINGLE, "rdo", "object", token.hex())
-    bound = out.hash == wanted and owner.get_public_key().hex() == owner_public_hex
-    emit(step="resolved", bound=bound, token=token.hex())
+    aspects = ["object"]
+    if binding == "v1":
+        version, token = dec(app_data)
+        assert version == 1 and len(token) == 16
+        aspects.append(token.hex())
+    else:
+        assert not app_data, "a v2 owner publishes no application payload"
+    out = RNS.Destination(owner, RNS.Destination.OUT, RNS.Destination.SINGLE, "rdo", *aspects)
+    bound = out.hash == wanted and owner.get_public_key().hex() == key_public_hex
+    emit(step="resolved", bound=bound)
     if not bound:
         return 1
 

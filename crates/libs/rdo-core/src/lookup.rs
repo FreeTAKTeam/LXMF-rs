@@ -1,4 +1,6 @@
-//! Object Destination derivation and signed-announce lookup.
+//! Legacy owner binding v1: many objects under one shared Identity, told apart
+//! by a token in the Destination name. Kept for RPP, which pins v1. New
+//! objects use [`crate::object`].
 
 use crate::cbor::{self, Value};
 use crate::error::{RdoError, Result};
@@ -68,23 +70,39 @@ pub fn bind(
 /// and binds it to the requested object Destination.
 #[cfg(feature = "rns")]
 pub fn verify_announce(raw: &[u8], wanted: &Destination) -> Result<ObjectBinding> {
-    use rns_core::destination::DestinationAnnounce;
-    use rns_core::packet::Packet;
+    let packet = parse_packet(raw)?;
+    let announce = validate_announce(&packet)?;
+    // shortcut: a stamped announce must have its stamp stripped by RNS before
+    // this point; raw stamped packets are not parsed here yet.
+    bind(announce.key, &announce.advertised, announce.app_data, wanted)
+}
 
-    let packet =
-        Packet::from_bytes(raw).map_err(|_| RdoError::InvalidBinding("not an RNS packet"))?;
-    let info = DestinationAnnounce::validate(&packet)
+/// What a signature-validated announce states, for either binding.
+#[cfg(feature = "rns")]
+pub(crate) struct ValidAnnounce<'a> {
+    pub key: PublicIdentity,
+    pub advertised: Destination,
+    pub app_data: &'a [u8],
+}
+
+#[cfg(feature = "rns")]
+pub(crate) fn parse_packet(raw: &[u8]) -> Result<rns_core::packet::Packet> {
+    rns_core::packet::Packet::from_bytes(raw)
+        .map_err(|_| RdoError::InvalidBinding("not an RNS packet"))
+}
+
+#[cfg(feature = "rns")]
+pub(crate) fn validate_announce(packet: &rns_core::packet::Packet) -> Result<ValidAnnounce<'_>> {
+    let info = rns_core::destination::DestinationAnnounce::validate(packet)
         .map_err(|_| RdoError::InvalidBinding("announce signature or Destination"))?;
     let identity = info.destination.desc.identity;
-    let mut public = [0u8; 64];
-    public[..32].copy_from_slice(identity.public_key_bytes());
-    public[32..].copy_from_slice(identity.verifying_key_bytes());
-    let advertised: Destination = packet
+    let mut key = [0u8; 64];
+    key[..32].copy_from_slice(identity.public_key_bytes());
+    key[32..].copy_from_slice(identity.verifying_key_bytes());
+    let advertised = packet
         .destination
         .as_slice()
         .try_into()
         .map_err(|_| RdoError::InvalidBinding("Destination length"))?;
-    // shortcut: a stamped announce must have its stamp stripped by RNS before
-    // this point; raw stamped packets are not parsed here yet.
-    bind(PublicIdentity(public), &advertised, info.app_data, wanted)
+    Ok(ValidAnnounce { key: PublicIdentity(key), advertised, app_data: info.app_data })
 }
