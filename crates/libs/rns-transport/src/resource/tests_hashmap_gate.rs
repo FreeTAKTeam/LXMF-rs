@@ -19,8 +19,7 @@ fn a_hashmap_update_reply_refreshes_the_exhaustion_gate() {
         name: DestinationName::new("lxmf", "resource"),
     };
     let (tx, _) = tokio::sync::broadcast::channel(1);
-    let mut link = Link::new(destination, tx);
-    link.request();
+    let mut link = Link::new_in_session(destination, tx);
     let mut manager = ResourceManager::new_with_config(Duration::from_secs(1), 2);
 
     // Two hashmap slots per segment over eight parts, so the map is still

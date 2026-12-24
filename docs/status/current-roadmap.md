@@ -4094,6 +4094,18 @@ until the queue described under the next heading.
 One interface may have at most 1,024 unanswered lookups waiting, and a stamped
 RNS 1.6 path request (64 bytes) no longer counts as a protocol violation.
 
+## Links without a session (2026-12-24)
+
+A Link has a session key from its handshake until it closes. Without one,
+`Link::encrypt` and `Link::decrypt` used to fall back to an empty key. They now
+return `RnsError::ConnectionError`, as `RNS.Link.encrypt` raises, so an answer
+that is ready after the other end closed its Link is not sent, and nothing is
+accepted on a Link that is pending or closed. `Transport::send_response` reports
+the error to the caller.
+
+`resource::build_resource_request_packet`, hidden from the documentation, now
+returns a `Result`.
+
 ## Queued lookups and shorter waits at relays (#858, 2026-12-24)
 
 A relayed path request that is over an interface's announce budget now waits
