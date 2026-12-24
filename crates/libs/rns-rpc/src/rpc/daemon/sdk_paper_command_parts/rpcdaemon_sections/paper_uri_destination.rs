@@ -366,7 +366,7 @@ impl RpcDaemon {
         let bytes_len = bridged_decode
             .as_ref()
             .and_then(|outcome| outcome.raw_lxmf_bytes.as_ref())
-            .map_or_else(|| parsed.uri.len(), Vec::len);
+            .map_or(parsed.uri.len(), Vec::len);
         let transient_id = parsed
             .transient_id
             .or_else(|| bridged_decode.as_ref().map(|outcome| outcome.transient_id.clone()))
