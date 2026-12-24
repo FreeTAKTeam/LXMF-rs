@@ -326,11 +326,20 @@ fn legacy_refill_state_without_floor_does_full_rescan_once() {
 
 #[test]
 fn priority_writer_lock_wait_stays_bounded_during_multi_page_refill() {
-    const WAIT_BOUND: std::time::Duration = std::time::Duration::from_millis(500);
+    // Fairness is counted in refill pages, not milliseconds: the time a write takes also
+    // includes page commits, WAL checkpoints and its own disk work, which a busy CI
+    // runner can stretch past any tight bound. A queued writer should wait for the page
+    // in progress; the margin covers late scheduling, out of ~157 pages in this pass.
+    const MAX_PAGES_PER_WRITE: u64 = 8;
+    // Only stops a broken fixture from hanging; nothing is measured against it.
+    const FIXTURE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+    fn refill_pages(store: &MessagesStore) -> u64 {
+        store.write_state.refill_metrics.pages_total.load(Ordering::Relaxed)
+    }
     fn wait_until(mut condition: impl FnMut() -> bool, context: &str) {
         let started = std::time::Instant::now();
         while !condition() {
-            assert!(started.elapsed() < WAIT_BOUND, "{context}");
+            assert!(started.elapsed() < FIXTURE_TIMEOUT, "{context}");
             std::thread::yield_now();
         }
     }
@@ -374,7 +383,7 @@ fn priority_writer_lock_wait_stays_bounded_during_multi_page_refill() {
                 // On fixture failure/disconnection, abort instead of parking a
                 // connection forever or panicking while its mutex is held.
                 page_ready_tx.send(()).is_err()
-                    || resume_page_rx.recv_timeout(WAIT_BOUND).is_err()
+                    || resume_page_rx.recv_timeout(FIXTURE_TIMEOUT).is_err()
             }))
         })
         .expect("install first-page rendezvous");
@@ -382,7 +391,7 @@ fn priority_writer_lock_wait_stays_bounded_during_multi_page_refill() {
     let refill = std::thread::spawn(move || {
         refill_store.mark_recent_propagation_unhandled_for_peer(peer, 50_000, u64::MAX).expect("refill")
     });
-    page_ready_rx.recv_timeout(WAIT_BOUND).expect("refill reached its first commit");
+    page_ready_rx.recv_timeout(FIXTURE_TIMEOUT).expect("refill reached its first commit");
 
     // Whichever holder wins the unfair mutex, the other remains a real pending
     // priority writer. Keep them queued until the page-boundary yield is recorded.
@@ -394,7 +403,7 @@ fn priority_writer_lock_wait_stays_bounded_during_multi_page_refill() {
         release_holders.push(release_tx);
         holders.push(std::thread::spawn(move || {
             let conn = MessagesStore::write_lock_priority(&holder_store.write_state);
-            let released = release_rx.recv_timeout(WAIT_BOUND);
+            let released = release_rx.recv_timeout(FIXTURE_TIMEOUT);
             drop(conn);
             released.expect("priority holder released");
         }));
@@ -402,7 +411,7 @@ fn priority_writer_lock_wait_stays_bounded_during_multi_page_refill() {
     let priority_store = std::sync::Arc::clone(&store);
     let first_write = std::thread::spawn(move || {
         priority_store.insert_message(&priority_message(0)).expect("priority write");
-        std::time::Instant::now()
+        (refill_pages(&priority_store), std::time::Instant::now())
     });
     wait_until(
         || store.write_state.priority_waiters.load(Ordering::Acquire) == 3,
@@ -414,8 +423,9 @@ fn priority_writer_lock_wait_stays_bounded_during_multi_page_refill() {
         "refill did not yield to the queued priority writers",
     );
     // The first write was deliberately parked behind the test's own holders
-    // and rendezvous above; time it only from their release, so the bound
+    // and rendezvous above; count its pages only from their release, so the bound
     // measures waiting on the refill rather than on the test's orchestration.
+    let pages_at_release = refill_pages(&store);
     let released_at = std::time::Instant::now();
     for release in release_holders {
         release.send(()).expect("release priority holder");
@@ -424,19 +434,23 @@ fn priority_writer_lock_wait_stays_bounded_during_multi_page_refill() {
         holder.join().expect("priority holder");
     }
 
-    let mut max_wait = first_write
-        .join()
-        .expect("first priority write")
-        .saturating_duration_since(released_at);
+    let (pages_after_first, first_done) = first_write.join().expect("first priority write");
+    let mut max_pages = pages_after_first.saturating_sub(pages_at_release);
+    let mut max_wait = first_done.saturating_duration_since(released_at);
     for index in 1..50 {
+        let pages_before = refill_pages(&store);
         let started = std::time::Instant::now();
         store.insert_message(&priority_message(index)).expect("priority write");
         max_wait = max_wait.max(started.elapsed());
+        max_pages = max_pages.max(refill_pages(&store).saturating_sub(pages_before));
     }
     assert_eq!(refill.join().expect("refill thread"), 20_000);
     store
         .with_write_conn(|conn| conn.commit_hook(None::<fn() -> bool>))
         .expect("remove first-page rendezvous");
-    assert!(max_wait < WAIT_BOUND, "priority write waited {max_wait:?}");
+    assert!(
+        max_pages <= MAX_PAGES_PER_WRITE,
+        "a priority write waited through {max_pages} refill pages (longest write {max_wait:?})"
+    );
     assert!(refill_counters(&store)["priority_yields_total"].as_u64().unwrap_or(0) > 0);
 }
