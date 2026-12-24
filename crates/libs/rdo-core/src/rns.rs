@@ -217,7 +217,8 @@ pub async fn resolve_object(
 }
 
 /// `bind` decides whether an announce for `wanted`, already validated by RNS,
-/// satisfies the caller's binding.
+/// satisfies the caller's binding. A binding known from an earlier announce is
+/// returned at once if there is a path, and otherwise if none is found in time.
 async fn resolve<B>(
     transport: &Transport,
     wanted: &Destination,
@@ -229,16 +230,24 @@ async fn resolve<B>(
     let hash = AddressHash::new(*wanted);
     // The announce may have arrived before the caller learned the
     // Destination (it races the reply that names it); use it if cached.
+    let mut cached = None;
     if let Some(packet) = transport.cached_announce(&hash).await {
         if let Ok(info) = DestinationAnnounce::validate(&packet) {
             let desc = info.destination.desc;
             match bind(public_identity(&desc.identity), info.app_data) {
-                Ok(binding) => return Ok((binding, desc)),
+                Ok(binding) => cached = Some((binding, desc)),
                 Err(error) => log::warn!("rdo: cached announce for {hash} refused: {error}"),
             }
         }
     }
-    tokio::time::timeout(timeout, async {
+    // The cache outlives the path. Without one, a Link to the object could
+    // never open, and nothing else would ask for the path again.
+    if transport.has_path(&hash).await {
+        if let Some(found) = cached.take() {
+            return Ok(found);
+        }
+    }
+    let answered = tokio::time::timeout(timeout, async {
         // The first tick fires at once and sends the first request.
         let mut retry = tokio::time::interval(PATH_RETRY);
         loop {
@@ -268,8 +277,13 @@ async fn resolve<B>(
             }
         }
     })
-    .await
-    .map_err(|_| RdoError::Transport("path or announce timed out".into()))?
+    .await;
+    match (answered, cached) {
+        (Ok(answer), _) => answer,
+        // Still a valid binding, for a caller that only needs the key.
+        (Err(_), Some(found)) => Ok(found),
+        (Err(_), None) => Err(RdoError::Transport("path or announce timed out".into())),
+    }
 }
 
 /// Opens a Link to a resolved object and identifies with `me`.

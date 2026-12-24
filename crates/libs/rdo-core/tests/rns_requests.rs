@@ -20,6 +20,7 @@ use rdo_core::{
     OpResult, Owner, Policy, PublicIdentity, RdoError, Request, Revision, SigningIdentity, Status,
 };
 use rns_transport::destination::link::{unpack_response_envelope, Link};
+use rns_transport::hash::AddressHash;
 use rns_transport::identity::PrivateIdentity;
 use rns_transport::iface::tcp_client::TcpClient;
 use rns_transport::iface::tcp_server::TcpServer;
@@ -143,6 +144,22 @@ async fn a_lookup_sends_one_path_request_every_two_seconds() {
         requests += usize::from(message.packet.data.as_slice().starts_with(&wanted));
     }
     assert_eq!(requests, 2, "one at the start, one after two seconds");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_lookup_asks_for_an_expired_path_although_the_announce_is_cached() {
+    let pair = served_pair().await;
+    let hash = AddressHash::new(pair.object());
+    pair.client.teardown_link(&pair.link).await.expect("close");
+    // What the transport does after a Link that nobody answered.
+    assert!(pair.client.expire_path(&hash).await);
+    assert!(pair.client.cached_announce(&hash).await.is_some());
+
+    let (_, desc) =
+        resolve_object(&pair.client, &pair.object(), TIMEOUT).await.expect("resolve again");
+    assert!(pair.client.has_path(&hash).await);
+    let me = PrivateIdentity::new_from_rand(OsRng);
+    open_object_link(&pair.client, &me, desc, TIMEOUT).await.expect("link over the new path");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
