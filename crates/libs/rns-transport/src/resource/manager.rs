@@ -2,7 +2,8 @@
 pub struct ResourceManager {
     pending_outgoing: HashMap<Hash, ResourceSender>,
     outgoing: HashMap<Hash, ResourceSender>,
-    outgoing_segment_chains: HashMap<Hash, PendingSegments>,
+    outgoing_segment_chains: HashMap<Hash, SegmentChain>,
+    segment_builds_wanted: std::sync::Arc<tokio::sync::Notify>,
     incoming: HashMap<Hash, ResourceReceiver>,
     incoming_segments: HashMap<Hash, InboundSegmentAssembly>,
     events: Vec<ResourceEvent>,
@@ -63,6 +64,21 @@ impl ResourceManager {
         responses: &mut Vec<Packet>,
         interface_mtu: usize,
     ) {
+        self.process_packet_into(packet, link, responses, interface_mtu);
+        while let Some(build) = self.take_overdue_segment_build() {
+            responses.extend(self.finish_segment_build(build.run(), link.status()));
+        }
+    }
+
+    /// [`Self::handle_packet_into_with_mtu`] without building segments: the
+    /// caller runs what [`Self::take_segment_builds`] hands out, off its locks.
+    pub(crate) fn process_packet_into(
+        &mut self,
+        packet: &Packet,
+        link: &mut Link,
+        responses: &mut Vec<Packet>,
+        interface_mtu: usize,
+    ) {
         responses.clear();
         match packet.context {
             PacketContext::ResourceAdvrtisement => {
@@ -99,7 +115,11 @@ impl ResourceManager {
             request.hashmap_exhausted,
             self.outgoing.contains_key(&request.resource_hash)
         );
-        if let Some(sender) = self.outgoing.get_mut(&request.resource_hash) {
+        if let Some(sender) = self
+            .outgoing
+            .get_mut(&request.resource_hash)
+            .filter(|sender| sender.status != ResourceStatus::Complete)
+        {
             sender.handle_request_into(&request, link, responses);
             log::debug!(
                 "[resource-diag] request_responses link={} hash={} responses={}",
@@ -334,6 +354,14 @@ impl ResourceManager {
                             }),
                         });
                     }
+                } else if let Some(original_hash) =
+                    self.incoming_segments.iter().find_map(|(original_hash, assembly)| {
+                        (assembly.link_id == packet.destination
+                            && assembly.last_segment_hash == hash)
+                            .then_some(*original_hash)
+                    })
+                {
+                    self.fail_inbound_segments(original_hash, "remote_cancelled");
                 }
             }
             PacketContext::ResourceReceiverCancel => {

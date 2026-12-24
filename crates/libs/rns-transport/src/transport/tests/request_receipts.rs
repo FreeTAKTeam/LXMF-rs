@@ -138,10 +138,18 @@ impl NativePair {
                 progressed = true;
             }
             if !progressed {
-                return;
+                if !self.awaits_segment_build().await {
+                    return;
+                }
+                tokio::time::sleep(Duration::from_millis(5)).await;
             }
         }
         panic!("native request exchange did not quiesce");
+    }
+
+    async fn awaits_segment_build(&self) -> bool {
+        let local = self.local.handler.lock().await.resource_manager.awaits_segment_build();
+        local || self.peer.handler.lock().await.resource_manager.awaits_segment_build()
     }
 
     async fn fill_outbound(&self) {

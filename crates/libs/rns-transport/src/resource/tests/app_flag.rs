@@ -34,7 +34,7 @@ fn app_flag_is_bit_six_of_the_advertisement_flags() {
     let advertisement = decrypt_advertisement(&outbound, &plain.first.advertisement_packet());
     assert!(!advertisement.app_flag());
 
-    let flagged = plain.with_app_flag(&outbound).expect("flagged");
+    let flagged = plain.with_app_flag(&LinkSealer::new(&outbound)).expect("flagged");
     let advertisement = decrypt_advertisement(&outbound, &flagged.first.advertisement_packet());
     assert!(advertisement.app_flag());
     assert_eq!(advertisement.flags & 0x40, 0x40);
@@ -46,7 +46,7 @@ fn app_flag_is_kept_on_every_segment_of_a_split_resource() {
     let (outbound, _inbound) = active_link_pair();
     let mut payload = vec![0u8; MAX_EFFICIENT_SIZE + 1024];
     OsRng.fill_bytes(&mut payload);
-    let mut prepared = ResourceManager::prepare_send_with_compression(
+    let prepared = ResourceManager::prepare_send_with_compression(
         &outbound,
         payload,
         None,
@@ -56,17 +56,13 @@ fn app_flag_is_kept_on_every_segment_of_a_split_resource() {
         false,
     )
     .expect("prepared")
-    .with_app_flag(&outbound)
+    .with_app_flag(&LinkSealer::new(&outbound))
     .expect("flagged");
     let first = decrypt_advertisement(&outbound, &prepared.first.advertisement_packet());
     assert!(first.app_flag() && first.total_segments == 2);
-    let second = prepared
-        .pending
-        .as_mut()
-        .expect("second segment pending")
-        .build_next(&outbound)
-        .expect("second segment")
-        .expect("built");
+    let (second, rest) =
+        prepared.pending.expect("second segment pending").build_next().expect("built");
+    assert!(rest.is_none());
     let second = decrypt_advertisement(&outbound, &second.advertisement_packet());
     assert_eq!(second.segment_index, 2);
     assert!(second.app_flag());

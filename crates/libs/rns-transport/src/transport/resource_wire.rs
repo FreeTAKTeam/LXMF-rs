@@ -38,7 +38,12 @@ pub(super) async fn handle_resource_proof(
         // the path table never holds, so it goes out on the Link's interface.
         let response_iface = link.ingress_iface().unwrap_or(iface);
         let mut responses = std::mem::take(&mut handler.resource_response_packets);
-        handler.resource_manager.handle_packet_into(&packet, &mut link, &mut responses);
+        handler.resource_manager.process_packet_into(
+            &packet,
+            &mut link,
+            &mut responses,
+            crate::resource::DEFAULT_RESOURCE_INTERFACE_MTU,
+        );
         publish_resource_events_for_link(&mut handler, *link.id(), Some(&mut link));
         drop(link);
         for response in responses.drain(..) {
@@ -144,7 +149,7 @@ pub(super) async fn handle_link_resource_packet<'a>(
         .unwrap_or(crate::resource::DEFAULT_RESOURCE_INTERFACE_MTU)
         .min(link.link_mtu());
     let mut responses = std::mem::take(&mut handler.resource_response_packets);
-    handler.resource_manager.handle_packet_into_with_mtu(
+    handler.resource_manager.process_packet_into(
         &packet_for_manager,
         &mut link,
         &mut responses,
@@ -274,7 +279,7 @@ pub(super) async fn retry_resource_transfers(handler: &mut TransportHandler, now
 
 /// Sends a Link packet on its Link's interface. `send_packet` routes by the
 /// path table, which never holds a link id.
-async fn send_on_link_interface(
+pub(super) async fn send_on_link_interface(
     handler: &mut TransportHandler,
     iface: Option<AddressHash>,
     packet: Packet,

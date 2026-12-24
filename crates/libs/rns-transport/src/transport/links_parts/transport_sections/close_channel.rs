@@ -28,15 +28,12 @@ impl Transport {
         metadata: Option<Vec<u8>>,
     ) -> Result<Hash, RnsError> {
         let link = self.find_in_link(link_id).await.ok_or(RnsError::InvalidArgument)?;
-        let interface_mtu = self.resource_mtu_for_iface(Some(iface)).await;
-        // See `reset_out_link.rs::send_resource_observed`: the build is done
-        // before the handler lock is taken, so a large payload does not hold
-        // every other link and announce on this node behind it.
-        let prepared = {
-            let link_guard = link.lock().await;
-            let interface_mtu = interface_mtu.min(link_guard.link_mtu());
-            ResourceManager::prepare_send(&link_guard, data, metadata, None, false, interface_mtu)?
-        };
+        let size = super::resource_segments::in_memory(&data, metadata.as_ref());
+        let prepared = self
+            .prepare_resource(&link, Some(iface), size, move |link, mtu| {
+                ResourceManager::prepare_sealed(link, data, metadata, None, false, mtu, true)
+            })
+            .await?;
         let (resource_hash, packet) =
             self.handler.lock().await.resource_manager.track_prepared(prepared);
         let sent = self.wait_for_tx_room(iface).await

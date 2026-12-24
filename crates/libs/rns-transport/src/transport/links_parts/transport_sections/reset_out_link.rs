@@ -206,23 +206,20 @@ impl Transport {
             let link_guard = link.lock().await;
             link_guard.ingress_iface()
         };
-        let interface_mtu = self.resource_mtu_for_iface(iface).await;
-        // See `send_resource_observed`: prepared off the handler lock.
-        let prepared = {
-            let link_guard = link.lock().await;
-            // See `resource_wire.rs`: the negotiated link MTU, not the local
-            // interface alone, is what a fragment has to fit through.
-            let interface_mtu = interface_mtu.min(link_guard.link_mtu());
-            ResourceManager::prepare_send_with_compression(
-                &link_guard,
-                data,
-                metadata,
-                Some(request_id),
-                true,
-                interface_mtu,
-                auto_compress,
-            )?
-        };
+        let size = super::resource_segments::in_memory(&data, metadata.as_ref());
+        let prepared = self
+            .prepare_resource(&link, iface, size, move |link, mtu| {
+                ResourceManager::prepare_sealed(
+                    link,
+                    data,
+                    metadata,
+                    Some(request_id),
+                    true,
+                    mtu,
+                    auto_compress,
+                )
+            })
+            .await?;
         let mut handler = self.handler.lock().await;
         let (resource_hash, packet) = handler.resource_manager.track_prepared(prepared);
         drop(handler);

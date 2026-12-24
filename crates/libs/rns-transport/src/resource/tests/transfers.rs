@@ -237,7 +237,7 @@ fn resource_sender_can_disable_opportunistic_compression_for_binary_responses() 
     let payload = b"already encoded image bytes ".repeat(500);
     let metadata = b"{\"name\":\"image.webp\"}".to_vec();
     let sender = ResourceSender::new_with_options_mtu_and_compression(
-        &outbound,
+        &LinkSealer::new(&outbound),
         payload.clone(),
         Some(metadata.clone()),
         Some(vec![0x42; 16]),

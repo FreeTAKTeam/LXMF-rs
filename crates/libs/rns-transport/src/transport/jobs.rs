@@ -368,6 +368,13 @@ pub(super) async fn manage_transport(
         });
     }
 
+    spawn_named_worker(
+        &mut workers,
+        &mut worker_names,
+        "resource-segments",
+        super::resource_segments::build_segments(handler_arc.clone(), cancel.clone()),
+    );
+
     // Supervision loop (issue #525) — extracted so the failure semantics
     // are directly testable: normal shutdown cancels every worker and
     // drains this set quietly; any worker that exits while the transport

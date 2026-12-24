@@ -11,6 +11,7 @@ impl ResourceManager {
             pending_outgoing: HashMap::new(),
             outgoing: HashMap::new(),
             outgoing_segment_chains: HashMap::new(),
+            segment_builds_wanted: std::sync::Arc::default(),
             incoming: HashMap::new(),
             incoming_segments: HashMap::new(),
             events: Vec::new(),
@@ -200,10 +201,33 @@ impl ResourceManager {
 
     /// Prepare a resource from a synchronous reader. Only the first segment
     /// is read before the prepared send is tracked; later segments are read
-    /// after the preceding segment's proof arrives.
+    /// one ahead of the segment in flight.
     #[allow(clippy::too_many_arguments)]
     pub fn prepare_send_from_reader<R: Read + Send + Sync + 'static>(
         link: &Link,
+        reader: R,
+        data_size: u64,
+        metadata: Option<Vec<u8>>,
+        request_id: Option<Vec<u8>>,
+        is_response: bool,
+        interface_mtu: usize,
+        auto_compress: bool,
+    ) -> Result<PreparedSend, RnsError> {
+        Self::prepare_sealed_from_reader(
+            &LinkSealer::new(link),
+            reader,
+            data_size,
+            metadata,
+            request_id,
+            is_response,
+            interface_mtu,
+            auto_compress,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn prepare_sealed_from_reader<R: Read + Send + Sync + 'static>(
+        link: &LinkSealer,
         reader: R,
         data_size: u64,
         metadata: Option<Vec<u8>>,
@@ -267,12 +291,12 @@ impl ResourceManager {
         let original_hash = first.original_hash;
         Ok(PreparedSend {
             pending: Some(PendingSegments {
-                link_id: first.link_id,
+                sealer: link.clone(),
                 source: PendingSegmentSource::Reader {
                     reader,
                     remaining: data_size.saturating_sub(first_data_len as u64),
                 },
-                next_segment_index: Some(2),
+                next_segment_index: 2,
                 total_segments,
                 total_size,
                 request_id,
@@ -288,6 +312,28 @@ impl ResourceManager {
 
     pub fn prepare_send_with_compression(
         link: &Link,
+        data: Vec<u8>,
+        metadata: Option<Vec<u8>>,
+        request_id: Option<Vec<u8>>,
+        is_response: bool,
+        interface_mtu: usize,
+        auto_compress: bool,
+    ) -> Result<PreparedSend, RnsError> {
+        Self::prepare_sealed(
+            &LinkSealer::new(link),
+            data,
+            metadata,
+            request_id,
+            is_response,
+            interface_mtu,
+            auto_compress,
+        )
+    }
+
+    /// [`Self::prepare_send_with_compression`] without the Link, so that its
+    /// lock is not needed either.
+    pub(crate) fn prepare_sealed(
+        link: &LinkSealer,
         data: Vec<u8>,
         metadata: Option<Vec<u8>>,
         request_id: Option<Vec<u8>>,
@@ -334,13 +380,13 @@ impl ResourceManager {
             compress_resource,
         )?;
         let original_hash = first.original_hash;
-        // Only segment 1 is built here. The rest are built as each preceding
-        // segment's proof arrives — see `PendingSegments`.
+        // Only segment 1 is built here. The rest follow one at a time while
+        // the preceding segment is in flight — see `segment_chain`.
         Ok(PreparedSend {
             pending: Some(PendingSegments {
-                link_id: first.link_id,
+                sealer: link.clone(),
                 source: PendingSegmentSource::InMemory { data, offset: first_data_len },
-                next_segment_index: Some(2),
+                next_segment_index: 2,
                 total_segments,
                 total_size: total_size as u64,
                 request_id,
@@ -365,7 +411,7 @@ impl ResourceManager {
     pub fn track_prepared(&mut self, prepared: PreparedSend) -> (Hash, Packet) {
         let PreparedSend { first, pending } = prepared;
         if let Some(pending) = pending {
-            self.outgoing_segment_chains.insert(pending.original_hash, pending);
+            self.outgoing_segment_chains.insert(pending.original_hash, SegmentChain::new(pending));
         }
         let resource_hash = first.resource_hash;
         let packet = first.advertisement_packet();

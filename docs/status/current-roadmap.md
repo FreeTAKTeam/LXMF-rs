@@ -4126,3 +4126,24 @@ Library callers that relied on the unconditional proof must now set
 `ProofStrategy::All` on their destination. This includes hosts that register
 their own `lxmf.delivery` destination. A propagation upload is still proven
 before its stamps are checked, while Python proves it afterwards.
+
+## Split Resource segments built off the locks (#863, 2026-12-24)
+
+Segments after the first are no longer built when the preceding proof arrives,
+under the transport handler and Link locks. One segment per transfer is prepared
+ahead on the blocking pool, as `RNS/Resource.py::__prepare_next_segment` does on
+a thread; the first segment is built without the Link lock too. A build that is
+still running when its turn comes delays only its own transfer. Cancellation,
+rejection, Link closure and shutdown during a build end the transfer at once and
+discard the result, a reader error or panic ends it with `OutboundFailed`, and a
+receiver now also accepts an initiator cancel that names the segment it
+completed last. The wire format is unchanged.
+
+`cargo run --release -p reticulum-rs-transport --example resource_split_send`
+measures it. For 50 MiB of random bytes on loopback TCP, with compression, the
+99th percentile echo latency on another Link of the sender fell from 178 ms to
+1.3 ms (two runs each on an idle 4-core VM). Without compression the transfer
+went from 49 to 67 MiB/s. With compression it stays at 8 to 10 MiB/s, bounded by
+one bz2 stream per transfer. Mixed-peer Resource tests pass
+locally against Python RNS 1.6.2 with its stamp enforcement switched off, and
+split `rncp` transfers in both directions with it on.

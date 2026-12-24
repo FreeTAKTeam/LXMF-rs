@@ -1,7 +1,8 @@
 impl Transport {
     /// Send a resource from a synchronous reader. Split resources retain the
-    /// reader and read one segment only after the preceding segment is proved,
-    /// so callers do not need to materialize a large file in memory first.
+    /// reader and read one segment ahead of the one in flight, so callers do
+    /// not need to materialize a large file in memory first. The reader runs on
+    /// the blocking pool; a read that never returns stalls only this transfer.
     pub async fn send_resource_from_reader<R: Read + Send + Sync + 'static>(
         &self,
         link_id: &AddressHash,
@@ -34,8 +35,8 @@ impl Transport {
     /// Streams a Resource from `reader` with explicit compression control and a
     /// retained completion receiver registered before the first packet is sent.
     ///
-    /// Only the current segment (at most ~1 MiB) is read into memory, so large
-    /// files are sent with bounded memory. `auto_compress: false` keeps the
+    /// Only the current segment and the next (at most ~1 MiB each) are read into
+    /// memory, so large files are sent with bounded memory. `auto_compress: false` keeps the
     /// wire representation identical to the logical bytes, as RPP requires.
     /// Registration, error and cancellation guarantees match
     /// [`Self::send_resource_observed_with_completion`].
@@ -96,21 +97,20 @@ impl Transport {
             let link_guard = link.lock().await;
             link_guard.ingress_iface()
         };
-        let interface_mtu = self.resource_mtu_for_iface(iface).await;
-        let prepared = {
-            let link_guard = link.lock().await;
-            let interface_mtu = interface_mtu.min(link_guard.link_mtu());
-            ResourceManager::prepare_send_from_reader(
-                &link_guard,
-                reader,
-                data_size,
-                metadata,
-                None,
-                false,
-                interface_mtu,
-                auto_compress,
-            )?
-        };
+        let prepared = self
+            .prepare_resource(&link, iface, None, move |link, mtu| {
+                ResourceManager::prepare_sealed_from_reader(
+                    link,
+                    reader,
+                    data_size,
+                    metadata,
+                    None,
+                    false,
+                    mtu,
+                    auto_compress,
+                )
+            })
+            .await?;
         let mut handler = self.handler.lock().await;
         let (resource_hash, packet) = handler.resource_manager.track_prepared(prepared);
         observe_resource(&mut handler.resource_manager, resource_hash);

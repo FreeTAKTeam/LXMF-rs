@@ -319,6 +319,15 @@ impl Link {
         }
     }
 
+    /// The keys [`Self::encrypt`] uses, for encrypting without the Link lock.
+    pub(crate) fn session_fernet(&self) -> CachedFernet {
+        self.session_cipher.clone().unwrap_or_else(|| {
+            let (sign_key, enc_key) =
+                self.derived_key.as_bytes().split_at(self.derived_key.as_bytes().len() / 2);
+            CachedFernet::new_from_slices(sign_key, enc_key)
+        })
+    }
+
     pub fn decrypt<'a>(&self, text: &[u8], out_buf: &'a mut [u8]) -> Result<&'a [u8], RnsError> {
         if let Some(session_cipher) = &self.session_cipher {
             let verified = session_cipher.verify(Token::from(text))?;

@@ -176,31 +176,29 @@ impl Transport {
             let link_guard = link.lock().await;
             link_guard.ingress_iface()
         };
-        let interface_mtu = self.resource_mtu_for_iface(iface).await;
-        // Prepared before the handler lock is taken, not under it. Building the
-        // advertisement compresses, encrypts and chunks the payload, which on a
-        // large send is a long time to hold a mutex every other link, announce
-        // and packet on this node also needs.
-        let prepared = {
-            let link_guard = link.lock().await;
-            // See `resource_wire.rs`: the negotiated link MTU, not the local
-            // interface alone, is what a fragment has to fit through.
-            let interface_mtu = interface_mtu.min(link_guard.link_mtu());
-            let prepared = ResourceManager::prepare_send_with_compression(
-                &link_guard,
-                data,
-                metadata,
-                None,
-                false,
-                interface_mtu,
-                auto_compress,
-            )?;
-            if app_flag {
-                prepared.with_app_flag(&link_guard)?
-            } else {
-                prepared
-            }
-        };
+        // Prepared off the locks, not under them. Building the advertisement
+        // compresses, encrypts and chunks the payload, which on a large send is
+        // a long time to hold a mutex every other link, announce and packet on
+        // this node also needs.
+        let size = super::resource_segments::in_memory(&data, metadata.as_ref());
+        let prepared = self
+            .prepare_resource(link, iface, size, move |link, mtu| {
+                let prepared = ResourceManager::prepare_sealed(
+                    link,
+                    data,
+                    metadata,
+                    None,
+                    false,
+                    mtu,
+                    auto_compress,
+                )?;
+                if app_flag {
+                    prepared.with_app_flag(link)
+                } else {
+                    Ok(prepared)
+                }
+            })
+            .await?;
         let mut handler = self.handler.lock().await;
         let (resource_hash, packet) = handler.resource_manager.track_prepared(prepared);
         observe_resource(&mut handler.resource_manager, resource_hash);

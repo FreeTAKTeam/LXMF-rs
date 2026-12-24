@@ -87,7 +87,11 @@ fn reader_backed_send_admits_one_byte_above_compression_threshold_lazily() {
     assert!(!advertisement.compressed());
     assert_eq!(bytes_read.load(Ordering::SeqCst), MAX_EFFICIENT_SIZE);
     assert!(matches!(
-        sender.outgoing_segment_chains.get(&original_hash).map(|pending| &pending.source),
+        sender
+            .outgoing_segment_chains
+            .get_mut(&original_hash)
+            .and_then(SegmentChain::unbuilt)
+            .map(|pending| &pending.source),
         Some(PendingSegmentSource::Reader { remaining, .. })
             if *remaining == data_size - MAX_EFFICIENT_SIZE as u64
     ));
@@ -131,7 +135,11 @@ fn reader_backed_split_send_reassembles_without_retaining_the_full_source() {
         .expect("start reader-backed resource");
     assert_eq!(bytes_read.load(Ordering::SeqCst), MAX_EFFICIENT_SIZE);
     assert!(matches!(
-        sender.outgoing_segment_chains.get(&original_hash).map(|pending| &pending.source),
+        sender
+            .outgoing_segment_chains
+            .get_mut(&original_hash)
+            .and_then(SegmentChain::unbuilt)
+            .map(|pending| &pending.source),
         Some(PendingSegmentSource::Reader { remaining, .. })
             if *remaining == (payload.len() - MAX_EFFICIENT_SIZE) as u64
     ));

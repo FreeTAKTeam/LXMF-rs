@@ -9,7 +9,7 @@ impl ResourceSender {
         interface_mtu: usize,
     ) -> Result<Self, RnsError> {
         Self::new_with_options_mtu_and_compression(
-            link,
+            &LinkSealer::new(link),
             data,
             metadata,
             request_id,
@@ -20,7 +20,7 @@ impl ResourceSender {
     }
 
     pub(super) fn new_with_options_mtu_and_compression(
-        link: &Link,
+        link: &LinkSealer,
         data: Vec<u8>,
         metadata: Option<Vec<u8>>,
         request_id: Option<Vec<u8>>,
@@ -58,7 +58,7 @@ impl ResourceSender {
         total_data_size: Option<u64>,
     ) -> Result<Self, RnsError> {
         Self::new_segment_with_options_mtu_and_compression(
-            link,
+            &LinkSealer::new(link),
             data,
             metadata,
             request_id,

@@ -440,8 +440,11 @@ impl ResourceProof {
 mod inbound_sink;
 mod link_admission;
 mod request_codec;
+mod segment_chain;
 pub use inbound_sink::{InboundResourceOffer, InboundResourceSink, InboundResourceWriter};
 pub use link_admission::LinkResourceAdmission;
+use segment_chain::SegmentChain;
+pub(crate) use segment_chain::{BuiltSegment, LinkSealer, SegmentTransfer};
 
 include!("resource/sender.rs");
 include!("resource/receiver.rs");
