@@ -201,8 +201,7 @@ pub struct TransportConfig {
     announce_queue_len: usize,
     announce_cap: usize,
     path_request_timeout_secs: u64,
-    /// `None` for Python's time per hop.
-    link_proof_timeout_secs: Option<u64>,
+    link_proof_timeout_secs: Option<u64>, // `None`: Python's time per hop.
     // Retains propagated LinkTable entries; direct-link watchdog timing stays RTT-driven in Link.
     link_idle_timeout_secs: u64,
     inbound_queue_limits: InboundQueueLimits,
@@ -485,6 +484,7 @@ mod path;
 mod profiling;
 // resource_wire: link-scoped resource packet handling on inbound wire paths.
 mod requests;
+mod resource_segments;
 mod resource_wire;
 // wire_encryption: packet-context policy for transport-layer encryption.
 mod wire_encryption;

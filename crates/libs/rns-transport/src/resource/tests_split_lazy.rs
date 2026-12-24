@@ -53,9 +53,10 @@ fn split_send_builds_only_the_first_segment_up_front() {
     assert!(manager.outgoing.is_empty());
     let pending = manager
         .outgoing_segment_chains
-        .get(&original_hash)
+        .get_mut(&original_hash)
+        .and_then(SegmentChain::unbuilt)
         .expect("chain for the unbuilt tail");
-    assert_eq!(pending.next_segment_index, Some(2));
+    assert_eq!(pending.next_segment_index, 2);
     assert_eq!(pending.total_segments, 4);
 
     manager.confirm_outbound_dispatch(original_hash, true);
@@ -179,6 +180,7 @@ fn a_segment_that_cannot_be_built_reports_outbound_failure() {
     manager
         .outgoing_segment_chains
         .get_mut(&original_hash)
+        .and_then(SegmentChain::unbuilt)
         .expect("pending tail")
         .interface_mtu = 1;
 
@@ -275,7 +277,11 @@ fn a_remote_cancel_drops_the_unbuilt_tail() {
     assert_eq!(second.segment_index, 2);
     assert_ne!(second.hash, original_hash, "the test is only meaningful if these differ");
     assert_eq!(
-        manager.outgoing_segment_chains.get(&original_hash).expect("tail").next_segment_index,
+        manager
+            .outgoing_segment_chains
+            .get_mut(&original_hash)
+            .and_then(SegmentChain::unbuilt)
+            .map(|pending| pending.next_segment_index),
         Some(3)
     );
 

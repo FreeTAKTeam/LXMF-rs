@@ -312,7 +312,7 @@ impl Link {
 
     /// The session's cipher. A Link has one from its handshake until it closes;
     /// outside that time nothing may be encrypted or accepted.
-    fn session_cipher(&self) -> Result<&CachedFernet, RnsError> {
+    pub(crate) fn session_cipher(&self) -> Result<&CachedFernet, RnsError> {
         self.session_cipher.as_ref().ok_or(RnsError::ConnectionError)
     }
 
