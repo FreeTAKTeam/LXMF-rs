@@ -4104,3 +4104,25 @@ interfaces could hold a small packet back until the peer's delayed ACK.
 Library callers can opt out with
 `with_socket_tuning(TcpSocketTuning::default())`. Python's keepalive probes
 and 24-second user timeout on plain TCP remain a gap.
+
+## Delivery proofs on Links (#860, 2026-12-23)
+
+Plain data received over a Link is now proven only when the receiving side
+asked for it, as `RNS.Link.receive` does. Fabric used to sign and send a proof
+for every such packet, so an event fan-out over Links cost a signature, a
+return packet and a verification per event. A Link accepted by a local
+destination follows that destination's `ProofStrategy`, also when it changes
+while the Link is up. A Link opened from here proves nothing until its owner
+calls `Link::set_proof_strategy`. Channel messages are still always proven;
+requests, responses and Resources keep their own acknowledgements.
+
+`reticulumd` asks for proofs where Python's `LXMRouter` gives them: on its own
+and its services' `lxmf.delivery` destinations, for uploads to its propagation
+node, and on a direct Link it opened and identified on, over which the peer may
+answer. Without that, senders would no longer see "delivered" for messages sent
+over a Link.
+
+Library callers that relied on the unconditional proof must now set
+`ProofStrategy::All` on their destination. This includes hosts that register
+their own `lxmf.delivery` destination. A propagation upload is still proven
+before its stamps are checked, while Python proves it afterwards.

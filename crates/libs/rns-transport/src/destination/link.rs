@@ -15,6 +15,9 @@ include!("link_parts/clamp_link_signalling.rs");
 include!("link/proof.rs");
 include!("link/proof_hops.rs");
 
+#[path = "link/proof_strategy.rs"]
+mod proof_strategy;
+
 #[path = "link/request_receipt/mod.rs"]
 mod request_receipt;
 pub(crate) use request_receipt::{RequestCleanup, RequestDispatchGuard, RequestSource};

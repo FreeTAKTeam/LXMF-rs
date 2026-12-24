@@ -210,6 +210,8 @@ async fn owned_link_packet_failed_or_declined_handoff_has_no_timer() {
 #[tokio::test]
 async fn owned_link_signal_observes_authenticated_ordinary_data_and_stays_creator_bound() {
     let (_, link, peer, channel, _) = lifecycle_fixture(false).await;
+    // A proof shows that a packet was decrypted and accepted.
+    link.lock().await.set_proof_strategy(ProofStrategy::All);
     let mut signal = link.lock().await.observe_msgpack_signal(245).expect("creator observer");
     assert!(link.lock().await.observe_msgpack_signal(245).is_none(), "reuse cannot rebind creator");
     let mut request = peer.data_packet(&hex::decode("91ccf5").expect("hex")).expect("data");

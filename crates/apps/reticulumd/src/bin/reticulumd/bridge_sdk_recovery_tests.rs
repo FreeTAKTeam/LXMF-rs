@@ -96,7 +96,7 @@ async fn canonical_sdk_delivers_after_real_failed_sends_and_callback_error_and_p
     let peer =
         Arc::new(Transport::new(TransportConfig::new("sdk-recovery-peer", &remote_identity, true)));
     let destination =
-        peer.add_destination(remote_identity, DestinationName::new("lxmf", "delivery")).await;
+        crate::lxmf_destinations::add_delivery_destination(&peer, remote_identity).await;
     let target = destination.lock().await.desc.address_hash;
     let mut incoming = peer.received_data_events();
     let mut outgoing =

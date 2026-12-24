@@ -147,6 +147,7 @@ mod identify_packet_tests {
         );
         assert!(rx.try_recv().is_err(), "identify packet emitted an extra event");
 
+        inbound.set_proof_strategy(crate::destination::ProofStrategy::All);
         let data_packet = outbound.data_packet(b"proof-after-identify").expect("data packet");
         let proof = match inbound.handle_packet(&data_packet, iface) {
             LinkHandleResult::Proof(proof) => proof,

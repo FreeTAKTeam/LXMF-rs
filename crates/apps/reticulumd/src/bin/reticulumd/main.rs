@@ -16,6 +16,7 @@ mod discovery_publish;
 mod inbound_worker;
 mod interface_hot_apply;
 mod interfaces;
+mod lxmf_destinations;
 mod outbound_resources;
 mod persistence_metrics;
 mod receipt_events;

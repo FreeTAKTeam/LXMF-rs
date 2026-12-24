@@ -1,4 +1,5 @@
 use super::*;
+use crate::lxmf_destinations::add_delivery_destination;
 use rand_core::OsRng;
 use reticulum_daemon::announce_names::encode_delivery_announce_app_data_with_capabilities;
 use reticulum_daemon::identity_store::save_identity;
@@ -221,13 +222,7 @@ impl TransportBridge {
                 format!("invalid transport service identity: {error:?}"),
             )
         })?;
-        let destination = self
-            .transport
-            .add_destination_with_deferred_proofs(
-                transport_identity,
-                DestinationName::new("lxmf", "delivery"),
-            )
-            .await;
+        let destination = add_delivery_destination(&self.transport, transport_identity).await;
         let delivery_destination = {
             let destination = destination.lock().await;
             hex::encode(destination.desc.address_hash.as_slice())
@@ -293,12 +288,8 @@ impl TransportBridge {
                                 ),
                             )
                         })?;
-                    let destination = transport
-                        .add_destination_with_deferred_proofs(
-                            transport_identity,
-                            DestinationName::new("lxmf", "delivery"),
-                        )
-                        .await;
+                    let destination =
+                        add_delivery_destination(&transport, transport_identity).await;
                     let delivery_destination = {
                         let destination = destination.lock().await;
                         hex::encode(destination.desc.address_hash.as_slice())

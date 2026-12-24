@@ -108,4 +108,5 @@ pub struct Link {
     event_tx: tokio::sync::broadcast::Sender<LinkEventData>,
     data_signal: Option<(u8, tokio::sync::watch::Sender<bool>)>,
     last_signal: Option<PacketSignal>,
+    proof_policy: ProofPolicy,
 }

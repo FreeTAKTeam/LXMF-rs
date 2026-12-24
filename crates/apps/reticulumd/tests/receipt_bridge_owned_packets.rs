@@ -4,7 +4,7 @@ use reticulum_daemon::receipt_bridge::{
 };
 use rns_rpc::broker::PropagationCustody;
 use rns_transport::destination::link::{Link, LinkStatus};
-use rns_transport::destination::DestinationName;
+use rns_transport::destination::{DestinationName, ProofStrategy};
 use rns_transport::identity::PrivateIdentity;
 use rns_transport::iface::{IfaceRole, IfaceSource, InterfaceChannel, RxMessage};
 use rns_transport::packet::{Packet, PacketContext};
@@ -52,6 +52,7 @@ async fn link_pair(
     let receiver = Transport::new(TransportConfig::new("owned-packet-peer", &remote, true));
     let destination =
         receiver.add_destination(remote, DestinationName::new("lxmf", "delivery")).await;
+    destination.lock().await.set_proof_strategy(ProofStrategy::All);
     let destination = destination.lock().await.desc;
     let mut sending =
         sender.iface_manager().lock().await.new_channel_with_role(16, IfaceRole::Unicast);

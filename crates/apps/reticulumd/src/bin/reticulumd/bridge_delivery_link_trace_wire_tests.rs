@@ -1,6 +1,7 @@
 use super::*;
+use crate::lxmf_destinations::{add_delivery_destination, add_propagation_destination};
 use rns_transport::destination::link::{Link, LinkStatus};
-use rns_transport::destination::SingleInputDestination;
+use rns_transport::destination::{ProofStrategy, SingleInputDestination};
 use rns_transport::transport::SendPacketOutcome;
 
 pub(super) struct NativeLink {
@@ -34,12 +35,11 @@ impl Wire {
     pub async fn new(sender: Arc<Transport>, propagated: bool) -> Self {
         let peer =
             Transport::new(TransportConfig::new("reference-trace-peer", &identity(0x22), true));
-        let destination = peer
-            .add_destination(
-                identity(0x22),
-                DestinationName::new("lxmf", if propagated { "propagation" } else { "delivery" }),
-            )
-            .await;
+        let destination = if propagated {
+            add_propagation_destination(&peer, identity(0x22)).await
+        } else {
+            add_delivery_destination(&peer, identity(0x22)).await
+        };
         let descriptor = destination.lock().await.desc;
         let sending =
             sender.iface_manager().lock().await.new_channel_with_role(4096, IfaceRole::Unicast);
@@ -396,7 +396,8 @@ impl Wire {
         self.to_sender(rtt).await;
         let id = *remote.lock().await.id();
         let identification = {
-            let link = remote.lock().await;
+            let mut link = remote.lock().await;
+            link.set_proof_strategy(ProofStrategy::All);
             link.identify_packet(&link.identify_payload(&identity(0x22)))
                 .expect("native peer identification")
         };
