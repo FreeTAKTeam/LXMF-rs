@@ -41,7 +41,7 @@ impl Transport {
                 interface,
                 bitrate,
                 hardware_mtu: manager.mtu(&interface),
-                per_bit_latency: (bitrate > 0).then(|| 1.0 / bitrate as f64),
+                per_bit_latency: (bitrate > 0).then_some(1.0 / bitrate as f64),
             })
         });
         PathTimingSnapshot {
