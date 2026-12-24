@@ -145,7 +145,7 @@ async fn rust_owner_python_client(object: NetObject) {
              target_host = 127.0.0.1\n    target_port = {port}\n    fixed_mtu = 500\n"
         ),
     );
-    let body = cbor::encode(&Value::Map(object.successor.body.clone()));
+    let body = cbor::encode(&Value::Map(object.successor.body.clone().expect("body")));
     let mut child = python(
         dir.path(),
         &[
@@ -231,14 +231,24 @@ async fn python_owner_rust_client(object: NetObject) {
         .expect("read");
     assert_eq!((read.status, read.version), (Status::Applied, Some(object.genesis.id)));
     let cached = Revision::verify(&read.value.expect("revision"), &object.key()).expect("verify");
-    let propose =
-        Request::propose([2; 16], wanted, cached.id, object.successor.body.clone(), now + 60);
+    let propose = Request::propose(
+        [2; 16],
+        wanted,
+        cached.id,
+        object.successor.body.clone().expect("body"),
+        now + 60,
+    );
     let applied = call(&client, &link, &propose, TIMEOUT).await.expect("propose");
     assert_eq!(applied.status, Status::Applied);
     assert_eq!(applied.version, Some(object.successor.id), "Python signs identical bytes");
     assert_eq!(call(&client, &link, &propose, TIMEOUT).await.expect("retry"), applied);
-    let stale =
-        Request::propose([3; 16], wanted, cached.id, object.successor.body.clone(), now + 60);
+    let stale = Request::propose(
+        [3; 16],
+        wanted,
+        cached.id,
+        object.successor.body.clone().expect("body"),
+        now + 60,
+    );
     let stale = call(&client, &link, &stale, TIMEOUT).await.expect("stale");
     assert_eq!(stale.status, Status::Stale);
 

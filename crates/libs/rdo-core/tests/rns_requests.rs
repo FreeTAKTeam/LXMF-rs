@@ -156,8 +156,13 @@ async fn a_revision_at_the_size_limit_travels_in_both_directions() {
     assert_eq!(largest.bytes.len(), MAX_REVISION);
 
     let expires = system_clock() + 60;
-    let propose =
-        Request::propose([1; 16], pair.object(), pair.genesis.id, largest.body.clone(), expires);
+    let propose = Request::propose(
+        [1; 16],
+        pair.object(),
+        pair.genesis.id,
+        largest.body.clone().expect("body"),
+        expires,
+    );
     let applied = pair.call(&propose).await.expect("large PROPOSE is answered");
     assert_eq!((applied.status, applied.version), (Status::Applied, Some(largest.id)));
     assert_eq!(applied.value.as_deref(), Some(largest.bytes.as_slice()));

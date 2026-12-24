@@ -33,13 +33,48 @@ publication records are now verified by `rdo_core::Revision`.
 |---|---|
 | `object` | Binding v2. `ObjectIdentity` derives the Destination from the object's key. `bind` and, with feature `rns`, `verify_announce` require the announced key to rebuild both the advertised and the requested Destination. `ObjectIdentity::verify_revision` and `Owner::for_object` refuse a revision about any other object, so one Identity cannot own two. |
 | `lookup` | Legacy binding v1. `rdo.object.<hex token>` derivation, the 19-byte `CBOR([1, token])` announce payload, and `bind`: the signed token and public Identity must rebuild both the advertised and the requested Destination. With feature `rns`, `verify_announce` validates a raw RNS announce packet first. |
-| `revision` | `[1, object, parent, type, body, signature]`: sign, verify, revision ID over the signed bytes, successor rule, Property/Relationship body structure. |
-| `owner` | `/rdo/1/op` READ and PROPOSE. NOT_AUTHORIZED before anything is disclosed, replay keyed by (initiator, object, request ID) with exact-byte retries, conflicting reuse REJECTED, 1–300 s freshness, STALE with the current head, only the owner signs successors. The caller supplies a `Policy`, which decides by (initiator, object, read or propose). The object is the one the Link reaches, never the one named in the request. |
+| `revision` | `[1, object, parent, type, body, signature]`: sign, verify, revision ID over the signed bytes, successor rule, withdrawal. |
+| `relation` | Typed Relationship and Property bodies, checked whenever a revision is signed or verified. See [Relationships](#relationships). |
+| `owner` | `/rdo/1/op` READ, PROPOSE and, for binding v2, WITHDRAW. NOT_AUTHORIZED before anything is disclosed, replay keyed by (initiator, object, request ID) with exact-byte retries, conflicting reuse REJECTED, 1–300 s freshness, STALE with the current head, only the owner signs successors. The caller supplies a `Policy`, which decides by (initiator, object, operation). `may_withdraw` answers no unless a policy defines it. The object is the one the Link reaches, never the one named in the request. |
 | `store` | What an owner keeps, behind the `OwnerStore` trait. `MemoryStore` is the default; `SqliteStore` (feature `sqlite`) survives a restart. See [Owner state](#owner-state). |
-| `record` | Binding v2. `Record` is `[1, public_key, revision]`. `Record::accept` requires the key to derive the requested object, the revision to name it, and that key to have signed it. `Revision::compare_offer` applies the successor rule for a receiver that already holds a head. |
+| `record` | Binding v2. `Record` is `[1, public_key, revision]`, with an owner statement as an optional fourth field. `Record::accept` requires the key to derive the requested object, the revision to name it, that key to have signed it, and the statement, if any, to be valid for the same object. `Revision::compare_offer` applies the successor rule for a receiver that already holds a head; a withdrawal replaces any head. |
+| `statement` | Binding v2. `OwnerStatement`: which twin owns an object, signed by the object's key and by the Twin Identity. |
 | `batch` | Binding v2. The `/rdo/1/batch` request and result, the node's `answer` (read policy per object, stop at 64 KiB) and the requester's `check_result`. |
 | `rns::object` (feature `rns`) | Binding v2 on the network: `register`, `resolve` (starting from only the Destination) and `open_link` (identified Link to a resolved or cached object). |
 | `rns` (feature) | The parts both bindings use, and v1: `register_object` (also sets the path-response app data), `resolve_object` (starting from only the Destination: path request, signed announce, binding), `open_object_link` (identified Link), `call`, and `OwnerService` serving every registered object. |
+
+### Relationships
+
+A Relationship is an object with its own key, Destination and owner. It names two
+others, which may belong to other twins, and several may join the same two. The
+revision type is always `relation::RELATIONSHIP`. The specialized type goes in
+the body:
+
+```rust
+let body = Relationship {
+    source: worker,
+    kind: "urn:example:reportsTo".into(),
+    destination: lead,
+    source_role: Some("report".into()), // what the source is; optional
+    destination_role: Some("manager".into()),
+}
+.into_body();
+let genesis = Revision::sign(&key, object, None, RELATIONSHIP, body)?;
+```
+
+- `Revision::relation` returns the typed `Relationship` or `Property` again.
+- **Withdrawal** (`Request::withdraw`) commits a signed revision without a body.
+  Nothing follows it. READ and batch reads keep returning it, so that others
+  learn of it. A receiver accepts it even if it lacks the revisions in between.
+- **Owner statements** show which twin owns an object. A record alone only shows
+  that the holder of the object's key wrote it. `Owner::set_statement` attaches
+  one per object, for every reader, and the store keeps it. Without a call there
+  is none. `OwnerStatement::same_owner` answers yes, no, or `None` for unknown,
+  which must not be shown as no. The caller compares statements of its own
+  objects and of records; nothing here looks one up.
+- Legacy v1 has none of this: op 2 is unassigned there and gets REJECTED.
+  `Revision::verify` does not know the binding, so it accepts roles and a
+  withdrawal under a v1 key too.
 
 ### Requests over RNS
 
@@ -156,6 +191,12 @@ measures commits per second on a disk and database bytes per revision and object
   dropped requests, byte for byte. Also a changed revision, a changed key, a
   swapped position, a key that signs for another object, the size limits and
   the successor rule.
+- `tests/relationship_vectors.rs`: the relationship sections of the binding v2
+  vectors. 20 revisions verified, read as typed bodies and signed again byte for
+  byte, ten malformed ones with good signatures, the arrival orders of a
+  withdrawal, seven owner statements, four records, the same-owner cases, two
+  batches and all ten operation cases, those with a withdrawal against both
+  stores. A `Policy` without `may_withdraw` denies it.
 - `tests/rns_records.rs`: an owner and a replica node over loopback TCP. The
   replica case uses the 500-byte RNS MTU and answers that stop at the size
   limit, refuses a record of another object, and continues on a new Link.
@@ -169,7 +210,8 @@ measures commits per second on a disk and database bytes per revision and object
 - `tests/owner_sqlite.rs` (`--features sqlite`): lost response and restart,
   commits that fail before or after the disk has them, a transaction aborted at
   its last write, an owner process killed while committing, two owners on one
-  database, missing and altered rows, replay expiry and bounds. Loss of power is
+  database, missing and altered rows, replay expiry and bounds, and a database
+  of the first schema. Loss of power is
   not tested.
 - `tests/rns_owner_store.rs` (`--features rns`): while one object's commit waits
   for its disk, another object answers and the runtime keeps running.

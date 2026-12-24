@@ -6,8 +6,8 @@ pub mod net;
 use std::sync::Arc;
 
 use rdo_core::{
-    Destination, MemoryStore, OpResult, Owner, OwnerStore, Policy, PublicIdentity, Request,
-    Revision, SigningIdentity, Status,
+    Destination, MemoryStore, ObjectIdentity, OpResult, Owner, OwnerStore, Policy, PublicIdentity,
+    Request, Revision, SigningIdentity, Status,
 };
 use serde_json::Value as Json;
 
@@ -36,6 +36,27 @@ pub fn fixtures_v2() -> Json {
     serde_json::from_str(include_str!("../fixtures/owner-v2.json")).expect("fixture JSON")
 }
 
+/// Roles, withdrawal, owner statements, lookup and offers.
+pub fn relationship_fixtures() -> Json {
+    let fixtures = include_str!("../fixtures/relationships-v2.json");
+    serde_json::from_str(fixtures).expect("fixture JSON")
+}
+
+pub fn text(value: &Json) -> &str {
+    value.as_str().expect("text")
+}
+
+pub fn list(value: &Json) -> &Vec<Json> {
+    value.as_array().expect("array")
+}
+
+/// A named revision of any object in the fixtures.
+pub fn named_revision(fixtures: &Json, name: &str) -> Revision {
+    let case = &fixtures["revisions"][name];
+    let key = object_signer(fixtures, text(&case["signer"])).public();
+    ObjectIdentity::new(key).verify_revision(&hex(&case["cbor_hex"])).expect(name)
+}
+
 pub fn binding<'a>(fixtures: &'a Json, label: &str) -> &'a Json {
     let bindings = fixtures["bindings"].as_array().expect("bindings");
     bindings.iter().find(|binding| binding["label"] == label).expect("labelled binding")
@@ -47,7 +68,7 @@ pub fn object_signer(fixtures: &Json, label: &str) -> SigningIdentity {
     SigningIdentity::from_private_bytes(&fixed(private))
 }
 
-/// "Both identified principals may read. Only editor may propose."
+/// "Both principals may read. Only editor may propose or withdraw."
 pub struct FixturePolicy {
     pub reader: PublicIdentity,
     pub editor: PublicIdentity,
@@ -58,6 +79,9 @@ impl Policy for FixturePolicy {
         *who == self.reader || *who == self.editor
     }
     fn may_propose(&self, who: &PublicIdentity, _object: &Destination) -> bool {
+        *who == self.editor
+    }
+    fn may_withdraw(&self, who: &PublicIdentity, _object: &Destination) -> bool {
         *who == self.editor
     }
 }

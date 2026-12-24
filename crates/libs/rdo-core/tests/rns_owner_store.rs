@@ -50,6 +50,9 @@ impl OwnerStore for SlowStore {
     fn load(&self, object: &Destination) -> StoreResult<Chain> {
         self.inner.load(object)
     }
+    fn set_statement(&self, object: &Destination, statement: Option<&[u8]>) -> StoreResult<()> {
+        self.inner.set_statement(object, statement)
+    }
     fn replay(&self, key: &ReplayKey, now: u64) -> StoreResult<Option<Replay>> {
         self.inner.replay(key, now)
     }

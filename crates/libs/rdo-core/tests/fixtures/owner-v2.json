@@ -595,5 +595,471 @@
       },
       "new_commits": 0
     }
-  ]
+  ],
+  "relationships": {
+    "comment": "Twin A owns the source, Twin B the destination and Twin C the Relationship. The owner labels are fixture facts: nothing in a record proves them.",
+    "twins": {
+      "Twin A": "3b38440076a2b28642fa3c13ab0733eff2c654b99cdcd2d421b92dd7c1dac41c78aa9b6316b5e5c6a28893ae9d1c40b2b3022fbdcd93978078b493ff0363751e",
+      "Twin B": "eb6a84d83c429f97fe370dfe6b56e9a78e7a8586114bf676f2f7f0b399acaa6cf5ec987e52752f4f9e120bf7db37d78ec405ad0b740ef57fe576e9c63e88b63e",
+      "Twin C": "cb9ec25787de63090bd9b00a50689b034d5e915c479ac785ecaeb4186249c67ccb02baf58b54a6449aa86302bc41289b6b4a445a3b9ce3408e3ea43af754f734"
+    },
+    "policy": "All three twins and both principals may read CrossRelationship. Only editor may propose. Owning an endpoint gives no right to change it.",
+    "bindings": [
+      {
+        "label": "Object",
+        "owner": "Twin A",
+        "identity_private_hex": "bc94b4c8fb2f8ac658f414eca2f896ede697ea2b788126e9e1e7dde94a9320a0e01001eac4d0748f673e0c8cfc32b8e868d93b820b71329ce67afebb6a45b14d",
+        "public_hex": "6a507c272d2835774da2abe747cd199bfdeeb1a754a2fcca48340c8fb9eb642db1b78e63f4b362ed1bd8eb38e3adefa8fbfbca32ae0fc1527df71d83317e2672",
+        "destination_hex": "075aab85a2219a8595aa27dc3b4755bf",
+        "announce_packet_hex": "0100075aab85a2219a8595aa27dc3b4755bf006a507c272d2835774da2abe747cd199bfdeeb1a754a2fcca48340c8fb9eb642db1b78e63f4b362ed1bd8eb38e3adefa8fbfbca32ae0fc1527df71d83317e26723ccd7ba64865b95d81090102030405006553f1008b2ec5fa5bc55ec5ecf91fec98eea3023f4ac96af36ea05673e1f77018e9dc89694a4d1292ff6c05c59165003d9d6b7afcf5631d01672540ebb434898958050f"
+      },
+      {
+        "label": "ForeignObject",
+        "owner": "Twin B",
+        "identity_private_hex": "6850dc96cdd85e4d5f5b10b8de9f63932d1ac2553159be8db1607a573dc8ea84d02bee853b09130bdb47364e062d324b3d67499717604f2ca23ffcc00a3d9cb5",
+        "public_hex": "1f859050f8af522f9340117211a227896e15b7cd0c7a4faa7cc4153d62ecc307990529e3069db86230d9f355a9f0acbcdfff332271b7721df1835c25d6a911be",
+        "destination_hex": "27a5d48d9fea4ab30f6aefba7711b718",
+        "announce_packet_hex": "010027a5d48d9fea4ab30f6aefba7711b718001f859050f8af522f9340117211a227896e15b7cd0c7a4faa7cc4153d62ecc307990529e3069db86230d9f355a9f0acbcdfff332271b7721df1835c25d6a911be3ccd7ba64865b95d81090102030405006553f100375dcb38d257052be816aecabd220b89e1a380bfedcbc3fc4ca44f9990ea66293f03f8ad3ac0767510a9f97f0c5046df622dea6fa262c16ac89ea6c8364bdb0b"
+      },
+      {
+        "label": "ForeignObjectNewKey",
+        "owner": "Twin B",
+        "identity_private_hex": "a36f0a829d7dacc9f7403f04d10885120577fe6a1a68a07f19515f5e31dff0311d445aac702f3b48229e92a2b24807f8eee1f62f1351c137c980ea36725101a4",
+        "public_hex": "84476e08d91110b9bc795b6eba494d9fe6637692f08ca14b70452159a7611345fa0a74c171559bdc463d4ea19f5152bc409b7cfd368c2f4e124a73aac671d85e",
+        "destination_hex": "2b95b6dae14541e1cc5b9ce6a76eaeff",
+        "announce_packet_hex": "01002b95b6dae14541e1cc5b9ce6a76eaeff0084476e08d91110b9bc795b6eba494d9fe6637692f08ca14b70452159a7611345fa0a74c171559bdc463d4ea19f5152bc409b7cfd368c2f4e124a73aac671d85e3ccd7ba64865b95d81090102030405006553f1005a70b6b089c8e773de139f6adc56912815f166cc50384ab52b8cff7c47fb72ed7b8cc579520fde0043fd118f94efbe906f042f300d8ef26575ec6637d1a8d707"
+      },
+      {
+        "label": "CrossRelationship",
+        "owner": "Twin C",
+        "identity_private_hex": "a2f64e5cef81d9ea15b76ad4b8bda913f16ef90755422a631eefea781c8da80c5e489b3a0e0c3de22e27f9b42c5dc3814dda78edef8e8797d8b2d580635fdefe",
+        "public_hex": "cf5ce0068ba65855de9dbebcb50e1afc770fd6ce58e016561f8cc9e842bd5409bf53df9ba3d31caadd20a572ad075f54a00d56ab3a0b96d13d7720a8b9ffd51b",
+        "destination_hex": "a5b5fa7ef4952b8fe4619953e5215972",
+        "announce_packet_hex": "0100a5b5fa7ef4952b8fe4619953e521597200cf5ce0068ba65855de9dbebcb50e1afc770fd6ce58e016561f8cc9e842bd5409bf53df9ba3d31caadd20a572ad075f54a00d56ab3a0b96d13d7720a8b9ffd51b3ccd7ba64865b95d81090102030405006553f1004de016b8ec2553711dcb419abfec20f1f5af9d5eba65bdb7723367574249d9d101b5cd64904882e1911b06467c670d52c66e9cbf8bdf3f92b3a6aaf0d95d4500"
+      },
+      {
+        "label": "ReverseRelationship",
+        "owner": "Twin B",
+        "identity_private_hex": "61eefcfa87506e3081917130d00eafa057c54ba03a4f5fc691d86a53f388b7806a5fffbd31d02b8ef2fb040c3d6bbb54ed4b594477ebf0becefa5a3eaff5cc08",
+        "public_hex": "11fb3cf196bab59ba0bfdbecd1b6d010df1c1fbfb87c32c47fb92034b8d40f04cc3ef33437505a90023769af0b116bb4aaab24ce94f7f8ba8b2fcf3c53eda0d0",
+        "destination_hex": "5858a8f620f0888df1caa87cee2402c2",
+        "announce_packet_hex": "01005858a8f620f0888df1caa87cee2402c20011fb3cf196bab59ba0bfdbecd1b6d010df1c1fbfb87c32c47fb92034b8d40f04cc3ef33437505a90023769af0b116bb4aaab24ce94f7f8ba8b2fcf3c53eda0d03ccd7ba64865b95d81090102030405006553f1007d2cf40b1c305e917434debeb6355845df7c80edc4fb7a430ef57bd9dbb3977d41692bec34b865bc12229a6a2f9656de4ff7f75c8714038429a5d105e4890d0a"
+      },
+      {
+        "label": "RelationshipProperty",
+        "owner": "Twin A",
+        "identity_private_hex": "93f8429756f183eebb08cd3626f298036d95e3567d80fdeccb152d4d5f302f4af9eaf711c47960a1ce0604a230e390f73a6f079fe872beadd8659583a136f4e5",
+        "public_hex": "05b279e37c66d02b9cce49817d37d9d2ad3b1c3e35cffa82c7f2a2fba34971772f79de8e79889f05e7461b095184a4a45ede2df1c801c6a05e6fc0e0505c5d52",
+        "destination_hex": "c6e03fcb4f4b7f023fd1a3aef51d5efa",
+        "announce_packet_hex": "0100c6e03fcb4f4b7f023fd1a3aef51d5efa0005b279e37c66d02b9cce49817d37d9d2ad3b1c3e35cffa82c7f2a2fba34971772f79de8e79889f05e7461b095184a4a45ede2df1c801c6a05e6fc0e0505c5d523ccd7ba64865b95d81090102030405006553f10067525b1c5bc01085e96fe3b3342b086819edea96aec2abf487e3f4092a0e5b48b1b56939c43de941f70dd0e02fd0bdb15b965ddc917682f80625974fc8b73c01"
+      }
+    ],
+    "revisions": {
+      "object_genesis": {
+        "signer": "Object",
+        "value": [
+          1,
+          "h'075aab85a2219a8595aa27dc3b4755bf'",
+          null,
+          "https://freetakteam.github.io/rdo/ontology#Object",
+          {},
+          "h'b552752cb75baa507a19248f586b77c5f36f2dbc89e1adc2b621f02beb78696e3e79bb1a2fc24dddf0e198b0d6e87e0c13f7d49f35debf5055000cd4e91a6400'"
+        ],
+        "cbor_hex": "860150075aab85a2219a8595aa27dc3b4755bff6783168747470733a2f2f6672656574616b7465616d2e6769746875622e696f2f72646f2f6f6e746f6c6f6779234f626a656374a05840b552752cb75baa507a19248f586b77c5f36f2dbc89e1adc2b621f02beb78696e3e79bb1a2fc24dddf0e198b0d6e87e0c13f7d49f35debf5055000cd4e91a6400",
+        "revision_hash_hex": "345db32d39fd777ab08563a753158ef1d41a7a56d1096a25750750972a0922d4"
+      },
+      "foreign_object_genesis": {
+        "signer": "ForeignObject",
+        "value": [
+          1,
+          "h'27a5d48d9fea4ab30f6aefba7711b718'",
+          null,
+          "https://freetakteam.github.io/rdo/ontology#Object",
+          {},
+          "h'8979b2448d4d47c2627c2753bfae2856af1b509ba60938eca3b49ea6c7e7b0d85eeaadc0a22d685d63ad5f9742e669e01226607844f19e5f85e4ce2cfbb1470b'"
+        ],
+        "cbor_hex": "86015027a5d48d9fea4ab30f6aefba7711b718f6783168747470733a2f2f6672656574616b7465616d2e6769746875622e696f2f72646f2f6f6e746f6c6f6779234f626a656374a058408979b2448d4d47c2627c2753bfae2856af1b509ba60938eca3b49ea6c7e7b0d85eeaadc0a22d685d63ad5f9742e669e01226607844f19e5f85e4ce2cfbb1470b",
+        "revision_hash_hex": "d638b9afc39b78c88dcd21d6948a6a05ae01c0e8f815e41dfadc95ba81e80fe1"
+      },
+      "foreign_object_new_key_genesis": {
+        "signer": "ForeignObjectNewKey",
+        "value": [
+          1,
+          "h'2b95b6dae14541e1cc5b9ce6a76eaeff'",
+          null,
+          "https://freetakteam.github.io/rdo/ontology#Object",
+          {},
+          "h'4ede715e752142089d118f535db35db139313802211e6ed9e1cb545c84e1aaad31df6e8dee07ffedcb15a6a179dc0a47c1ca0178f577361225c0340a5111880e'"
+        ],
+        "cbor_hex": "8601502b95b6dae14541e1cc5b9ce6a76eaefff6783168747470733a2f2f6672656574616b7465616d2e6769746875622e696f2f72646f2f6f6e746f6c6f6779234f626a656374a058404ede715e752142089d118f535db35db139313802211e6ed9e1cb545c84e1aaad31df6e8dee07ffedcb15a6a179dc0a47c1ca0178f577361225c0340a5111880e",
+        "revision_hash_hex": "93069bcf6fbf7c41564cb717d270cd877220eff9494cbb9a99cc7228ac3f294a"
+      },
+      "cross_relationship_genesis": {
+        "signer": "CrossRelationship",
+        "value": [
+          1,
+          "h'a5b5fa7ef4952b8fe4619953e5215972'",
+          null,
+          "https://freetakteam.github.io/rdo/ontology#Relationship",
+          {
+            "0": "h'075aab85a2219a8595aa27dc3b4755bf'",
+            "1": "urn:example:dependsOn",
+            "2": "h'27a5d48d9fea4ab30f6aefba7711b718'"
+          },
+          "h'877f18f2a82dae65c0640ada8f9f717856fe5fe66944f24d8bcd4ad211c61614ac6c6682fb6501078f4456fe652b5f9a13cff809e5fa618052d67c40c9a44307'"
+        ],
+        "cbor_hex": "860150a5b5fa7ef4952b8fe4619953e5215972f6783768747470733a2f2f6672656574616b7465616d2e6769746875622e696f2f72646f2f6f6e746f6c6f67792352656c6174696f6e73686970a30050075aab85a2219a8595aa27dc3b4755bf017575726e3a6578616d706c653a646570656e64734f6e025027a5d48d9fea4ab30f6aefba7711b7185840877f18f2a82dae65c0640ada8f9f717856fe5fe66944f24d8bcd4ad211c61614ac6c6682fb6501078f4456fe652b5f9a13cff809e5fa618052d67c40c9a44307",
+        "revision_hash_hex": "d07e19f02d4f538ff67fa8db194d3a82e613a65d9bc9321ff1c3de50d307d488"
+      },
+      "cross_relationship_successor": {
+        "signer": "CrossRelationship",
+        "value": [
+          1,
+          "h'a5b5fa7ef4952b8fe4619953e5215972'",
+          "h'd07e19f02d4f538ff67fa8db194d3a82e613a65d9bc9321ff1c3de50d307d488'",
+          "https://freetakteam.github.io/rdo/ontology#Relationship",
+          {
+            "0": "h'075aab85a2219a8595aa27dc3b4755bf'",
+            "1": "urn:example:dependsOn",
+            "2": "h'2b95b6dae14541e1cc5b9ce6a76eaeff'"
+          },
+          "h'999de14d5347aaecdf105b2eae9ee2398993aef5f9bf8ffb96d337eea11eee80a57fe44f676e63bd326059e3592aceeb924db3a9c7c06c614bbad357163bc40b'"
+        ],
+        "cbor_hex": "860150a5b5fa7ef4952b8fe4619953e52159725820d07e19f02d4f538ff67fa8db194d3a82e613a65d9bc9321ff1c3de50d307d488783768747470733a2f2f6672656574616b7465616d2e6769746875622e696f2f72646f2f6f6e746f6c6f67792352656c6174696f6e73686970a30050075aab85a2219a8595aa27dc3b4755bf017575726e3a6578616d706c653a646570656e64734f6e02502b95b6dae14541e1cc5b9ce6a76eaeff5840999de14d5347aaecdf105b2eae9ee2398993aef5f9bf8ffb96d337eea11eee80a57fe44f676e63bd326059e3592aceeb924db3a9c7c06c614bbad357163bc40b",
+        "revision_hash_hex": "ff38e6f5344396301b0cf01c38359c73cb0b6c9c0dd76b08fbe092dcff22da69"
+      },
+      "reverse_relationship_genesis": {
+        "signer": "ReverseRelationship",
+        "value": [
+          1,
+          "h'5858a8f620f0888df1caa87cee2402c2'",
+          null,
+          "https://freetakteam.github.io/rdo/ontology#Relationship",
+          {
+            "0": "h'27a5d48d9fea4ab30f6aefba7711b718'",
+            "1": "urn:example:dependsOn",
+            "2": "h'075aab85a2219a8595aa27dc3b4755bf'"
+          },
+          "h'a19e08f4ec755d8d36562af9e3850f3d5d33ad65e2529e8d5db148cbd2771ac3d17aba4ace5858d91a0849ac8f7fb82e2411c68cf67094f6bba3c873636c360c'"
+        ],
+        "cbor_hex": "8601505858a8f620f0888df1caa87cee2402c2f6783768747470733a2f2f6672656574616b7465616d2e6769746875622e696f2f72646f2f6f6e746f6c6f67792352656c6174696f6e73686970a3005027a5d48d9fea4ab30f6aefba7711b718017575726e3a6578616d706c653a646570656e64734f6e0250075aab85a2219a8595aa27dc3b4755bf5840a19e08f4ec755d8d36562af9e3850f3d5d33ad65e2529e8d5db148cbd2771ac3d17aba4ace5858d91a0849ac8f7fb82e2411c68cf67094f6bba3c873636c360c",
+        "revision_hash_hex": "8a092273c78db965104ebd4b239c0eefd6c5b6ec5ef6e2ad62f616ac07799201"
+      },
+      "relationship_property_genesis": {
+        "signer": "RelationshipProperty",
+        "value": [
+          1,
+          "h'c6e03fcb4f4b7f023fd1a3aef51d5efa'",
+          null,
+          "https://freetakteam.github.io/rdo/ontology#Property",
+          {
+            "0": "h'a5b5fa7ef4952b8fe4619953e5215972'",
+            "1": "urn:example:confidence",
+            "2": [
+              1,
+              "http://www.w3.org/2001/XMLSchema#string",
+              "high"
+            ]
+          },
+          "h'283b354c93d099322d81501d7ede2577f573b40de020eae1aad1a0728c3954924bb46b71b6899c9bc5e5a11dc70296c7c20e2884607f36fc99a30c3927154f00'"
+        ],
+        "cbor_hex": "860150c6e03fcb4f4b7f023fd1a3aef51d5efaf6783368747470733a2f2f6672656574616b7465616d2e6769746875622e696f2f72646f2f6f6e746f6c6f67792350726f7065727479a30050a5b5fa7ef4952b8fe4619953e5215972017675726e3a6578616d706c653a636f6e666964656e63650283017827687474703a2f2f7777772e77332e6f72672f323030312f584d4c536368656d6123737472696e6764686967685840283b354c93d099322d81501d7ede2577f573b40de020eae1aad1a0728c3954924bb46b71b6899c9bc5e5a11dc70296c7c20e2884607f36fc99a30c3927154f00",
+        "revision_hash_hex": "6a77e0ec3d46f59d68a4148cf0f4e5e2d6083092343daf58b11dd5f664181c43"
+      }
+    },
+    "invalid_structure": [
+      {
+        "case": "missing_destination",
+        "signer": "CrossRelationship",
+        "value": [
+          1,
+          "h'a5b5fa7ef4952b8fe4619953e5215972'",
+          null,
+          "https://freetakteam.github.io/rdo/ontology#Relationship",
+          {
+            "0": "h'075aab85a2219a8595aa27dc3b4755bf'",
+            "1": "urn:example:dependsOn"
+          },
+          "h'31864c3f65d4c896d05ca1e5bd7ecacb903186fbf6ec7d696d628968dbbab59e3b91bab037d0abac4eed1296ba944e5a719b2c236a5442fbe52c540b7a735005'"
+        ],
+        "cbor_hex": "860150a5b5fa7ef4952b8fe4619953e5215972f6783768747470733a2f2f6672656574616b7465616d2e6769746875622e696f2f72646f2f6f6e746f6c6f67792352656c6174696f6e73686970a20050075aab85a2219a8595aa27dc3b4755bf017575726e3a6578616d706c653a646570656e64734f6e584031864c3f65d4c896d05ca1e5bd7ecacb903186fbf6ec7d696d628968dbbab59e3b91bab037d0abac4eed1296ba944e5a719b2c236a5442fbe52c540b7a735005",
+        "expected": "reject",
+        "comment": "The signature is valid. The body is not a Relationship."
+      },
+      {
+        "case": "short_destination",
+        "signer": "CrossRelationship",
+        "value": [
+          1,
+          "h'a5b5fa7ef4952b8fe4619953e5215972'",
+          null,
+          "https://freetakteam.github.io/rdo/ontology#Relationship",
+          {
+            "0": "h'075aab85a2219a8595aa27dc3b4755bf'",
+            "1": "urn:example:dependsOn",
+            "2": "h'27a5d48d9fea4ab30f6aefba7711b7'"
+          },
+          "h'f161ce3aae814d27d6254021510bfeff9851d19092a757fd66fd5b53674ee8b773e33aec3b521ef2b9b985066ce7d5dccfc7414c94a4bb8f7d499c4e3dc1df0b'"
+        ],
+        "cbor_hex": "860150a5b5fa7ef4952b8fe4619953e5215972f6783768747470733a2f2f6672656574616b7465616d2e6769746875622e696f2f72646f2f6f6e746f6c6f67792352656c6174696f6e73686970a30050075aab85a2219a8595aa27dc3b4755bf017575726e3a6578616d706c653a646570656e64734f6e024f27a5d48d9fea4ab30f6aefba7711b75840f161ce3aae814d27d6254021510bfeff9851d19092a757fd66fd5b53674ee8b773e33aec3b521ef2b9b985066ce7d5dccfc7414c94a4bb8f7d499c4e3dc1df0b",
+        "expected": "reject",
+        "comment": "The signature is valid. The body is not a Relationship."
+      },
+      {
+        "case": "missing_source",
+        "signer": "CrossRelationship",
+        "value": [
+          1,
+          "h'a5b5fa7ef4952b8fe4619953e5215972'",
+          null,
+          "https://freetakteam.github.io/rdo/ontology#Relationship",
+          {
+            "1": "urn:example:dependsOn",
+            "2": "h'27a5d48d9fea4ab30f6aefba7711b718'"
+          },
+          "h'e94f808e19e77e15c504d23b012b30d218bcbd43e16ef5919f8c9ea171254c75f4dc0f251813e3ffc0e3dceb6745f28642503cc5672bb1592d9dde42f70b3a0f'"
+        ],
+        "cbor_hex": "860150a5b5fa7ef4952b8fe4619953e5215972f6783768747470733a2f2f6672656574616b7465616d2e6769746875622e696f2f72646f2f6f6e746f6c6f67792352656c6174696f6e73686970a2017575726e3a6578616d706c653a646570656e64734f6e025027a5d48d9fea4ab30f6aefba7711b7185840e94f808e19e77e15c504d23b012b30d218bcbd43e16ef5919f8c9ea171254c75f4dc0f251813e3ffc0e3dceb6745f28642503cc5672bb1592d9dde42f70b3a0f",
+        "expected": "reject",
+        "comment": "The signature is valid. The body is not a Relationship."
+      },
+      {
+        "case": "unassigned_key",
+        "signer": "CrossRelationship",
+        "value": [
+          1,
+          "h'a5b5fa7ef4952b8fe4619953e5215972'",
+          null,
+          "https://freetakteam.github.io/rdo/ontology#Relationship",
+          {
+            "0": "h'075aab85a2219a8595aa27dc3b4755bf'",
+            "1": "urn:example:dependsOn",
+            "2": "h'27a5d48d9fea4ab30f6aefba7711b718'",
+            "3": 0
+          },
+          "h'0d6bd219ba9df74846209bac930edac6f2aff0a290178501ade9144cbc54887a2a887e624505e17bbc5509f221c143ba3b3d1f732e07e7eab942fe9e2023360b'"
+        ],
+        "cbor_hex": "860150a5b5fa7ef4952b8fe4619953e5215972f6783768747470733a2f2f6672656574616b7465616d2e6769746875622e696f2f72646f2f6f6e746f6c6f67792352656c6174696f6e73686970a40050075aab85a2219a8595aa27dc3b4755bf017575726e3a6578616d706c653a646570656e64734f6e025027a5d48d9fea4ab30f6aefba7711b718030058400d6bd219ba9df74846209bac930edac6f2aff0a290178501ade9144cbc54887a2a887e624505e17bbc5509f221c143ba3b3d1f732e07e7eab942fe9e2023360b",
+        "expected": "reject",
+        "comment": "The signature is valid. The body is not a Relationship."
+      }
+    ],
+    "local_index": [
+      {
+        "case": "before_endpoint_change",
+        "accepted_heads": [
+          "object_genesis",
+          "foreign_object_genesis",
+          "cross_relationship_genesis",
+          "reverse_relationship_genesis",
+          "relationship_property_genesis"
+        ],
+        "references": {
+          "Object": [
+            [
+              "CrossRelationship",
+              "source"
+            ],
+            [
+              "ReverseRelationship",
+              "destination"
+            ]
+          ],
+          "ForeignObject": [
+            [
+              "CrossRelationship",
+              "destination"
+            ],
+            [
+              "ReverseRelationship",
+              "source"
+            ]
+          ],
+          "ForeignObjectNewKey": [],
+          "CrossRelationship": [
+            [
+              "RelationshipProperty",
+              "source"
+            ]
+          ],
+          "ReverseRelationship": [],
+          "RelationshipProperty": []
+        }
+      },
+      {
+        "case": "after_endpoint_change",
+        "accepted_heads": [
+          "object_genesis",
+          "foreign_object_genesis",
+          "foreign_object_new_key_genesis",
+          "cross_relationship_successor",
+          "reverse_relationship_genesis",
+          "relationship_property_genesis"
+        ],
+        "references": {
+          "Object": [
+            [
+              "CrossRelationship",
+              "source"
+            ],
+            [
+              "ReverseRelationship",
+              "destination"
+            ]
+          ],
+          "ForeignObject": [
+            [
+              "ReverseRelationship",
+              "source"
+            ]
+          ],
+          "ForeignObjectNewKey": [
+            [
+              "CrossRelationship",
+              "destination"
+            ]
+          ],
+          "CrossRelationship": [
+            [
+              "RelationshipProperty",
+              "source"
+            ]
+          ],
+          "ReverseRelationship": [],
+          "RelationshipProperty": []
+        }
+      }
+    ],
+    "batch": {
+      "principal": "reader",
+      "cases": [
+        {
+          "case": "replica_holds_all_three",
+          "holdings": {
+            "Object": "object_genesis",
+            "ForeignObject": "foreign_object_genesis",
+            "CrossRelationship": "cross_relationship_genesis"
+          },
+          "request": {
+            "value": [
+              1,
+              [
+                "h'075aab85a2219a8595aa27dc3b4755bf'",
+                "h'27a5d48d9fea4ab30f6aefba7711b718'",
+                "h'a5b5fa7ef4952b8fe4619953e5215972'"
+              ]
+            ],
+            "cbor_hex": "82018350075aab85a2219a8595aa27dc3b4755bf5027a5d48d9fea4ab30f6aefba7711b71850a5b5fa7ef4952b8fe4619953e5215972"
+          },
+          "result": {
+            "value": [
+              1,
+              [
+                "h'830158406a507c272d2835774da2abe747cd199bfdeeb1a754a2fcca48340c8fb9eb642db1b78e63f4b362ed1bd8eb38e3adefa8fbfbca32ae0fc1527df71d83317e2672588a860150075aab85a2219a8595aa27dc3b4755bff6783168747470733a2f2f6672656574616b7465616d2e6769746875622e696f2f72646f2f6f6e746f6c6f6779234f626a656374a05840b552752cb75baa507a19248f586b77c5f36f2dbc89e1adc2b621f02beb78696e3e79bb1a2fc24dddf0e198b0d6e87e0c13f7d49f35debf5055000cd4e91a6400'",
+                "h'830158401f859050f8af522f9340117211a227896e15b7cd0c7a4faa7cc4153d62ecc307990529e3069db86230d9f355a9f0acbcdfff332271b7721df1835c25d6a911be588a86015027a5d48d9fea4ab30f6aefba7711b718f6783168747470733a2f2f6672656574616b7465616d2e6769746875622e696f2f72646f2f6f6e746f6c6f6779234f626a656374a058408979b2448d4d47c2627c2753bfae2856af1b509ba60938eca3b49ea6c7e7b0d85eeaadc0a22d685d63ad5f9742e669e01226607844f19e5f85e4ce2cfbb1470b'",
+                "h'83015840cf5ce0068ba65855de9dbebcb50e1afc770fd6ce58e016561f8cc9e842bd5409bf53df9ba3d31caadd20a572ad075f54a00d56ab3a0b96d13d7720a8b9ffd51b58cb860150a5b5fa7ef4952b8fe4619953e5215972f6783768747470733a2f2f6672656574616b7465616d2e6769746875622e696f2f72646f2f6f6e746f6c6f67792352656c6174696f6e73686970a30050075aab85a2219a8595aa27dc3b4755bf017575726e3a6578616d706c653a646570656e64734f6e025027a5d48d9fea4ab30f6aefba7711b7185840877f18f2a82dae65c0640ada8f9f717856fe5fe66944f24d8bcd4ad211c61614ac6c6682fb6501078f4456fe652b5f9a13cff809e5fa618052d67c40c9a44307'"
+              ]
+            ],
+            "cbor_hex": "82018358d0830158406a507c272d2835774da2abe747cd199bfdeeb1a754a2fcca48340c8fb9eb642db1b78e63f4b362ed1bd8eb38e3adefa8fbfbca32ae0fc1527df71d83317e2672588a860150075aab85a2219a8595aa27dc3b4755bff6783168747470733a2f2f6672656574616b7465616d2e6769746875622e696f2f72646f2f6f6e746f6c6f6779234f626a656374a05840b552752cb75baa507a19248f586b77c5f36f2dbc89e1adc2b621f02beb78696e3e79bb1a2fc24dddf0e198b0d6e87e0c13f7d49f35debf5055000cd4e91a640058d0830158401f859050f8af522f9340117211a227896e15b7cd0c7a4faa7cc4153d62ecc307990529e3069db86230d9f355a9f0acbcdfff332271b7721df1835c25d6a911be588a86015027a5d48d9fea4ab30f6aefba7711b718f6783168747470733a2f2f6672656574616b7465616d2e6769746875622e696f2f72646f2f6f6e746f6c6f6779234f626a656374a058408979b2448d4d47c2627c2753bfae2856af1b509ba60938eca3b49ea6c7e7b0d85eeaadc0a22d685d63ad5f9742e669e01226607844f19e5f85e4ce2cfbb1470b59011183015840cf5ce0068ba65855de9dbebcb50e1afc770fd6ce58e016561f8cc9e842bd5409bf53df9ba3d31caadd20a572ad075f54a00d56ab3a0b96d13d7720a8b9ffd51b58cb860150a5b5fa7ef4952b8fe4619953e5215972f6783768747470733a2f2f6672656574616b7465616d2e6769746875622e696f2f72646f2f6f6e746f6c6f67792352656c6174696f6e73686970a30050075aab85a2219a8595aa27dc3b4755bf017575726e3a6578616d706c653a646570656e64734f6e025027a5d48d9fea4ab30f6aefba7711b7185840877f18f2a82dae65c0640ada8f9f717856fe5fe66944f24d8bcd4ad211c61614ac6c6682fb6501078f4456fe652b5f9a13cff809e5fa618052d67c40c9a44307"
+          }
+        },
+        {
+          "case": "owner_of_source_holds_only_its_own",
+          "holdings": {
+            "Object": "object_genesis"
+          },
+          "request": {
+            "value": [
+              1,
+              [
+                "h'075aab85a2219a8595aa27dc3b4755bf'",
+                "h'27a5d48d9fea4ab30f6aefba7711b718'",
+                "h'a5b5fa7ef4952b8fe4619953e5215972'"
+              ]
+            ],
+            "cbor_hex": "82018350075aab85a2219a8595aa27dc3b4755bf5027a5d48d9fea4ab30f6aefba7711b71850a5b5fa7ef4952b8fe4619953e5215972"
+          },
+          "result": {
+            "value": [
+              1,
+              [
+                "h'830158406a507c272d2835774da2abe747cd199bfdeeb1a754a2fcca48340c8fb9eb642db1b78e63f4b362ed1bd8eb38e3adefa8fbfbca32ae0fc1527df71d83317e2672588a860150075aab85a2219a8595aa27dc3b4755bff6783168747470733a2f2f6672656574616b7465616d2e6769746875622e696f2f72646f2f6f6e746f6c6f6779234f626a656374a05840b552752cb75baa507a19248f586b77c5f36f2dbc89e1adc2b621f02beb78696e3e79bb1a2fc24dddf0e198b0d6e87e0c13f7d49f35debf5055000cd4e91a6400'",
+                null,
+                null
+              ]
+            ],
+            "cbor_hex": "82018358d0830158406a507c272d2835774da2abe747cd199bfdeeb1a754a2fcca48340c8fb9eb642db1b78e63f4b362ed1bd8eb38e3adefa8fbfbca32ae0fc1527df71d83317e2672588a860150075aab85a2219a8595aa27dc3b4755bff6783168747470733a2f2f6672656574616b7465616d2e6769746875622e696f2f72646f2f6f6e746f6c6f6779234f626a656374a05840b552752cb75baa507a19248f586b77c5f36f2dbc89e1adc2b621f02beb78696e3e79bb1a2fc24dddf0e198b0d6e87e0c13f7d49f35debf5055000cd4e91a6400f6f6"
+          }
+        }
+      ]
+    },
+    "operations": [
+      {
+        "case": "endpoint_owner_has_no_right",
+        "principal": "Twin A",
+        "initial_head_hex": "d07e19f02d4f538ff67fa8db194d3a82e613a65d9bc9321ff1c3de50d307d488",
+        "prior_request": null,
+        "request": {
+          "value": [
+            1,
+            "h'00000000000000000000000000000030'",
+            "h'a5b5fa7ef4952b8fe4619953e5215972'",
+            1,
+            "h'd07e19f02d4f538ff67fa8db194d3a82e613a65d9bc9321ff1c3de50d307d488'",
+            {
+              "0": "h'075aab85a2219a8595aa27dc3b4755bf'",
+              "1": "urn:example:dependsOn",
+              "2": "h'2b95b6dae14541e1cc5b9ce6a76eaeff'"
+            },
+            1700000120
+          ],
+          "cbor_hex": "8701500000000000000000000000000000003050a5b5fa7ef4952b8fe4619953e5215972015820d07e19f02d4f538ff67fa8db194d3a82e613a65d9bc9321ff1c3de50d307d488a30050075aab85a2219a8595aa27dc3b4755bf017575726e3a6578616d706c653a646570656e64734f6e02502b95b6dae14541e1cc5b9ce6a76eaeff1a6553f178"
+        },
+        "result": {
+          "value": [
+            1,
+            "h'00000000000000000000000000000030'",
+            4,
+            null,
+            null
+          ],
+          "cbor_hex": "8501500000000000000000000000000000003004f6f6"
+        },
+        "new_commits": 0
+      },
+      {
+        "case": "destination_moves_to_new_id",
+        "principal": "editor",
+        "initial_head_hex": "d07e19f02d4f538ff67fa8db194d3a82e613a65d9bc9321ff1c3de50d307d488",
+        "prior_request": null,
+        "request": {
+          "value": [
+            1,
+            "h'00000000000000000000000000000030'",
+            "h'a5b5fa7ef4952b8fe4619953e5215972'",
+            1,
+            "h'd07e19f02d4f538ff67fa8db194d3a82e613a65d9bc9321ff1c3de50d307d488'",
+            {
+              "0": "h'075aab85a2219a8595aa27dc3b4755bf'",
+              "1": "urn:example:dependsOn",
+              "2": "h'2b95b6dae14541e1cc5b9ce6a76eaeff'"
+            },
+            1700000120
+          ],
+          "cbor_hex": "8701500000000000000000000000000000003050a5b5fa7ef4952b8fe4619953e5215972015820d07e19f02d4f538ff67fa8db194d3a82e613a65d9bc9321ff1c3de50d307d488a30050075aab85a2219a8595aa27dc3b4755bf017575726e3a6578616d706c653a646570656e64734f6e02502b95b6dae14541e1cc5b9ce6a76eaeff1a6553f178"
+        },
+        "result": {
+          "value": [
+            1,
+            "h'00000000000000000000000000000030'",
+            0,
+            "h'ff38e6f5344396301b0cf01c38359c73cb0b6c9c0dd76b08fbe092dcff22da69'",
+            "h'860150a5b5fa7ef4952b8fe4619953e52159725820d07e19f02d4f538ff67fa8db194d3a82e613a65d9bc9321ff1c3de50d307d488783768747470733a2f2f6672656574616b7465616d2e6769746875622e696f2f72646f2f6f6e746f6c6f67792352656c6174696f6e73686970a30050075aab85a2219a8595aa27dc3b4755bf017575726e3a6578616d706c653a646570656e64734f6e02502b95b6dae14541e1cc5b9ce6a76eaeff5840999de14d5347aaecdf105b2eae9ee2398993aef5f9bf8ffb96d337eea11eee80a57fe44f676e63bd326059e3592aceeb924db3a9c7c06c614bbad357163bc40b'"
+          ],
+          "cbor_hex": "85015000000000000000000000000000000030005820ff38e6f5344396301b0cf01c38359c73cb0b6c9c0dd76b08fbe092dcff22da6958ec860150a5b5fa7ef4952b8fe4619953e52159725820d07e19f02d4f538ff67fa8db194d3a82e613a65d9bc9321ff1c3de50d307d488783768747470733a2f2f6672656574616b7465616d2e6769746875622e696f2f72646f2f6f6e746f6c6f67792352656c6174696f6e73686970a30050075aab85a2219a8595aa27dc3b4755bf017575726e3a6578616d706c653a646570656e64734f6e02502b95b6dae14541e1cc5b9ce6a76eaeff5840999de14d5347aaecdf105b2eae9ee2398993aef5f9bf8ffb96d337eea11eee80a57fe44f676e63bd326059e3592aceeb924db3a9c7c06c614bbad357163bc40b"
+        },
+        "new_commits": 1
+      }
+    ]
+  }
 }

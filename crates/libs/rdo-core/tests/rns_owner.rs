@@ -77,13 +77,25 @@ async fn owner_operations(object: NetObject) {
     assert_eq!(read.status, Status::Applied);
     assert_eq!(read.value.as_deref(), Some(genesis.bytes.as_slice()));
 
-    let propose = Request::propose([2; 16], wanted, genesis.id, successor.body.clone(), now + 60);
+    let propose = Request::propose(
+        [2; 16],
+        wanted,
+        genesis.id,
+        successor.body.clone().expect("body"),
+        now + 60,
+    );
     let applied = call(&client, &link, &propose, TIMEOUT).await.expect("propose");
     assert_eq!(applied.status, Status::Applied);
     assert_eq!(applied.version, Some(successor.id), "deterministic owner signature");
     let retry = call(&client, &link, &propose, TIMEOUT).await.expect("retry");
     assert_eq!(retry, applied, "identical retry returns the retained result");
-    let stale = Request::propose([3; 16], wanted, genesis.id, successor.body.clone(), now + 60);
+    let stale = Request::propose(
+        [3; 16],
+        wanted,
+        genesis.id,
+        successor.body.clone().expect("body"),
+        now + 60,
+    );
     let stale = call(&client, &link, &stale, TIMEOUT).await.expect("stale");
     assert_eq!((stale.status, stale.version), (Status::Stale, Some(successor.id)));
 
@@ -96,7 +108,13 @@ async fn owner_operations(object: NetObject) {
         .spawn(TcpClient::new(format!("127.0.0.1:{port}")), TcpClient::spawn);
     let client = reader_client;
     let reader_link = object.connect(&client, &reader, TIMEOUT).await;
-    let foreign = Request::propose([4; 16], wanted, successor.id, genesis.body.clone(), now + 60);
+    let foreign = Request::propose(
+        [4; 16],
+        wanted,
+        successor.id,
+        genesis.body.clone().expect("body"),
+        now + 60,
+    );
     let denied = call(&client, &reader_link, &foreign, TIMEOUT).await.expect("foreign");
     assert_eq!((denied.status, denied.version, denied.value), (Status::NotAuthorized, None, None));
     let replica = call(&client, &reader_link, &Request::read([5; 16], wanted, now + 60), TIMEOUT)

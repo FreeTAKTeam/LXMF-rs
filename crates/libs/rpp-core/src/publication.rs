@@ -46,7 +46,10 @@ impl Publication {
         if kind != PublicationKind::File && revision.parent.is_some() {
             return Err(RppError::InvalidPublication("Package and Manifest are genesis-only"));
         }
-        let mut fields = Fields::new(revision.body);
+        let Some(body) = revision.body else {
+            return Err(RppError::InvalidPublication("the object is withdrawn"));
+        };
+        let mut fields = Fields::new(body);
         let package_destination = fields.fixed(0)?;
         let manifest_destination = fields.fixed(1)?;
         let package_id = fields.fixed(2)?;
