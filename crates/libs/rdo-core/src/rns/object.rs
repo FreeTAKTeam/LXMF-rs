@@ -23,7 +23,7 @@ pub async fn register(
     transport: &Transport,
     object: &PrivateIdentity,
 ) -> Arc<Mutex<SingleInputDestination>> {
-    transport.add_destination(object.clone(), DestinationName::new(APP_NAME, OBJECT_ASPECT)).await
+    super::register(transport, object, DestinationName::new(APP_NAME, OBJECT_ASPECT)).await
 }
 
 /// Starting from only the wanted Destination: requests its path and binds the

@@ -45,6 +45,10 @@ name = "rns_owner"
 required-features = ["rns"]
 
 [[test]]
+name = "rns_requests"
+required-features = ["rns"]
+
+[[test]]
 name = "rns_multi_hop_lookup"
 required-features = ["rns"]
 

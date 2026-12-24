@@ -1,19 +1,30 @@
 //! REM/RCH sharing over real RNS: publish, Offer to one peer, verified fetch;
 //! a peer that was not offered the Package is refused.
 
+use std::collections::BTreeMap;
 use std::net::{Ipv4Addr, TcpListener};
 use std::sync::Arc;
 use std::time::Duration;
 
 use rand_core::OsRng;
+use rdo_core::cbor::Value;
+use rdo_core::rns::{call, open_object_link, resolve_object};
+use rdo_core::{Request, Status};
+use rns_transport::destination::link::{unpack_response_envelope, Link};
 use rns_transport::identity::PrivateIdentity;
 use rns_transport::iface::tcp_client::TcpClient;
 use rns_transport::iface::tcp_server::TcpServer;
+use rns_transport::packet::PacketContext;
 use rns_transport::transport::{Transport, TransportConfig};
 use rpp_core::control::OfferDecision;
-use rpp_core::rns::system_clock;
+use rpp_core::manifest::OwnerBinding;
+use rpp_core::publication::Publication;
+use rpp_core::receiver::{Pull, PullConfig};
+use rpp_core::rns::{public_identity, system_clock};
 use rpp_core::rns_share::ShareNode;
+use rpp_core::store::FsStore;
 use rpp_core::RppError;
+use tokio::sync::Mutex;
 
 const TIMEOUT: Duration = Duration::from_secs(20);
 
@@ -130,4 +141,101 @@ async fn restored_package_can_be_announced_after_an_interface_connects() {
         owner.package_destination(&package)
     );
     assert_eq!(announce.app_data, rdo_core::lookup::announce_app_data(&package.package_token));
+}
+
+/// Sends `data` for `path` as a Resource, whatever its size, and returns every
+/// response that arrives until one second after the first.
+async fn responses_to_resource(
+    client: &Transport,
+    link: &Arc<Mutex<Link>>,
+    path: &str,
+    data: Vec<u8>,
+) -> Vec<Vec<u8>> {
+    let mut events = client.received_data_events();
+    let link_id = *link.lock().await.id();
+    let request = Link::request_payload(path, rmpv::Value::Binary(data)).expect("payload");
+    let id = request.resource_request_id;
+    client
+        .send_request_resource(&link_id, id.to_vec(), request.packed, None)
+        .await
+        .expect("send Resource");
+    let mut responses = Vec::new();
+    let mut wait = Duration::from_secs(3);
+    while let Ok(event) = tokio::time::timeout(wait, events.recv()).await {
+        let event = event.expect("data events");
+        if event.context == Some(PacketContext::Response) {
+            let (answered, value) =
+                unpack_response_envelope(event.data.as_slice()).expect("envelope");
+            assert_eq!(answered, id);
+            responses.push(value.as_slice().expect("bytes").to_vec());
+            wait = Duration::from_secs(1);
+        }
+    }
+    responses
+}
+
+/// The owner, publisher and inbox services share one transport and see every
+/// Resource request on it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn each_resource_request_is_answered_only_by_its_own_service() {
+    let port = free_port();
+    let (sender, sender_identity, _) = node("share-a", port, true).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let me = PrivateIdentity::new_from_rand(OsRng);
+    let client = Transport::new(TransportConfig::new("share-b", &me, false));
+    let tcp = TcpClient::new(format!("127.0.0.1:{port}")).with_mtu(500);
+    client.iface_manager().lock().await.spawn(tcp, TcpClient::spawn);
+
+    let dir = tempfile::tempdir().expect("dir");
+    let source = dir.path().join("plan.pdf");
+    std::fs::write(&source, b"plan").expect("source");
+    let shared = sender.publish_file(&source, "plan.pdf", None).await.expect("publish");
+    let reader = public_identity(me.as_identity());
+    sender.allow(&shared, reader.hash());
+    let package = sender.package_destination(&shared);
+
+    let (owner, desc) = resolve_object(&client, &package, TIMEOUT).await.expect("resolve");
+    let link = open_object_link(&client, &me, desc, TIMEOUT).await.expect("package link");
+    let body = BTreeMap::from([(0, Value::Bytes(vec![7; 40_000]))]);
+    let propose = Request::propose([1; 16], package, [0; 32], body, system_clock() + 60);
+    let refused = call(&client, &link, &propose, TIMEOUT).await.expect("owner answers");
+    assert_eq!(refused.status, Status::NotAuthorized, "recipients may only read");
+    let answers =
+        responses_to_resource(&client, &link, rdo_core::owner::REQUEST_PATH, propose.encode())
+            .await;
+    assert_eq!(answers, [refused.encode()], "one answer, from the owner service");
+
+    let publication = Publication::verify(&shared.publication, &owner.owner).expect("record");
+    let binding = OwnerBinding {
+        owner: owner.owner,
+        package_destination: package,
+        manifest_destination: publication.manifest_destination,
+    };
+    let store = FsStore::open(dir.path().join("store")).expect("store");
+    let config = PullConfig::default();
+    let mut pull = Pull::new(store, &reader, binding, publication, config).expect("pull");
+    let request = pull.next_requests(system_clock()).expect("requests").remove(0);
+    let answers =
+        responses_to_resource(&client, &link, rpp_core::REQUEST_PATH, request.clone()).await;
+    assert_eq!(answers.len(), 1, "one answer, from the publisher service");
+    pull.on_response(&answers[0], system_clock()).expect("a valid RPP response");
+
+    // The inbox is neither a Package nor an owned object.
+    let inbox = ShareNode::inbox_of(*sender_identity.as_identity());
+    let mut announces = client.recv_announces().await;
+    sender.announce_inbox().await.expect("announce");
+    tokio::time::timeout(TIMEOUT, async {
+        while announces.recv().await.expect("announces").destination.lock().await.desc.address_hash
+            != inbox.address_hash
+        {}
+    })
+    .await
+    .expect("inbox announce");
+    let link = open_object_link(&client, &me, inbox, TIMEOUT).await.expect("inbox link");
+    for (path, data) in
+        [(rdo_core::owner::REQUEST_PATH, propose.encode()), (rpp_core::REQUEST_PATH, request)]
+    {
+        let answers = responses_to_resource(&client, &link, path, data).await;
+        assert!(answers.is_empty(), "{path} answered on the inbox");
+    }
 }
