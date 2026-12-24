@@ -317,6 +317,9 @@ measures commits per second on a disk and database bytes per revision and object
   bind to their owner; the five negative lookups are refused.
 - `tests/rns_multi_hop_lookup.rs`: four unannounced objects looked up together
   across two relays over loopback TCP, with the default 2% announce cap.
+  `examples/two_relay_lookup` measures the same path with 1,000 objects; the
+  [results](../performance/rdo-two-relay-lookup.md) show that the default limits
+  do not carry that many at once, and which settings do.
 - `tests/rns_owner.rs`: two Rust transports over loopback TCP, once per
   binding. The client starts with only the Destination, then READ, PROPOSE, identical retry,
   STALE, a second client's foreign mutation (NOT_AUTHORIZED), and an offline
