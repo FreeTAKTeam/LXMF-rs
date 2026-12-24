@@ -74,6 +74,7 @@ vrn76-kiss-ble = ["rnode-ble"]
 cap = { version = "0.1.2", features = ["stats"] }
 criterion.workspace = true
 tempfile.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
 
 [[bench]]
 name = "link_hotpaths"

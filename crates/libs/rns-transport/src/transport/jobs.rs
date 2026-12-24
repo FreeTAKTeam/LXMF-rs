@@ -128,6 +128,9 @@ async fn next_link_check_delay(handler_arc: &Arc<Mutex<TransportHandler>>) -> Du
     link_check_delay_from_deadline(now, earliest_deadline)
 }
 
+#[path = "jobs_parts/path_request_release.rs"]
+mod path_request_release;
+
 #[path = "jobs_parts/link_maintenance.rs"]
 mod link_maintenance;
 pub(super) use link_maintenance::handle_check_links;
@@ -304,19 +307,34 @@ pub(super) async fn manage_transport(
                         break;
                     },
                     _ = time::sleep(INTERVAL_PACKET_CACHE_CLEANUP) => {
-                        let handler = handler.lock().await;
-
                         handler
+                            .lock()
+                            .await
                             .packet_cache
                             .lock()
                             .await
                             .release(INTERVAL_KEEP_PACKET_CACHED);
-
-                        handle_link_table_cleanup(handler).await;
                     },
                 }
             }
         });
+    }
+
+    spawn_named_worker(
+        &mut workers,
+        &mut worker_names,
+        "link-table-cleanup",
+        run_link_table_cleanup(handler_arc.clone(), cancel.clone()),
+    );
+
+    {
+        let iface_manager = handler_arc.lock().await.iface_manager.clone();
+        spawn_named_worker(
+            &mut workers,
+            &mut worker_names,
+            "path-request-release",
+            path_request_release::release_path_requests(iface_manager, cancel.clone()),
+        );
     }
 
     {
