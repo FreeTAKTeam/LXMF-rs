@@ -26,7 +26,6 @@
         assert_eq!(outbound.status(), LinkStatus::Closed);
         assert_eq!(outbound.close_reason(), Some(LinkCloseReason::InitiatorClosed));
         assert!(outbound.session_cipher.is_none());
-        assert_eq!(outbound.derived_key.as_bytes(), DerivedKey::new_empty().as_bytes());
         assert_eq!(outbound.peer_identity().address_hash, Identity::default().address_hash);
 
         let mut plain = [0u8; PACKET_MDU];
@@ -147,7 +146,6 @@
         assert_eq!(inbound.status(), LinkStatus::Closed);
         assert_eq!(inbound.close_reason(), Some(LinkCloseReason::InitiatorClosed));
         assert!(inbound.session_cipher.is_none());
-        assert_eq!(inbound.derived_key.as_bytes(), DerivedKey::new_empty().as_bytes());
     }
 
     #[test]
@@ -226,7 +224,7 @@
         };
         let (tx, mut events) = tokio::sync::broadcast::channel(4);
 
-        let mut link = Link::new(destination, tx);
+        let mut link = Link::new_in_session(destination, tx);
         link.status = LinkStatus::Active;
         link.rtt = Duration::from_millis(500);
         link.update_keepalive_timing();

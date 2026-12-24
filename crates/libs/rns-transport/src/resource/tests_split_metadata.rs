@@ -17,8 +17,7 @@ fn resource_receiver_strips_split_metadata_from_the_first_segment_only() {
         name: DestinationName::new("lxmf", "resource"),
     };
     let (tx, _) = tokio::sync::broadcast::channel(1);
-    let mut link = Link::new(destination, tx);
-    link.request();
+    let mut link = Link::new_in_session(destination, tx);
     let mut manager = ResourceManager::new_with_config(Duration::from_secs(1), 2);
 
     // Segment 1 carries `[len:3][metadata]` ahead of its share of the file.

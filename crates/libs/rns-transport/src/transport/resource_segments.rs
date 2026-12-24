@@ -91,7 +91,7 @@ impl Transport {
         let interface_mtu = self.resource_mtu_for_iface(iface).await;
         let (sealer, mtu) = {
             let link = link.lock().await;
-            (LinkSealer::new(&link), interface_mtu.min(link.link_mtu()))
+            (LinkSealer::new(&link)?, interface_mtu.min(link.link_mtu()))
         };
         if in_memory.is_some_and(|size| size <= INLINE_BUILD_MAX) {
             return prepare(&sealer, mtu);

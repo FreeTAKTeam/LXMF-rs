@@ -34,7 +34,7 @@ fn app_flag_is_bit_six_of_the_advertisement_flags() {
     let advertisement = decrypt_advertisement(&outbound, &plain.first.advertisement_packet());
     assert!(!advertisement.app_flag());
 
-    let flagged = plain.with_app_flag(&LinkSealer::new(&outbound)).expect("flagged");
+    let flagged = plain.with_app_flag(&LinkSealer::new(&outbound).expect("session")).expect("flagged");
     let advertisement = decrypt_advertisement(&outbound, &flagged.first.advertisement_packet());
     assert!(advertisement.app_flag());
     assert_eq!(advertisement.flags & 0x40, 0x40);
@@ -56,7 +56,7 @@ fn app_flag_is_kept_on_every_segment_of_a_split_resource() {
         false,
     )
     .expect("prepared")
-    .with_app_flag(&LinkSealer::new(&outbound))
+    .with_app_flag(&LinkSealer::new(&outbound).expect("session"))
     .expect("flagged");
     let first = decrypt_advertisement(&outbound, &prepared.first.advertisement_packet());
     assert!(first.app_flag() && first.total_segments == 2);

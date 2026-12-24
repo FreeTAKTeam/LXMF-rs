@@ -25,8 +25,9 @@ pub(crate) struct LinkSealer {
 }
 
 impl LinkSealer {
-    pub(crate) fn new(link: &Link) -> Self {
-        Self { link_id: *link.id(), cipher: link.session_fernet() }
+    /// Fails when the Link has no session: before its handshake or once closed.
+    pub(crate) fn new(link: &Link) -> Result<Self, RnsError> {
+        Ok(Self { link_id: *link.id(), cipher: link.session_cipher()?.clone() })
     }
 
     pub(super) fn link_id(&self) -> AddressHash {

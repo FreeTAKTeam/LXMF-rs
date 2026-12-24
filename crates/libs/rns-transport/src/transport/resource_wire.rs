@@ -264,7 +264,11 @@ pub(super) async fn retry_resource_transfers(handler: &mut TransportHandler, now
         };
         let (packet, iface) = {
             let link = link.lock().await;
-            (build_resource_request_packet(&link, &request), link.ingress_iface())
+            // The Link may have closed since the request was made.
+            let Ok(packet) = build_resource_request_packet(&link, &request) else {
+                continue;
+            };
+            (packet, link.ingress_iface())
         };
         send_on_link_interface(handler, iface, packet).await;
     }

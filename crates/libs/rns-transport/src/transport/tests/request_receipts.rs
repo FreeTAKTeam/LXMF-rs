@@ -4,6 +4,9 @@ use crate::destination::link::{RequestFailure, RequestSource, RequestStatus};
 #[path = "resource_link_iface.rs"]
 mod resource_link_iface;
 
+#[path = "closed_link_answers.rs"]
+mod closed_link_answers;
+
 fn link_pair(iface: AddressHash, peer_iface: AddressHash) -> (Link, Link) {
     let signer = PrivateIdentity::new_from_rand(OsRng);
     let destination = SingleInputDestination::new(signer, DestinationName::new("lxmf", "requests"));

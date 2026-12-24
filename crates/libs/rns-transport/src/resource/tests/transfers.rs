@@ -8,7 +8,7 @@ fn resource_sender_rejects_oversized_metadata() {
         name: DestinationName::new("lxmf", "resource"),
     };
     let (tx, _) = tokio::sync::broadcast::channel(1);
-    let link = Link::new(destination, tx);
+    let link = Link::new_in_session(destination, tx);
     let data = vec![0u8; 4];
     let metadata = vec![0u8; METADATA_MAX_SIZE + 1];
 
@@ -237,7 +237,7 @@ fn resource_sender_can_disable_opportunistic_compression_for_binary_responses() 
     let payload = b"already encoded image bytes ".repeat(500);
     let metadata = b"{\"name\":\"image.webp\"}".to_vec();
     let sender = ResourceSender::new_with_options_mtu_and_compression(
-        &LinkSealer::new(&outbound),
+        &LinkSealer::new(&outbound).expect("session"),
         payload.clone(),
         Some(metadata.clone()),
         Some(vec![0x42; 16]),
@@ -330,8 +330,7 @@ fn resource_manager_rejects_inconsistent_split_metadata() {
         name: DestinationName::new("lxmf", "resource"),
     };
     let (tx, _) = tokio::sync::broadcast::channel(1);
-    let mut link = Link::new(destination, tx);
-    link.request();
+    let mut link = Link::new_in_session(destination, tx);
 
     let adv = ResourceAdvertisement {
         transfer_size: 1,
@@ -370,7 +369,7 @@ fn resource_sender_sequences_split_advertisements_after_proofs() {
         name: DestinationName::new("lxmf", "resource"),
     };
     let (tx, _) = tokio::sync::broadcast::channel(1);
-    let mut link = Link::new(destination, tx);
+    let mut link = Link::new_in_session(destination, tx);
     let mut manager = ResourceManager::new_with_config(Duration::from_secs(1), 2);
     let data = vec![0x5a; MAX_EFFICIENT_SIZE + 257];
 
@@ -420,8 +419,7 @@ fn resource_receiver_assembles_ordered_split_segments() {
         name: DestinationName::new("lxmf", "resource"),
     };
     let (tx, _) = tokio::sync::broadcast::channel(1);
-    let mut link = Link::new(destination, tx);
-    link.request();
+    let mut link = Link::new_in_session(destination, tx);
     let mut manager = ResourceManager::new_with_config(Duration::from_secs(1), 2);
     let first_data = b"first-segment";
     let second_data = b"second-segment";
@@ -488,8 +486,7 @@ fn resource_receiver_drops_out_of_order_split_segments_until_sequence_resumes() 
         name: DestinationName::new("lxmf", "resource"),
     };
     let (tx, _) = tokio::sync::broadcast::channel(1);
-    let mut link = Link::new(destination, tx);
-    link.request();
+    let mut link = Link::new_in_session(destination, tx);
     let mut manager = ResourceManager::new_with_config(Duration::from_secs(1), 2);
     let first_data = b"first-segment";
     let second_data = b"second-segment";
@@ -565,8 +562,7 @@ fn resource_manager_ignores_duplicate_active_advertisement() {
         name: DestinationName::new("lxmf", "resource"),
     };
     let (tx, _) = tokio::sync::broadcast::channel(1);
-    let mut link = Link::new(destination, tx);
-    link.request();
+    let mut link = Link::new_in_session(destination, tx);
 
     let part = b"hello-resource";
     let random_hash = [7u8; RANDOM_HASH_SIZE];

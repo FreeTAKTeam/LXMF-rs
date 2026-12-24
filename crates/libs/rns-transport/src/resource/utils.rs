@@ -42,9 +42,11 @@ pub fn build_link_packet_into(
 }
 
 #[doc(hidden)]
-pub fn build_resource_request_packet(link: &Link, request: &ResourceRequest) -> Packet {
+pub fn build_resource_request_packet(
+    link: &Link,
+    request: &ResourceRequest,
+) -> Result<Packet, RnsError> {
     build_link_packet(link, PacketType::Data, PacketContext::ResourceRequest, &request.encode())
-        .expect("resource request packet")
 }
 
 fn fill_link_packet_data(

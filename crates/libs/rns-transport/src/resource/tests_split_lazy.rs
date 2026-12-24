@@ -38,7 +38,7 @@ fn split_send_builds_only_the_first_segment_up_front() {
         name: DestinationName::new("lxmf", "resource"),
     };
     let (tx, _) = tokio::sync::broadcast::channel(1);
-    let mut link = Link::new(destination, tx);
+    let mut link = Link::new_in_session(destination, tx);
     let mut manager = ResourceManager::new_with_config(Duration::from_secs(1), 2);
     let data = vec![0x5a; (MAX_EFFICIENT_SIZE * 3) + 17];
 
@@ -168,7 +168,7 @@ fn a_segment_that_cannot_be_built_reports_outbound_failure() {
         name: DestinationName::new("lxmf", "resource"),
     };
     let (tx, _) = tokio::sync::broadcast::channel(1);
-    let mut link = Link::new(destination, tx);
+    let mut link = Link::new_in_session(destination, tx);
     let mut manager = ResourceManager::new_with_config(Duration::from_secs(1), 2);
     let data = vec![0x5a; MAX_EFFICIENT_SIZE + 257];
 
@@ -221,7 +221,7 @@ fn removing_a_link_drops_its_unbuilt_segments() {
         name: DestinationName::new("lxmf", "resource"),
     };
     let (tx, _) = tokio::sync::broadcast::channel(1);
-    let link = Link::new(destination, tx);
+    let link = Link::new_in_session(destination, tx);
     let mut manager = ResourceManager::new_with_config(Duration::from_secs(1), 2);
     let data = vec![0x5a; MAX_EFFICIENT_SIZE + 257];
 
@@ -255,7 +255,7 @@ fn a_remote_cancel_drops_the_unbuilt_tail() {
         name: DestinationName::new("lxmf", "resource"),
     };
     let (tx, _) = tokio::sync::broadcast::channel(1);
-    let mut link = Link::new(destination, tx);
+    let mut link = Link::new_in_session(destination, tx);
     let mut manager = ResourceManager::new_with_config(Duration::from_secs(1), 2);
     let data = vec![0x5a; (MAX_EFFICIENT_SIZE * 3) + 17];
 
@@ -320,7 +320,7 @@ fn a_remote_cancel_before_dispatch_drops_the_unbuilt_tail() {
         name: DestinationName::new("lxmf", "resource"),
     };
     let (tx, _) = tokio::sync::broadcast::channel(1);
-    let mut link = Link::new(destination, tx);
+    let mut link = Link::new_in_session(destination, tx);
     let mut manager = ResourceManager::new_with_config(Duration::from_secs(1), 2);
     let data = vec![0x5a; MAX_EFFICIENT_SIZE + 257];
 

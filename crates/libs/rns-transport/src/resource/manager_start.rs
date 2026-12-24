@@ -214,7 +214,7 @@ impl ResourceManager {
         auto_compress: bool,
     ) -> Result<PreparedSend, RnsError> {
         Self::prepare_sealed_from_reader(
-            &LinkSealer::new(link),
+            &LinkSealer::new(link)?,
             reader,
             data_size,
             metadata,
@@ -320,7 +320,7 @@ impl ResourceManager {
         auto_compress: bool,
     ) -> Result<PreparedSend, RnsError> {
         Self::prepare_sealed(
-            &LinkSealer::new(link),
+            &LinkSealer::new(link)?,
             data,
             metadata,
             request_id,
