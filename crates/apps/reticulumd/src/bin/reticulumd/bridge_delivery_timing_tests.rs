@@ -24,7 +24,7 @@ fn raw_path_measurements_match_pinned_rns_and_lxmf_arithmetic() {
                 bitrate,
                 // Deliberately not RNS MTU: hardware MTU must not affect timing.
                 hardware_mtu: Some(1024),
-                per_bit_latency: (bitrate > 0).then(|| 1.0 / bitrate as f64),
+                per_bit_latency: (bitrate > 0).then_some(1.0 / bitrate as f64),
             }),
         };
         assert_eq!(
