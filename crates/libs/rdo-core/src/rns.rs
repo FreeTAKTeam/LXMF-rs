@@ -13,13 +13,26 @@ use rns_transport::destination::{
 use rns_transport::hash::{address_hash, AddressHash};
 use rns_transport::identity::{Identity, PrivateIdentity};
 use rns_transport::packet::PacketContext;
+use rns_transport::resource::{ResourceEvent, ResourceEventKind};
 use rns_transport::transport::{SendPacketOutcome, Transport};
 use tokio::sync::{broadcast, Mutex};
 
 use crate::error::{RdoError, Result};
 use crate::identity::{Destination, PublicIdentity};
 use crate::lookup::{self, ObjectBinding, Token};
-use crate::owner::{OpResult, Owner, Policy, Request, REQUEST_PATH};
+use crate::owner::{OpResult, Owner, Policy, Request, MAX_MESSAGE, REQUEST_PATH};
+
+/// `[time, path_hash, data]` around a `MAX_MESSAGE` byte string: array header,
+/// float64, bin8 path hash, bin32 header.
+const REQUEST_ENVELOPE: usize = 1 + 9 + (2 + 16) + 5;
+/// Transfer size of a full `/rdo/1/op` request Resource, the size the transport
+/// checks before it accepts one: a 4-byte random prefix, padded to the next
+/// 16-byte AES block, plus the Link token's IV and HMAC. A sender compresses
+/// only when that is smaller, so no valid request is larger.
+const MAX_REQUEST_TRANSFER: usize = ((4 + REQUEST_ENVELOPE + MAX_MESSAGE) / 16 + 1) * 16 + 16 + 32;
+
+/// Pause between the path requests of one lookup.
+const PATH_RETRY: Duration = Duration::from_secs(2);
 
 /// Clock in UTC Unix seconds.
 pub type Clock = fn() -> u64;
@@ -57,13 +70,18 @@ fn lock<T>(mutex: &StdMutex<T>) -> MutexGuard<'_, T> {
 
 /// Registers an owned object on the transport, so path responses carry the
 /// signed `CBOR([1, token])` app data. Announce the returned Destination with
-/// [`lookup::announce_app_data`] as well.
+/// [`lookup::announce_app_data`] as well. Requests advertised above the
+/// 64 KiB message limit are refused before they are received.
 pub async fn register_object(
     transport: &Transport,
     owner: &PrivateIdentity,
     token: &Token,
 ) -> Arc<Mutex<SingleInputDestination>> {
-    let destination = transport.add_destination(owner.clone(), object_name(token)).await;
+    let mut destination = SingleInputDestination::new(owner.clone(), object_name(token));
+    if let Err(error) = destination.set_max_request_size(MAX_REQUEST_TRANSFER) {
+        log::error!("rdo: no request size limit on {}: {error:?}", destination.desc.address_hash);
+    }
+    let destination = transport.register_destination(destination).await;
     transport
         .set_destination_announce_app_data(&destination, Some(lookup::announce_app_data(token)))
         .await;
@@ -96,23 +114,33 @@ impl OwnerService {
         self.owners.clone()
     }
 
-    /// Runs until the transport's data events close.
+    /// Runs until the transport's event channels close. A request up to the
+    /// Link MDU arrives as a packet, a larger one as a Resource.
     pub async fn run(&self) -> Result<()> {
         let mut data = self.transport.received_data_events();
+        let mut resources = self.transport.resource_events();
         loop {
-            match data.recv().await {
-                Ok(event) if event.context == Some(PacketContext::Request) => {
-                    if let Some(id) = event.request_id {
-                        self.handle(event.destination, id.to_vec(), event.data.as_slice()).await;
+            tokio::select! {
+                event = data.recv() => match event {
+                    Ok(event) if event.context == Some(PacketContext::Request) => {
+                        if let Some(id) = event.request_id {
+                            self.handle(event.destination, id.to_vec(), event.data.as_slice()).await;
+                        }
                     }
-                }
-                Ok(_) => {}
-                Err(broadcast::error::RecvError::Lagged(missed)) => {
-                    log::warn!("rdo: data events lagged by {missed}; clients will retry");
-                }
-                Err(broadcast::error::RecvError::Closed) => {
-                    return Err(RdoError::Transport("data events closed".into()));
-                }
+                    Ok(_) => {}
+                    Err(error) => lagged_or_closed("data", error)?,
+                },
+                event = resources.recv() => match event {
+                    Ok(ResourceEvent { link_id, kind: ResourceEventKind::Complete(complete), .. })
+                        if complete.is_request =>
+                    {
+                        if let Some(id) = complete.request_id {
+                            self.handle(link_id, id, &complete.data).await;
+                        }
+                    }
+                    Ok(_) => {}
+                    Err(error) => lagged_or_closed("resource", error)?,
+                },
             }
         }
     }
@@ -143,6 +171,18 @@ impl OwnerService {
         if let Err(error) = self.transport.send_response(&link_id, request_id, encoded, None).await
         {
             log::warn!("rdo: response on link {link_id} failed: {error:?}");
+        }
+    }
+}
+
+fn lagged_or_closed(stream: &str, error: broadcast::error::RecvError) -> Result<()> {
+    match error {
+        broadcast::error::RecvError::Lagged(missed) => {
+            log::warn!("rdo: {stream} events lagged by {missed}; clients will retry");
+            Ok(())
+        }
+        broadcast::error::RecvError::Closed => {
+            Err(RdoError::Transport(format!("{stream} events closed")))
         }
     }
 }
@@ -186,8 +226,8 @@ pub async fn resolve_object(
         }
     }
     tokio::time::timeout(timeout, async {
-        transport.request_path(&hash, None, None).await;
-        let mut retry = tokio::time::interval(Duration::from_secs(2));
+        // The first tick fires at once and sends the first request.
+        let mut retry = tokio::time::interval(PATH_RETRY);
         loop {
             tokio::select! {
                 event = announces.recv() => {
@@ -210,6 +250,8 @@ pub async fn resolve_object(
                 }
                 _ = retry.tick() => {
                     transport.request_path(&hash, None, None).await;
+                    // Mining a stamp can outlast the interval; pause after it.
+                    retry.reset();
                 }
             }
         }

@@ -213,6 +213,9 @@ def run_client(config_dir, private_hex, destination_hex, owner_public_hex, body_
     emit(step="retry", same=retry == applied)
     stale = call([1, os.urandom(16), wanted, 1, head_id, body, expires])
     emit(step="stale", status=stale[2], version=stale[3].hex() if stale[3] else None)
+    # Larger than the Link MDU, so RNS sends it as a Resource.
+    large = call([1, os.urandom(16), wanted, 1, applied[3], {0: os.urandom(40_000)}, expires])
+    emit(step="large", status=large[2], packet=link.mdu > 40_000)
     link.teardown()
     return 0
 

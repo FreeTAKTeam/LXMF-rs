@@ -161,7 +161,7 @@ async fn rust_owner_python_client() {
         dir.path(),
         &format!(
             "  [[Rust]]\n    type = TCPClientInterface\n    enabled = yes\n    \
-             target_host = 127.0.0.1\n    target_port = {port}\n"
+             target_host = 127.0.0.1\n    target_port = {port}\n    fixed_mtu = 500\n"
         ),
     );
     let body = cbor::encode(&Value::Map(fixture.successor.body.clone()));
@@ -187,6 +187,8 @@ async fn rust_owner_python_client() {
     assert_eq!(step("propose")["version"], hex_string(&fixture.successor.id));
     assert_eq!(step("retry")["same"], true);
     assert_eq!(step("stale")["status"], Status::Stale as u64);
+    assert_eq!(step("large")["packet"], false);
+    assert_eq!(step("large")["status"], Status::Rejected as u64, "not a Property body");
     assert_eq!(service.owners().lock().expect("owners")[&fixture.destination].history().len(), 2);
 }
 
