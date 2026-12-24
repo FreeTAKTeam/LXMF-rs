@@ -24,8 +24,7 @@ fn resource_receiver_not_killed_by_timer_during_active_transfer() {
         name: DestinationName::new("lxmf", "resource"),
     };
     let (tx, _) = tokio::sync::broadcast::channel(1);
-    let mut link = Link::new(destination, tx);
-    link.request();
+    let mut link = Link::new_in_session(destination, tx);
 
     // Use the default config (retry_limit = 16) to catch future changes.
     let mut manager = ResourceManager::new();
@@ -117,7 +116,7 @@ fn resource_advertisements_use_reference_advertisement_retry_budget() {
         name: DestinationName::new("lxmf", "resource"),
     };
     let (tx, _) = tokio::sync::broadcast::channel(1);
-    let link = Link::new(destination, tx);
+    let link = Link::new_in_session(destination, tx);
 
     let mut manager = ResourceManager::new_with_config(Duration::from_secs(1), 16);
     let (resource_hash, _) =
@@ -139,7 +138,7 @@ fn resource_manager_retries_advertisement_until_budget_exhausted() {
         name: DestinationName::new("lxmf", "resource"),
     };
     let (tx, _) = tokio::sync::broadcast::channel(1);
-    let link = Link::new(destination, tx);
+    let link = Link::new_in_session(destination, tx);
 
     let mut manager = ResourceManager::new_with_config(Duration::from_secs(1), 2);
     let (resource_hash, _) =
@@ -170,7 +169,7 @@ fn resource_manager_emits_outbound_failed_when_advertisement_retry_budget_exhaus
         name: DestinationName::new("lxmf", "resource"),
     };
     let (tx, _) = tokio::sync::broadcast::channel(1);
-    let link = Link::new(destination, tx);
+    let link = Link::new_in_session(destination, tx);
 
     let mut manager = ResourceManager::new_with_config(Duration::from_secs(1), 1);
     let (resource_hash, _) =
@@ -202,7 +201,7 @@ fn resource_manager_emits_outbound_failed_when_advertisement_dispatch_fails() {
         name: DestinationName::new("lxmf", "resource"),
     };
     let (tx, _) = tokio::sync::broadcast::channel(1);
-    let link = Link::new(destination, tx);
+    let link = Link::new_in_session(destination, tx);
 
     let mut manager = ResourceManager::new_with_config(Duration::from_secs(1), 1);
     let (resource_hash, _) =
@@ -229,8 +228,7 @@ fn resource_manager_cancel_outgoing_emits_initiator_cancel_packet_and_event() {
         name: DestinationName::new("lxmf", "resource"),
     };
     let (tx, _) = tokio::sync::broadcast::channel(1);
-    let mut link = Link::new(destination, tx);
-    link.request();
+    let link = Link::new_in_session(destination, tx);
 
     let mut manager = ResourceManager::new_with_config(Duration::from_secs(1), 2);
     let (resource_hash, _) =
@@ -272,8 +270,7 @@ fn resource_manager_receiver_cancel_emits_outbound_rejected_event() {
         name: DestinationName::new("lxmf", "resource"),
     };
     let (tx, _) = tokio::sync::broadcast::channel(1);
-    let mut link = Link::new(destination, tx);
-    link.request();
+    let mut link = Link::new_in_session(destination, tx);
 
     let mut manager = ResourceManager::new_with_config(Duration::from_secs(1), 2);
     let (resource_hash, _) = manager
@@ -306,8 +303,7 @@ fn resource_manager_initiator_cancel_does_not_cancel_an_outbound_sender() {
         name: DestinationName::new("lxmf", "resource"),
     };
     let (tx, _) = tokio::sync::broadcast::channel(1);
-    let mut link = Link::new(destination, tx);
-    link.request();
+    let mut link = Link::new_in_session(destination, tx);
 
     let mut manager = ResourceManager::new_with_config(Duration::from_secs(1), 2);
     let (resource_hash, _) = manager
@@ -336,8 +332,7 @@ fn resource_manager_remote_cancel_before_first_split_segment_completes_emits_fai
         name: DestinationName::new("lxmf", "resource"),
     };
     let (tx, _) = tokio::sync::broadcast::channel(1);
-    let mut link = Link::new(destination, tx);
-    link.request();
+    let mut link = Link::new_in_session(destination, tx);
 
     let mut manager = ResourceManager::new_with_config(Duration::from_secs(1), 2);
     let (advertisement, _part) = split_test_segment(b"first", None, 1, 2, 10);
@@ -378,8 +373,7 @@ fn resource_manager_times_out_transferring_sender_after_retry_budget() {
         name: DestinationName::new("lxmf", "resource"),
     };
     let (tx, _) = tokio::sync::broadcast::channel(1);
-    let mut link = Link::new(destination, tx);
-    link.request();
+    let mut link = Link::new_in_session(destination, tx);
 
     let mut manager = ResourceManager::new_with_config(Duration::from_secs(1), 1);
     // Random, not a repeated byte — this test relies on the payload
@@ -432,8 +426,7 @@ fn resource_manager_times_out_awaiting_proof_after_retry_budget() {
         name: DestinationName::new("lxmf", "resource"),
     };
     let (tx, _) = tokio::sync::broadcast::channel(1);
-    let mut link = Link::new(destination, tx);
-    link.request();
+    let mut link = Link::new_in_session(destination, tx);
 
     let mut manager = ResourceManager::new_with_config(Duration::from_secs(1), 1);
     let (resource_hash, _) =
