@@ -5,6 +5,10 @@ use crate::destination::link::LinkId;
 use crate::hash::AddressHash;
 use crate::packet::Packet;
 
+/// How long a Link request handed to a shared instance waits for its proof: the
+/// distance beyond it is unknown.
+pub(super) const UNKNOWN_DISTANCE_PROOF_WAIT_SECS: u64 = 600;
+
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 enum LinkProofValidationPolicy {
     DestinationIdentity,
@@ -141,6 +145,13 @@ impl LinkTable {
         };
 
         self.entries.insert(link_id, entry);
+    }
+
+    /// Sets how long a request that has no proof yet waits for one.
+    pub(super) fn limit_proof_wait(&mut self, link_id: &LinkId, wait: Duration) {
+        if let Some(entry) = self.entries.get_mut(link_id).filter(|entry| !entry.validated) {
+            entry.proof_timeout = entry.timestamp + wait;
+        }
     }
 
     /// Whether the table has any entry (validated or pending) for `link_id`.

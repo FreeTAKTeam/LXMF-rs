@@ -1,18 +1,32 @@
 use super::{AddressHash, NextHopMetrics, Transport};
 use std::time::Duration;
 
+const RETICULUM_MTU_BYTES: f64 = 500.0;
+
 pub(super) fn medium_path_timeout_for_bitrate(bitrate: Option<u64>) -> Duration {
     Duration::from_secs_f64(medium_path_timeout_seconds_for_bitrate(bitrate))
 }
 
 fn medium_path_timeout_seconds_for_bitrate(bitrate: Option<u64>) -> f64 {
-    const RETICULUM_MTU_BYTES: f64 = 500.0;
     const MINIMUM_BITRATE: u64 = 5;
     const DEFAULT_PER_HOP_TIMEOUT_SECS: f64 = 6.0;
 
     let Some(bitrate) = bitrate.filter(|value| *value > 0) else { return 0.0 };
     2.0 * (RETICULUM_MTU_BYTES * 8.0 / bitrate.max(MINIMUM_BITRATE) as f64)
         + DEFAULT_PER_HOP_TIMEOUT_SECS
+}
+
+/// How long a relay waits for the proof of a Link request it forwarded, as
+/// Python does: a time per hop left, and that of one packet on the interface it
+/// left on. After that the path counts as unresponsive, and a new one is asked
+/// for, so this is also how soon a destination that moved is found again.
+pub(super) fn routed_link_proof_wait(remaining_hops: u8, bitrate: u64) -> Duration {
+    let per_hop = crate::destination::link::ESTABLISHMENT_TIMEOUT_PER_HOP;
+    let one_packet = match bitrate {
+        0 => 0.0,
+        bitrate => RETICULUM_MTU_BYTES * 8.0 / bitrate as f64,
+    };
+    per_hop * u32::from(remaining_hops.max(1)) + Duration::from_secs_f64(one_packet)
 }
 
 /// Raw measurements for scheduling without rounding through timer durations.

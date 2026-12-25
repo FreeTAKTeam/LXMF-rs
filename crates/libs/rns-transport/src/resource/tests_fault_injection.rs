@@ -12,7 +12,7 @@ fn receiver_ignores_fragments_outside_the_current_window() {
         name: DestinationName::new("lxmf", "resource"),
     };
     let (tx, _) = tokio::sync::broadcast::channel(1);
-    let link = Link::new(destination, tx);
+    let link = Link::new_in_session(destination, tx);
 
     let random_hash = [0x31; RANDOM_HASH_SIZE];
     let parts: Vec<Vec<u8>> = (0..8)

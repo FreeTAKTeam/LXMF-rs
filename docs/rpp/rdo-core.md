@@ -37,6 +37,18 @@ publication records are now verified by `rdo_core::Revision`.
 | `rns::object` (feature `rns`) | Binding v2 on the network: `register`, `resolve` (starting from only the Destination) and `open_link` (identified Link to a resolved or cached object). |
 | `rns` (feature) | The parts both bindings use, and v1: `register_object` (also sets the path-response app data), `resolve_object` (starting from only the Destination: path request, signed announce, binding), `open_object_link` (identified Link), `call`, and `OwnerService` serving every registered object. |
 
+### Requests over RNS
+
+- A lookup sends one path request, then another 2 s after each unanswered one.
+- `OwnerService` answers a request in either RNS framing: a packet up to the
+  Link MDU, a Resource above it. Replay is keyed by the request, not by its
+  framing. Results follow the same rule.
+- A request Resource that would transfer more than a 64 KiB request takes
+  (65,632 bytes with envelope, encryption and padding) is refused at its
+  advertisement. The transport compares the transfer size, so a compressible
+  oversized request still arrives; it is dropped unanswered when decoded. So is
+  an oversized packet, which only a Link with a larger MTU, such as TCP, allows.
+
 ## Evidence
 
 - `tests/object_vectors.rs` and `tests/object_lookup_vectors.rs`: the binding v2
@@ -59,11 +71,17 @@ publication records are now verified by `rdo_core::Revision`.
   binding. The client starts with only the Destination, then READ, PROPOSE, identical retry,
   STALE, a second client's foreign mutation (NOT_AUTHORIZED), and an offline
   read of the cached revision after the owner is gone.
+- `tests/rns_requests.rs`: path requests per lookup; and, over Links with the
+  500-byte RNS MTU, a 48 KiB revision proposed and read, the 64 KiB bound,
+  replay across framings, and a service that lagged on both event streams.
+  `rpp-core/tests/rns_share.rs` checks that owner, publisher and inbox services
+  on one transport each answer only their own Resource requests.
 - `tests/python_interop.rs` (ignored; needs `RETICULUM_PY_REPO`): Rust owner
   with a Python Reticulum client, and Python owner with a Rust client, both
   starting from only the Destination, once per binding. The Python owner signs
-  byte-identical successors. Passed against Python RNS 1.6.2, which drops
-  unstamped traffic: Rust stamps announces, path requests and Link requests as
+  byte-identical successors, and the Python client also sends a 40 KB request
+  as a Resource. Passed against Python RNS 1.6.2, which drops unstamped
+  traffic: Rust stamps announces, path requests and Link requests as
   `reticulumd` does by default. The announce cost is lowered from 25.0 to 8.0
   on both sides so that the test does not spend minutes mining.
 
