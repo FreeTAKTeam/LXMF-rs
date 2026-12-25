@@ -3852,6 +3852,12 @@ now carry the signed app data. Stamp enforcement (#768) and durable owner
 state remain open; see [rdo-core](../rpp/rdo-core.md). No Python parity row
 changes.
 
+Since 2026-12-24 binding v1 is the legacy form, kept for `rpp-core`. `rdo-core`
+also implements the candidate binding v2, which gives every object its own
+Identity. It reproduces the `owner-v2` binding, lookup, revision and operation
+vectors. Both bindings pass the network gate in both directions against Python
+RNS 1.6.2 with stamps enforced, at a lowered announce cost.
+
 ## RPP 0.3 RC1 engine and Resource contract (#766, #767; 2026-11-19)
 
 `reticulum-rs-transport` adds two public Resource APIs for application

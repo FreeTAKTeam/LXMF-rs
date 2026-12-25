@@ -6,7 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 license-file.workspace = true
 repository.workspace = true
-description = "Reticulum Distributed Object (RDO) shared-Identity owner binding v1: codec, revisions, owner operations and announce lookup."
+description = "Reticulum Distributed Object (RDO) owner binding: codec, revisions, owner operations and announce lookup."
 
 [features]
 default = []
@@ -34,6 +34,10 @@ tempfile.workspace = true
 
 [[test]]
 name = "lookup_vectors"
+required-features = ["rns"]
+
+[[test]]
+name = "object_lookup_vectors"
 required-features = ["rns"]
 
 [[test]]

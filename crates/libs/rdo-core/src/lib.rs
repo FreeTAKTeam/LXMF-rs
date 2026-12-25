@@ -1,15 +1,21 @@
-//! Reticulum Distributed Object (RDO) shared-Identity owner binding v1.
+//! Reticulum Distributed Object (RDO) owner binding.
 //!
 //! Transport-independent: derives object Destinations, binds signed
 //! announces to the requested object, signs and verifies immutable
 //! revisions, and serves owner operations with single-owner commits and
 //! replay. The optional `rns` feature validates raw RNS announce packets.
 //! RDO does not depend on RPP or LXMF.
+//!
+//! [`object`] is the current binding, v2: one Identity per object. [`lookup`]
+//! is the legacy binding v1, a shared Identity with tokens, still pinned by
+//! RPP. Both use the same [`revision`] and [`owner`] operations, but an object
+//! has a different RDO ID under each.
 
 pub mod cbor;
 pub mod error;
 pub mod identity;
 pub mod lookup;
+pub mod object;
 pub mod owner;
 pub mod revision;
 #[cfg(feature = "rns")]
@@ -18,5 +24,6 @@ pub mod rns;
 pub use error::{RdoError, Result};
 pub use identity::{Destination, Digest, PublicIdentity, SigningIdentity};
 pub use lookup::{object_destination, ObjectBinding, Token};
+pub use object::ObjectIdentity;
 pub use owner::{Op, OpResult, Owner, Policy, Request, Status};
 pub use revision::Revision;

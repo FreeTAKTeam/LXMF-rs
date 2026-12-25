@@ -1,5 +1,9 @@
 //! RNS adapter (feature `rns`): resolve an object from its Destination alone,
 //! and serve or call owner operations on `/rdo/1/op` over identified Links.
+//!
+//! [`object`] registers, resolves and opens binding v2 objects.
+//! [`register_object`] and [`resolve_object`] are for the legacy binding v1.
+//! Service and calls are the same for both.
 
 use std::collections::HashMap;
 use std::io::Cursor;
@@ -34,6 +38,8 @@ const MAX_REQUEST_TRANSFER: usize = ((4 + REQUEST_ENVELOPE + MAX_MESSAGE) / 16 +
 /// Pause between the path requests of one lookup.
 const PATH_RETRY: Duration = Duration::from_secs(2);
 
+pub mod object;
+
 /// Clock in UTC Unix seconds.
 pub type Clock = fn() -> u64;
 
@@ -43,7 +49,7 @@ pub fn system_clock() -> u64 {
         .map_or(0, |elapsed| elapsed.as_secs())
 }
 
-/// `rdo` / `object.<hex token>`, the name an owner registers.
+/// `rdo` / `object.<hex token>`, the name a legacy v1 owner registers.
 pub fn object_name(token: &Token) -> DestinationName {
     DestinationName::new(lookup::APP_NAME, &lookup::object_aspect(token))
 }
@@ -68,7 +74,7 @@ fn lock<T>(mutex: &StdMutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-/// Registers an owned object on the transport, so path responses carry the
+/// Registers an owned legacy v1 object on the transport, so path responses carry the
 /// signed `CBOR([1, token])` app data. Announce the returned Destination with
 /// [`lookup::announce_app_data`] as well. Requests advertised above the
 /// 64 KiB message limit are refused before they are received.
@@ -77,15 +83,24 @@ pub async fn register_object(
     owner: &PrivateIdentity,
     token: &Token,
 ) -> Arc<Mutex<SingleInputDestination>> {
-    let mut destination = SingleInputDestination::new(owner.clone(), object_name(token));
-    if let Err(error) = destination.set_max_request_size(MAX_REQUEST_TRANSFER) {
-        log::error!("rdo: no request size limit on {}: {error:?}", destination.desc.address_hash);
-    }
-    let destination = transport.register_destination(destination).await;
+    let destination = register(transport, owner, object_name(token)).await;
     transport
         .set_destination_announce_app_data(&destination, Some(lookup::announce_app_data(token)))
         .await;
     destination
+}
+
+/// Registers a Destination that refuses oversized requests on arrival.
+async fn register(
+    transport: &Transport,
+    identity: &PrivateIdentity,
+    name: DestinationName,
+) -> Arc<Mutex<SingleInputDestination>> {
+    let mut destination = SingleInputDestination::new(identity.clone(), name);
+    if let Err(error) = destination.set_max_request_size(MAX_REQUEST_TRANSFER) {
+        log::error!("rdo: no request size limit on {}: {error:?}", destination.desc.address_hash);
+    }
+    transport.register_destination(destination).await
 }
 
 /// Serves `/rdo/1/op` for every registered owned object.
@@ -205,12 +220,25 @@ fn request_data(packed: &[u8]) -> Option<Vec<u8>> {
 }
 
 /// Starting from only the wanted Destination: requests its path and binds
-/// the first signed announce for it whose token and Identity reconstruct it.
+/// the first signed announce for it whose token and Identity reconstruct it
+/// under the legacy binding v1.
 pub async fn resolve_object(
     transport: &Transport,
     wanted: &Destination,
     timeout: Duration,
 ) -> Result<(ObjectBinding, DestinationDesc)> {
+    resolve(transport, wanted, timeout, |key, app_data| lookup::bind(key, wanted, app_data, wanted))
+        .await
+}
+
+/// `bind` decides whether an announce for `wanted`, already validated by RNS,
+/// satisfies the caller's binding.
+async fn resolve<B>(
+    transport: &Transport,
+    wanted: &Destination,
+    timeout: Duration,
+    bind: impl Fn(PublicIdentity, &[u8]) -> Result<B>,
+) -> Result<(B, DestinationDesc)> {
     let mut announces = transport.recv_announces().await;
     // `new_from_slice` hashes its input; the Destination is used as-is.
     let hash = AddressHash::new(*wanted);
@@ -219,7 +247,7 @@ pub async fn resolve_object(
     if let Some(packet) = transport.cached_announce(&hash).await {
         if let Ok(info) = DestinationAnnounce::validate(&packet) {
             let desc = info.destination.desc;
-            match lookup::bind(public_identity(&desc.identity), wanted, info.app_data, wanted) {
+            match bind(public_identity(&desc.identity), info.app_data) {
                 Ok(binding) => return Ok((binding, desc)),
                 Err(error) => log::warn!("rdo: cached announce for {hash} refused: {error}"),
             }
@@ -242,8 +270,7 @@ pub async fn resolve_object(
                     if desc.address_hash != hash {
                         continue;
                     }
-                    let owner = public_identity(&desc.identity);
-                    match lookup::bind(owner, wanted, event.app_data.as_slice(), wanted) {
+                    match bind(public_identity(&desc.identity), event.app_data.as_slice()) {
                         Ok(binding) => return Ok((binding, desc)),
                         Err(error) => log::warn!("rdo: announce for {hash} refused: {error}"),
                     }
