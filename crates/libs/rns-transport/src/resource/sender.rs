@@ -67,7 +67,7 @@ impl ResourceSender {
 
     #[allow(clippy::too_many_arguments)]
     pub(super) fn new_segment_with_options_mtu_and_compression(
-        link: &Link,
+        link: &LinkSealer,
         data: Vec<u8>,
         metadata: Option<Vec<u8>>,
         request_id: Option<Vec<u8>>,
@@ -203,7 +203,7 @@ impl ResourceSender {
         let now = Instant::now();
 
         Ok(Self {
-            link_id: *link.id(),
+            link_id: link.link_id(),
             resource_hash,
             original_hash,
             segment_index,
@@ -230,7 +230,7 @@ impl ResourceSender {
     }
 
     /// Sets RNS 1.6 `app_flag` on this segment's advertisement.
-    fn set_app_flag(&mut self, link: &Link) -> Result<(), RnsError> {
+    fn set_app_flag(&mut self, link: &LinkSealer) -> Result<(), RnsError> {
         self.advertisement.flags |= FLAG_APP;
         self.advertisement_packet = advertisement_packet(link, &self.advertisement)?;
         Ok(())
@@ -486,6 +486,15 @@ where
     }
 }
 
-fn advertisement_packet(link: &Link, advertisement: &ResourceAdvertisement) -> Result<Packet, RnsError> {
-    build_link_packet(link, PacketType::Data, PacketContext::ResourceAdvrtisement, &advertisement.pack()?)
+fn advertisement_packet(link: &LinkSealer, advertisement: &ResourceAdvertisement) -> Result<Packet, RnsError> {
+    let mut data = PacketDataBuffer::new();
+    let sealed_len = link.encrypt(&advertisement.pack()?, data.acquire_buf_max())?.len();
+    data.resize(sealed_len);
+    Ok(Packet {
+        header: Header { destination_type: DestinationType::Link, packet_type: PacketType::Data, ..Default::default() },
+        destination: link.link_id(),
+        context: PacketContext::ResourceAdvrtisement,
+        data,
+        ..Default::default()
+    })
 }

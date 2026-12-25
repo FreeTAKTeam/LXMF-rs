@@ -96,6 +96,9 @@ include!("tests_parts/link_packet_receipt.rs");
 #[path = "tests/request_receipts.rs"]
 mod request_receipts;
 
+#[path = "tests/resource_segments.rs"]
+mod resource_segments;
+
 #[path = "tests/live_child_policy.rs"]
 mod live_child_policy;
 
@@ -116,6 +119,8 @@ mod shared_child_data_return;
 
 #[path = "tests/recursive_prs.rs"]
 mod recursive_prs;
+#[path = "tests/routed_link_wait.rs"]
+mod routed_link_wait;
 
 #[path = "tests/interface_stamp_costs.rs"]
 mod interface_stamp_costs;

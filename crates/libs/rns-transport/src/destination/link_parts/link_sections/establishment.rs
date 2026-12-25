@@ -43,4 +43,17 @@ impl Link {
     pub(crate) fn set_establishment_start_for_test(&mut self, started_at: Instant) {
         self.establishment_started_at = started_at;
     }
+
+    /// A requested Link with a session key, without a peer that did the
+    /// handshake.
+    #[cfg(test)]
+    pub(crate) fn new_in_session(
+        destination: DestinationDesc,
+        event_tx: tokio::sync::broadcast::Sender<LinkEventData>,
+    ) -> Self {
+        let mut link = Self::new(destination, event_tx);
+        link.request();
+        link.session_cipher = Some(CachedFernet::new_rand(OsRng));
+        link
+    }
 }
