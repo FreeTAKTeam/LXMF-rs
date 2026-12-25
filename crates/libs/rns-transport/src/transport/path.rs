@@ -1,3 +1,4 @@
+use super::path_timing::routed_link_proof_wait;
 use super::*;
 use crate::destination::link::clamp_link_request_signalling_mtu;
 use crate::iface::InterfaceMode;
@@ -292,7 +293,7 @@ pub(super) async fn handle_decoded_path_request<'a>(
                     search.mode_filter(),
                 )
                 .await;
-            if dispatch.sent_ifaces == 0 {
+            if dispatch.sent_ifaces == 0 && dispatch.queued_ifaces == 0 {
                 handler.path_requests.mark_discovery_unsent(&request.destination);
             }
         }
@@ -417,6 +418,14 @@ pub(super) async fn handle_link_request_as_intermediate<'a>(
         next_hop_iface,
         remaining_hops,
     );
+    if handler.config.link_proof_timeout_secs.is_none() {
+        let pacing = handler.iface_manager.lock().await.announce_pacing(&next_hop_iface);
+        let bitrate = pacing.map_or(0, |(bitrate, _)| bitrate);
+        handler.link_table.limit_proof_wait(
+            &LinkId::from(&packet),
+            routed_link_proof_wait(remaining_hops, bitrate),
+        );
+    }
 
     send_to_next_hop_with_policy(&packet, &handler, None, from_local_client).await;
 }

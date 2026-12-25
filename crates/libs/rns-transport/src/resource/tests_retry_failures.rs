@@ -8,8 +8,7 @@ fn resource_manager_emits_inbound_failed_when_retry_budget_exhausts() {
         name: DestinationName::new("lxmf", "resource"),
     };
     let (tx, _) = tokio::sync::broadcast::channel(1);
-    let mut link = Link::new(destination, tx);
-    link.request();
+    let mut link = Link::new_in_session(destination, tx);
 
     let part = b"never-arrives";
     let random_hash = [0xAB; RANDOM_HASH_SIZE];

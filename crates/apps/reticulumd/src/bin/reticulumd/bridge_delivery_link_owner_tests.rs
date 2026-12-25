@@ -140,7 +140,8 @@ async fn owned_resource_cleanup_case(peer_closes: bool) {
                 address: *channel.address(),
                 packet: rns_transport::resource::build_resource_request_packet(
                     &peer_link, &request,
-                ),
+                )
+                .expect("active Link"),
                 source: IfaceSource::None,
             })
             .await
