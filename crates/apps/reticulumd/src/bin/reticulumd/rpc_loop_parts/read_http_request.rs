@@ -309,6 +309,39 @@ mod rpc_loop_tests {
 
     #[cfg(unix)]
     #[test]
+    fn rpc_unix_socket_binds_at_the_path_length_limit() {
+        let runtime =
+            tokio::runtime::Builder::new_current_thread().enable_all().build().expect("runtime");
+        runtime.block_on(async {
+            let temp = tempfile::Builder::new().prefix("rpc").tempdir_in("/tmp").expect("tempdir");
+            let parent_len = temp.path().as_os_str().len() + 1;
+            let name = "s".repeat(RPC_UNIX_SOCKET_PATH_LIMIT - 1 - parent_len);
+            let path = temp.path().join(name);
+
+            let listener = bind_private_rpc_unix_listener(&path).expect("bind longest socket path");
+            std::os::unix::net::UnixStream::connect(&path).expect("connect to longest path");
+
+            drop(listener);
+            cleanup_rpc_unix_socket_path(&path).expect("cleanup socket");
+        });
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rpc_unix_socket_path_length_check_names_the_path_and_limit() {
+        let parent = Path::new("/tmp");
+        let longest = parent.join("s".repeat(RPC_UNIX_SOCKET_PATH_LIMIT - 1 - "/tmp/".len()));
+        check_rpc_unix_socket_path_length(&longest).expect("longest path accepted");
+
+        let too_long = parent.join("s".repeat(RPC_UNIX_SOCKET_PATH_LIMIT - "/tmp/".len()));
+        let err = check_rpc_unix_socket_path_length(&too_long).expect_err("long path rejected");
+        assert_eq!(err.kind(), io::ErrorKind::InvalidInput);
+        assert!(err.to_string().contains(&too_long.display().to_string()));
+        assert!(err.to_string().contains(&(RPC_UNIX_SOCKET_PATH_LIMIT - 1).to_string()));
+    }
+
+    #[cfg(unix)]
+    #[test]
     fn rpc_unix_socket_is_private_at_creation_under_permissive_umask() {
         const CHILD_MARKER: &str = "RETICULUMD_RPC_UMASK_TEST_CHILD";
 
