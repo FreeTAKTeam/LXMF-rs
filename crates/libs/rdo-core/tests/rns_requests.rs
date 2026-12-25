@@ -33,6 +33,8 @@ const MTU: usize = 500;
 const TOKEN: [u8; 16] = [7; 16];
 /// Events a transport retains for a slow subscriber.
 const EVENT_CAPACITY: usize = 1024;
+/// More than one part of a Resource carries.
+const RESOURCE_PART: usize = 512;
 const BLOB: &str = "https://example.org/vocab#Blob";
 
 struct Anyone;
@@ -247,8 +249,15 @@ async fn a_service_that_lagged_on_both_streams_keeps_serving() {
             let packet = pair.link.lock().await.data_packet(b"noise").expect("packet");
             pair.client.send_link_packet_on_bound_iface(&pair.link, packet).await;
         }
+        // Each part is an event, so one Resource of enough parts overflows the
+        // stream and leaves no other work behind.
+        let parts = vec![0; (EVENT_CAPACITY + 64) * RESOURCE_PART];
+        pair.client
+            .send_resource_with_compression(&link_id, parts, None, false)
+            .await
+            .expect("send Resource");
         while resources.len() <= EVENT_CAPACITY {
-            pair.client.send_resource(&link_id, vec![0; 32], None).await.expect("send Resource");
+            tokio::time::sleep(Duration::from_millis(10)).await;
         }
     };
     tokio::time::timeout(TIMEOUT, flood).await.expect("both streams overflow");

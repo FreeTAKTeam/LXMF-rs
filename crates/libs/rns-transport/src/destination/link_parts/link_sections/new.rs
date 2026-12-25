@@ -15,7 +15,6 @@ impl Link {
             priv_identity: PrivateIdentity::new_from_rand(OsRng),
             peer_identity: Identity::default(),
             identified_peer_identity: None,
-            derived_key: DerivedKey::new_empty(),
             session_cipher: None,
             signalling: None,
             status: LinkStatus::Pending,
@@ -120,7 +119,6 @@ impl Link {
         }
         self.id = request_id;
         self.proof_generation_ready = true;
-        self.derived_key = DerivedKey::new_empty();
         self.session_cipher = None;
         self.request_time = Instant::now();
         self.activated_at = None;

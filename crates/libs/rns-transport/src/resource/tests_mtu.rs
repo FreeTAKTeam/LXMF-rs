@@ -115,7 +115,7 @@ fn resource_sender_serves_only_inside_the_reticulum_collision_guard_window() {
         name: DestinationName::new("lxmf", "resource"),
     };
     let (tx, _) = tokio::sync::broadcast::channel(4);
-    let link = Link::new(destination, tx);
+    let link = Link::new_in_session(destination, tx);
     let mut payload = vec![0u8; (COLLISION_GUARD_SIZE + 4) * PACKET_MDU];
     OsRng.fill_bytes(&mut payload);
     let mut sender = ResourceSender::new(&link, payload, None).expect("resource sender");
@@ -149,7 +149,7 @@ fn resource_sender_advances_collision_guard_anchor_at_hashmap_boundary() {
         name: DestinationName::new("lxmf", "resource"),
     };
     let (tx, _) = tokio::sync::broadcast::channel(4);
-    let link = Link::new(destination, tx);
+    let link = Link::new_in_session(destination, tx);
 
     // Two complete advertised hashmap segments put the requested boundary
     // past WINDOW_MAX_FAST, so the expected serving anchor is non-zero. The

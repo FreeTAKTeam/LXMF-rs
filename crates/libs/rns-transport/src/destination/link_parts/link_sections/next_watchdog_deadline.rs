@@ -139,7 +139,6 @@ impl Link {
         self.close_reason = Some(reason);
         self.peer_identity = Identity::default();
         self.identified_peer_identity = None;
-        self.derived_key = DerivedKey::new_empty();
         self.session_cipher = None;
         self.last_keepalive = None;
         self.last_proof = None;
@@ -231,7 +230,6 @@ impl Link {
         self.start_establishment();
         self.peer_identity = Identity::default();
         self.identified_peer_identity = None;
-        self.derived_key = DerivedKey::new_empty();
         self.session_cipher = None;
         self.activated_at = None;
         self.ingress_iface = None;
