@@ -202,6 +202,11 @@ impl Owner {
         self.head().object
     }
 
+    /// The public half of the Identity that signs for this object.
+    pub fn key(&self) -> PublicIdentity {
+        self.identity.public()
+    }
+
     pub fn head(&self) -> &Revision {
         self.history.last().expect("history is never empty")
     }

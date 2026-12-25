@@ -10,13 +10,18 @@
 //! is the legacy binding v1, a shared Identity with tokens, still pinned by
 //! RPP. Both use the same [`revision`] and [`owner`] operations, but an object
 //! has a different RDO ID under each.
+//!
+//! A [`record`] (binding v2 only) lets a receiver check a revision whoever
+//! sent it, and [`batch`] reads the records of many objects over one Link.
 
+pub mod batch;
 pub mod cbor;
 pub mod error;
 pub mod identity;
 pub mod lookup;
 pub mod object;
 pub mod owner;
+pub mod record;
 pub mod revision;
 #[cfg(feature = "rns")]
 pub mod rns;
@@ -26,4 +31,5 @@ pub use identity::{Destination, Digest, PublicIdentity, SigningIdentity};
 pub use lookup::{object_destination, ObjectBinding, Token};
 pub use object::ObjectIdentity;
 pub use owner::{Op, OpResult, Owner, Policy, Request, Status};
+pub use record::{Offered, Record};
 pub use revision::Revision;

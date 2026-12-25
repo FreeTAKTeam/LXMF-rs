@@ -10,7 +10,8 @@ depend on RPP or LXMF.
 | Key | One Reticulum Identity per object | One shared Identity for many objects |
 | Destination | `rdo.object` | `rdo.object.<hex token>` |
 | Announce payload | Empty; ignored on receipt | `CBOR([1, token])` |
-| Rust | `object`, `rns::object`, `Owner::for_object` | `lookup`, `rns::register_object`, `rns::resolve_object`, `Owner::new` |
+| Records and batch reads | `/rdo/1/batch` | None |
+| Rust | `object`, `rns::object`, `Owner::for_object`, `record`, `batch`, `rns::records` | `lookup`, `rns::register_object`, `rns::resolve_object`, `Owner::new` |
 | User | New objects | `rpp-core`, which pins v1 |
 
 The two share revisions, owner operations, `OwnerService` and `call`. An object
@@ -34,6 +35,8 @@ publication records are now verified by `rdo_core::Revision`.
 | `lookup` | Legacy binding v1. `rdo.object.<hex token>` derivation, the 19-byte `CBOR([1, token])` announce payload, and `bind`: the signed token and public Identity must rebuild both the advertised and the requested Destination. With feature `rns`, `verify_announce` validates a raw RNS announce packet first. |
 | `revision` | `[1, object, parent, type, body, signature]`: sign, verify, revision ID over the signed bytes, successor rule, Property/Relationship body structure. |
 | `owner` | `/rdo/1/op` READ and PROPOSE. NOT_AUTHORIZED before anything is disclosed, replay keyed by (initiator, request ID) with exact-byte retries, conflicting reuse REJECTED, 1–300 s freshness, STALE with the current head, only the owner signs successors. The caller supplies a `Policy`, which decides by (initiator, object, read or propose). The object is the one the Link reaches, never the one named in the request. |
+| `record` | Binding v2. `Record` is `[1, public_key, revision]`. `Record::accept` requires the key to derive the requested object, the revision to name it, and that key to have signed it. `Revision::compare_offer` applies the successor rule for a receiver that already holds a head. |
+| `batch` | Binding v2. The `/rdo/1/batch` request and result, the node's `answer` (read policy per object, stop at 64 KiB) and the requester's `check_result`. |
 | `rns::object` (feature `rns`) | Binding v2 on the network: `register`, `resolve` (starting from only the Destination) and `open_link` (identified Link to a resolved or cached object). |
 | `rns` (feature) | The parts both bindings use, and v1: `register_object` (also sets the path-response app data), `resolve_object` (starting from only the Destination: path request, signed announce, binding), `open_object_link` (identified Link), `call`, and `OwnerService` serving every registered object. |
 
@@ -49,14 +52,63 @@ publication records are now verified by `rdo_core::Revision`.
   oversized request still arrives; it is dropped unanswered when decoded. So is
   an oversized packet, which only a Link with a larger MTU, such as TCP, allows.
 
+### Batch reads
+
+- `RecordService::for_owner` answers for all v2 objects of an `OwnerService` on
+  the Link of any of them. It is separate from `OwnerService` because it shows
+  that one node holds those objects: without it an owner answers no batch.
+- `RecordService::for_node` is for a node that holds only replicas. It answers
+  on its own `rdo.records` Destination (`register_node`, `open_node_link`). The
+  application implements `RecordSource` over its store.
+- Unknown, not held and not permitted give the same null. A node drops a
+  request that is undecodable, unidentified, repeats an object, or names none
+  or more than 1,024. The requester sees a timeout, as it does from a node that
+  offers no batch reads.
+- `RecordFetch` splits any number of objects into batches, asks again for
+  entries past a shortened answer, verifies every record on blocking threads,
+  and reports null and invalid entries for their object only. Batches are
+  requested only while the caller takes results. `FetchLimits::in_flight`
+  (8 by default) times 64 KiB bounds the records in memory. Lower it, and the
+  objects per batch, on slow Links, where one batch must finish in the timeout.
+- After an error, close the Link, open a new one and call `next` again. Only
+  objects without an outcome are asked for.
+- A record of the largest revision (48 KiB) is 49,223 bytes, so one always fits
+  a result.
+
+Measured on 2026-12-24 with the `record_fetch` example: 100,000 signed Property
+revisions, one key per object, over one Link, all verified, with owner, client
+and a delaying proxy as three processes on loopback, on an idle 4-core VM.
+
+| TCP MTU | Round trip | Time | Received | Client CPU | Owner CPU |
+|---|---|---|---|---|---|
+| 262,144 (default, one packet per result) | 0 ms | 1.8 s | 30.5 MB | 5.6 s | 0.5 s |
+| 262,144 | 50 ms | 4.1 s | 30.5 MB | 6.1 s | 0.6 s |
+| 262,144, owner killed at 40% and started again | 50 ms | 23.4 s | 30.5 MB | 6.5 s | not measured |
+| 500 (Resources, compressed) | 0 ms | 4.6 s | 16.7 MB | 7.4 s | 3.3 s |
+| 500 | 50 ms | 21.4 s | 16.7 MB | 8.5 s | 4.1 s |
+
+On one core and without a network, building the 468 answers takes 0.2 s and
+decoding and verifying them 4.5 s. The restart run includes the 15 s batch
+timeout set for the test, because a Link does not report a lost TCP peer.
+
+```sh
+cargo run --release -p rdo-core --features rns --example record_fetch
+```
+
 ## Evidence
 
 - `tests/object_vectors.rs` and `tests/object_lookup_vectors.rs`: the binding v2
   vectors. Seven Destinations and announces, the ignored announce payload, six
   negative lookups, four revisions re-signed byte for byte, the invalid
-  revision and all seven operation cases. The record and batch vectors are not
-  covered yet. An Identity that signs a revision about a second object is
+  revision and all seven operation cases. An Identity that signs a revision about a second object is
   refused on both the owner and the receiving side.
+- `tests/batch_vectors.rs`: the six record cases, both batch cases and both
+  dropped requests, byte for byte. Also a changed revision, a changed key, a
+  swapped position, a key that signs for another object, the size limits and
+  the successor rule.
+- `tests/rns_records.rs`: an owner and a replica node over loopback TCP. The
+  replica case uses the 500-byte RNS MTU and answers that stop at the size
+  limit, refuses a record of another object, and continues on a new Link.
 - `tests/owner_vectors.rs`: the v1 vectors. Every binding Destination and
   announce payload; revisions verified and re-signed byte for byte; the invalid revision; all six
   operation cases (read, apply, foreign mutation, stale, identical and
@@ -80,7 +132,8 @@ publication records are now verified by `rdo_core::Revision`.
   with a Python Reticulum client, and Python owner with a Rust client, both
   starting from only the Destination, once per binding. The Python owner signs
   byte-identical successors, and the Python client also sends a 40 KB request
-  as a Resource. Passed against Python RNS 1.6.2, which drops unstamped
+  as a Resource. With binding v2 each side also reads a batch from the other,
+  900 objects in the Python client's case. Passed against Python RNS 1.6.2, which drops unstamped
   traffic: Rust stamps announces, path requests and Link requests as
   `reticulumd` does by default. The announce cost is lowered from 25.0 to 8.0
   on both sides so that the test does not spend minutes mining.

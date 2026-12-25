@@ -19,6 +19,7 @@ import time
 import RNS
 
 PATH = "/rdo/1/op"
+BATCH_PATH = "/rdo/1/batch"
 
 
 # --- deterministic CBOR subset (uint, bytes, text, array, uint-key map, null)
@@ -157,7 +158,18 @@ def run_owner(config_dir, private_hex, token_hex, genesis_hex, editor_hash_hex):
 
     # A path response has to carry the v1 token as well.
     destination.set_default_app_data(app_data)
+    def batch_handler(path, data, request_id, link_id, remote_identity, requested_at):
+        if remote_identity is None:
+            return None
+        version, objects = dec(bytes(data))
+        assert version == 1 and 0 < len(objects) == len(set(objects)) <= 1024
+        held = {destination.hash: enc([1, identity.get_public_key(), history[-1]])}
+        allowed = remote_identity.hash == editor
+        return enc([1, [held.get(obj) if allowed else None for obj in objects]])
+
     destination.register_request_handler(PATH, handler, RNS.Destination.ALLOW_ALL)
+    if token is None:
+        destination.register_request_handler(BATCH_PATH, batch_handler, RNS.Destination.ALLOW_ALL)
     emit(step="owner_ready", destination=destination.hash.hex())
     while True:
         destination.announce(app_data=app_data)
@@ -200,8 +212,8 @@ def run_client(config_dir, private_hex, destination_hex, key_public_hex, body_he
     link.identify(me)
     time.sleep(0.5)
 
-    def call(request):
-        receipt = link.request(PATH, data=enc(request), timeout=10)
+    def call(request, path=PATH):
+        receipt = link.request(path, data=enc(request), timeout=10)
         while receipt.get_status() not in (RNS.RequestReceipt.READY, RNS.RequestReceipt.FAILED):
             time.sleep(0.05)
         if receipt.get_status() != RNS.RequestReceipt.READY:
@@ -227,6 +239,20 @@ def run_client(config_dir, private_hex, destination_hex, key_public_hex, body_he
     # Larger than the Link MDU, so RNS sends it as a Resource.
     large = call([1, os.urandom(16), wanted, 1, applied[3], {0: os.urandom(40_000)}, expires])
     emit(step="large", status=large[2], packet=link.mdu > 40_000)
+    if binding == "v2":
+        # 900 objects make a request Resource. The owner holds the last one.
+        objects = [os.urandom(16) for _ in range(899)] + [wanted]
+        version, records = call([1, objects], BATCH_PATH)
+        _, key, revision = dec(records[-1])
+        _, obj, parent, kind, body, signature = dec(revision)
+        name_hash = hashlib.sha256(b"rdo.object").digest()[:10]
+        identity_hash = hashlib.sha256(key).digest()[:16]
+        signer = RNS.Identity(create_keys=False)
+        signer.load_public_key(key)
+        emit(step="batch", answered=len(records), nulls=records.count(None),
+             derived=hashlib.sha256(name_hash + identity_hash).digest()[:16] == wanted == obj,
+             verified=signer.validate(signature, enc(["rdo.revision.v1", 1, obj, parent, kind, body])),
+             head=hashlib.sha256(revision).hexdigest())
     link.teardown()
     return 0
 

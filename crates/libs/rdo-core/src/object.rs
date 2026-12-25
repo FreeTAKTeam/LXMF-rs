@@ -42,7 +42,7 @@ impl ObjectIdentity {
         Ok(revision)
     }
 
-    fn check_object(&self, revision: &Revision) -> Result<()> {
+    pub(crate) fn check_object(&self, revision: &Revision) -> Result<()> {
         if revision.object != self.destination {
             return Err(RdoError::InvalidRevision("object is not the Destination of this key"));
         }
