@@ -1,12 +1,14 @@
 //! Owner operations on Link request path `/rdo/1/op`: READ and PROPOSE with
 //! single-owner commits and duplicate-request replay.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use crate::cbor::{self, Value};
 use crate::error::{RdoError, Result};
 use crate::identity::{Destination, Digest, PublicIdentity, SigningIdentity};
 use crate::revision::Revision;
+use crate::store::{Commit, MemoryStore, OwnerStore, Replay, ReplayKey, StoreError};
 
 /// Native RNS Link request path for owner operations.
 pub const REQUEST_PATH: &str = "/rdo/1/op";
@@ -14,6 +16,8 @@ pub const REQUEST_PATH: &str = "/rdo/1/op";
 pub const MAX_MESSAGE: usize = 64 * 1024;
 /// Longest accepted request lifetime, in seconds.
 pub const MAX_LIFETIME: u64 = 300;
+/// Times one request is decided again after another owner committed first.
+const COMMIT_ATTEMPTS: usize = 3;
 
 pub type RequestId = [u8; 16];
 
@@ -123,6 +127,15 @@ impl OpResult {
         Self { id, status, version: None, value: None }
     }
 
+    fn applied(id: RequestId, revision: &Revision) -> Self {
+        Self {
+            id,
+            status: Status::Applied,
+            version: Some(revision.id),
+            value: Some(revision.bytes.clone()),
+        }
+    }
+
     pub fn encode(&self) -> Vec<u8> {
         cbor::encode(&Value::Array(vec![
             Value::Uint(1),
@@ -164,38 +177,47 @@ pub trait Policy {
     fn may_propose(&self, initiator: &PublicIdentity, object: &Destination) -> bool;
 }
 
-struct Retained {
-    request: Vec<u8>,
-    result: Vec<u8>,
-    expires: u64,
-}
-
-/// The single owner of one object: its accepted history and replay records.
+/// The single owner of one object: its accepted history, backed by a store
+/// that also keeps the replay records.
 pub struct Owner {
     identity: SigningIdentity,
     history: Vec<Revision>,
-    replay: HashMap<(Destination, RequestId), Retained>,
+    store: Arc<dyn OwnerStore>,
 }
 
 impl Owner {
     /// Starts from an accepted chain (genesis first), verifying every link.
+    /// History and replay records stay in memory.
     ///
     /// Legacy binding v1: one Identity may own many objects, so the object is
     /// not compared with the key. Use [`Owner::for_object`] for binding v2.
     pub fn new(identity: SigningIdentity, history: Vec<Revision>) -> Result<Self> {
-        let Some(genesis) = history.first() else {
-            return Err(RdoError::InvalidRevision("history is empty"));
-        };
-        if genesis.parent.is_some() {
-            return Err(RdoError::InvalidRevision("history must start at genesis"));
-        }
-        for pair in history.windows(2) {
-            pair[0].check_successor(&pair[1])?;
-        }
+        Self::create(identity, history, Arc::new(MemoryStore::default()))
+    }
+
+    /// Like [`Self::new`], and publishes the chain to `store` as a new object.
+    pub fn create(
+        identity: SigningIdentity,
+        history: Vec<Revision>,
+        store: Arc<dyn OwnerStore>,
+    ) -> Result<Self> {
+        check_links(&history)?;
         for revision in &history {
             Revision::verify(&revision.bytes, &identity.public())?;
         }
-        Ok(Self { identity, history, replay: HashMap::new() })
+        store.create(&history[0].object, &history)?;
+        Ok(Self { identity, history, store })
+    }
+
+    /// Reopens an object from `store`, verifying its chain as [`Self::new`]
+    /// does. Stored state that is missing or does not verify is an error.
+    pub fn open(
+        identity: SigningIdentity,
+        object: &Destination,
+        store: Arc<dyn OwnerStore>,
+    ) -> Result<Self> {
+        let history = load_chain(&*store, &identity.public(), object)?;
+        Ok(Self { identity, history, store })
     }
 
     pub fn object(&self) -> Destination {
@@ -218,6 +240,8 @@ impl Owner {
 
     /// Serves one request from the authenticated Link initiator received on
     /// `link_destination`. `None` means drop: undecodable or unidentified.
+    /// Blocks until the store has made the result durable. ERROR means that it
+    /// could not; the caller should READ before it proposes again.
     pub fn handle(
         &mut self,
         initiator: Option<&PublicIdentity>,
@@ -228,7 +252,6 @@ impl Owner {
     ) -> Option<Vec<u8>> {
         let initiator = initiator?;
         let request = Request::decode(bytes).ok()?;
-        self.replay.retain(|_, retained| retained.expires > now);
 
         // Judge the object this Link reaches, not the one the request claims:
         // naming another object must not reveal the caller's rights over it.
@@ -239,62 +262,137 @@ impl Owner {
         if !allowed {
             return Some(OpResult::bare(request.id, Status::NotAuthorized).encode());
         }
-        let key = (initiator.hash(), request.id);
-        if let Some(retained) = self.replay.get(&key) {
-            let status = if retained.request == bytes { None } else { Some(Status::Rejected) };
-            return Some(match status {
-                None => retained.result.clone(),
-                Some(status) => OpResult::bare(request.id, status).encode(),
-            });
-        }
-        let result = self.execute(&request, link_destination, now).encode();
-        self.replay.insert(
-            key,
-            Retained { request: bytes.to_vec(), result: result.clone(), expires: request.expires },
-        );
-        Some(result)
-    }
-
-    fn execute(&mut self, request: &Request, link_destination: &Destination, now: u64) -> OpResult {
-        let reject = OpResult::bare(request.id, Status::Rejected);
+        // Not admitted, so not recorded: every retry gets the same check, and
+        // a far-off expiry cannot hold replay storage.
         let fresh = now < request.expires && request.expires <= now.saturating_add(MAX_LIFETIME);
         if !fresh || request.object != *link_destination || request.object != self.object() {
-            return reject;
+            return Some(OpResult::bare(request.id, Status::Rejected).encode());
         }
-        match (request.op, request.expected, &request.args) {
-            (0, None, None) => self.applied(request.id),
-            (1, Some(expected), Some(_)) if expected != self.head().id => OpResult {
-                id: request.id,
-                status: Status::Stale,
-                version: Some(self.head().id),
-                value: None,
-            },
-            (1, Some(_), Some(body)) => {
-                let head = self.head();
-                match Revision::sign(
-                    &self.identity,
-                    head.object,
-                    Some(head.id),
-                    &head.type_iri,
-                    body.clone(),
-                ) {
-                    Ok(successor) => {
-                        self.history.push(successor);
-                        self.applied(request.id)
-                    }
-                    Err(_) => reject,
-                }
-            }
-            _ => reject,
-        }
+        let key = ReplayKey { initiator: initiator.hash(), object: self.object(), id: request.id };
+        let result = self.answer(key, &request, bytes, now).unwrap_or_else(|error| {
+            let object: String = key.object.iter().map(|byte| format!("{byte:02x}")).collect();
+            log::error!("rdo: request on object {object} not committed: {error}");
+            OpResult::bare(request.id, Status::Error)
+        });
+        Some(result.encode())
     }
 
-    fn applied(&self, id: RequestId) -> OpResult {
-        OpResult {
-            id,
-            status: Status::Applied,
-            version: Some(self.head().id),
-            value: Some(self.head().bytes.clone()),
+    /// Returns the retained result, or decides and commits a new one.
+    fn answer(
+        &mut self,
+        key: ReplayKey,
+        request: &Request,
+        bytes: &[u8],
+        now: u64,
+    ) -> Result<OpResult> {
+        for _ in 0..COMMIT_ATTEMPTS {
+            if let Some(replay) = self.store.replay(&key, now)? {
+                if replay.request != bytes {
+                    return Ok(OpResult::bare(request.id, Status::Rejected));
+                }
+                return self.retained(request.id, &replay);
+            }
+            let (result, successor) = self.decide(request);
+            let replay = Replay {
+                request: bytes.to_vec(),
+                status: result.status,
+                version: result.version,
+                expires: request.expires,
+            };
+            let commit = Commit {
+                key,
+                expected: self.head().id,
+                successor: successor.as_ref(),
+                replay: &replay,
+            };
+            match self.store.commit(&commit, now) {
+                Ok(()) => {
+                    self.history.extend(successor);
+                    return Ok(result);
+                }
+                // Another owner was first, or an earlier commit that failed
+                // here had reached the disk after all.
+                Err(StoreError::Conflict) => self.reload()?,
+                Err(error) => return Err(error.into()),
+            }
+        }
+        Err(StoreError::Conflict.into())
+    }
+
+    fn reload(&mut self) -> Result<()> {
+        self.history = load_chain(&*self.store, &self.identity.public(), &self.object())?;
+        Ok(())
+    }
+
+    fn retained(&mut self, id: RequestId, replay: &Replay) -> Result<OpResult> {
+        let (status, version) = (replay.status, replay.version);
+        let value = match (status, version) {
+            (Status::Applied, Some(version)) => {
+                // Another owner of the same store may have committed it.
+                if !self.history.iter().any(|revision| revision.id == version) {
+                    self.reload()?;
+                }
+                let applied = self.history.iter().rfind(|revision| revision.id == version);
+                let missing = || StoreError::Corrupt("retained result names no revision".into());
+                Some(applied.ok_or_else(missing)?.bytes.clone())
+            }
+            (Status::Applied, None) => {
+                return Err(StoreError::Corrupt("APPLIED result without version".into()).into());
+            }
+            _ => None,
+        };
+        Ok(OpResult { id, status, version, value })
+    }
+
+    /// The result for an admitted request and, if it changes the object, the
+    /// signed successor. Nothing is accepted before the store has both.
+    fn decide(&self, request: &Request) -> (OpResult, Option<Revision>) {
+        let head = self.head();
+        let reject = OpResult::bare(request.id, Status::Rejected);
+        match (request.op, request.expected, &request.args) {
+            (0, None, None) => (OpResult::applied(request.id, head), None),
+            (1, Some(expected), Some(_)) if expected != head.id => {
+                let version = Some(head.id);
+                let stale =
+                    OpResult { id: request.id, status: Status::Stale, version, value: None };
+                (stale, None)
+            }
+            (1, Some(_), Some(body)) => {
+                let (parent, body) = (Some(head.id), body.clone());
+                match Revision::sign(&self.identity, head.object, parent, &head.type_iri, body) {
+                    Ok(next) => (OpResult::applied(request.id, &next), Some(next)),
+                    Err(_) => (reject, None),
+                }
+            }
+            _ => (reject, None),
         }
     }
+}
+
+fn check_links(history: &[Revision]) -> Result<()> {
+    let Some(genesis) = history.first() else {
+        return Err(RdoError::InvalidRevision("history is empty"));
+    };
+    if genesis.parent.is_some() {
+        return Err(RdoError::InvalidRevision("history must start at genesis"));
+    }
+    for pair in history.windows(2) {
+        pair[0].check_successor(&pair[1])?;
+    }
+    Ok(())
+}
+
+fn load_chain(
+    store: &dyn OwnerStore,
+    owner: &PublicIdentity,
+    object: &Destination,
+) -> Result<Vec<Revision>> {
+    let chain = store.load(object)?;
+    let history =
+        chain.revisions.iter().map(|b| Revision::verify(b, owner)).collect::<Result<Vec<_>>>()?;
+    check_links(&history)?;
+    if history[0].object != *object || history.last().map(|head| head.id) != Some(chain.head) {
+        return Err(StoreError::Corrupt("revisions do not end at the recorded head".into()).into());
+    }
+    Ok(history)
 }

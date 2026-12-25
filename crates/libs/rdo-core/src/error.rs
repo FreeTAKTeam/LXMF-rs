@@ -17,6 +17,8 @@ pub enum RdoError {
     InvalidBinding(&'static str),
     #[error("transport failure: {0}")]
     Transport(String),
+    #[error(transparent)]
+    Store(#[from] crate::store::StoreError),
 }
 
 pub type Result<T> = std::result::Result<T, RdoError>;

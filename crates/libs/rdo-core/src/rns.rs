@@ -17,7 +17,7 @@ use rns_transport::destination::{
 use rns_transport::hash::AddressHash;
 use rns_transport::identity::{Identity, PrivateIdentity};
 use rns_transport::transport::{SendPacketOutcome, Transport};
-use tokio::sync::{broadcast, Mutex};
+use tokio::sync::{broadcast, Mutex, Semaphore};
 
 use crate::error::{RdoError, Result};
 use crate::identity::{Destination, PublicIdentity};
@@ -41,6 +41,10 @@ pub mod records;
 mod requests;
 
 use requests::{exchange, link_ends, request_data, respond, Inbound};
+
+/// Requests in progress at once, each on one blocking thread. Further requests
+/// wait in the transport's event queue.
+const MAX_IN_PROGRESS: usize = 32;
 
 /// Clock in UTC Unix seconds.
 pub type Clock = fn() -> u64;
@@ -72,7 +76,8 @@ fn destination_bytes(hash: &AddressHash) -> Destination {
 }
 
 fn lock<T>(mutex: &StdMutex<T>) -> MutexGuard<'_, T> {
-    // Owner state is only replaced whole; a poisoned guard holds valid state.
+    // An owner accepts a revision only after its store has it; a poisoned guard
+    // holds valid state.
     mutex.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
@@ -105,10 +110,12 @@ async fn register(
     transport.register_destination(destination).await
 }
 
-/// Serves `/rdo/1/op` for every registered owned object.
+/// Serves `/rdo/1/op` for every registered owned object. Requests for one
+/// object run one at a time; different objects only share their store.
 pub struct OwnerService {
     transport: Arc<Transport>,
-    owners: Arc<StdMutex<HashMap<Destination, Owner>>>,
+    owners: StdMutex<HashMap<Destination, Arc<StdMutex<Owner>>>>,
+    in_progress: Arc<Semaphore>,
     policy: Arc<dyn Policy + Send + Sync>,
     clock: Clock,
 }
@@ -119,16 +126,18 @@ impl OwnerService {
         policy: Arc<dyn Policy + Send + Sync>,
         clock: Clock,
     ) -> Self {
-        Self { transport, owners: Arc::default(), policy, clock }
+        let in_progress = Arc::new(Semaphore::new(MAX_IN_PROGRESS));
+        Self { transport, owners: StdMutex::default(), in_progress, policy, clock }
     }
 
     pub fn add(&self, owner: Owner) {
-        lock(&self.owners).insert(owner.object(), owner);
+        lock(&self.owners).insert(owner.object(), Arc::new(StdMutex::new(owner)));
     }
 
-    /// Shared owner state, e.g. to inspect committed history.
-    pub fn owners(&self) -> Arc<StdMutex<HashMap<Destination, Owner>>> {
-        self.owners.clone()
+    /// The owner of `object`, e.g. to inspect its committed history. It stays
+    /// locked while a request on that object waits for the disk.
+    pub fn owner(&self, object: &Destination) -> Option<Arc<StdMutex<Owner>>> {
+        lock(&self.owners).get(object).cloned()
     }
 
     /// Runs until the transport's event channels close. A request up to the
@@ -144,13 +153,22 @@ impl OwnerService {
     async fn handle(&self, link_id: AddressHash, request_id: Vec<u8>, packed: &[u8]) {
         let Some(request) = request_data(packed, REQUEST_PATH) else { return };
         let Some((destination, peer)) = link_ends(&self.transport, &link_id).await else { return };
-        let result = {
-            let mut owners = lock(&self.owners);
-            let Some(owner) = owners.get_mut(&destination) else { return };
-            owner.handle(peer.as_ref(), &destination, &request, (self.clock)(), &*self.policy)
-        };
-        let Some(result) = result else { return };
-        respond(&self.transport, link_id, request_id, result).await;
+        let Some(owner) = self.owner(&destination) else { return };
+        let Ok(permit) = self.in_progress.clone().acquire_owned().await else { return };
+        let (policy, clock) = (self.policy.clone(), self.clock);
+        let transport = self.transport.clone();
+        tokio::spawn(async move {
+            let _permit = permit;
+            // Signing and the store's disk I/O block; keep them off the runtime.
+            let handled = tokio::task::spawn_blocking(move || {
+                lock(&owner).handle(peer.as_ref(), &destination, &request, clock(), &*policy)
+            });
+            match handled.await {
+                Ok(Some(result)) => respond(&transport, link_id, request_id, result).await,
+                Ok(None) => {}
+                Err(error) => log::error!("rdo: request on link {link_id} failed: {error}"),
+            }
+        });
     }
 }
 

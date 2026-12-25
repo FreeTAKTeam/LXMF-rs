@@ -1,0 +1,252 @@
+//! SQLite owner store (feature `sqlite`): one database for many objects.
+
+use std::path::Path;
+use std::sync::Mutex;
+use std::time::Duration;
+
+use rusqlite::types::Type;
+use rusqlite::{
+    params, Connection, ErrorCode, OptionalExtension, Transaction, TransactionBehavior,
+};
+
+use super::{
+    lock, replay_cost, to_chain, Chain, Commit, OwnerStore, Replay, ReplayKey, ReplayLimits,
+    StoreError, StoreResult, REPLAY_OVERHEAD,
+};
+use crate::identity::{Destination, Digest};
+use crate::owner::Status;
+use crate::revision::Revision;
+
+const SCHEMA_VERSION: i64 = 1;
+/// How long a transaction waits for another process using the database.
+const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
+/// `rdo_replay_usage` row holding the sum over all initiators.
+const TOTAL: &[u8] = &[];
+
+/// Durable [`OwnerStore`]. A commit returns only after SQLite has synced it to
+/// the disk. Object private keys are not stored here.
+pub struct SqliteStore {
+    limits: ReplayLimits,
+    conn: Mutex<Connection>,
+}
+
+impl SqliteStore {
+    /// Opens or creates the database file, which must hold nothing else.
+    pub fn open(path: impl AsRef<Path>) -> StoreResult<Self> {
+        Self::open_with_limits(path, ReplayLimits::default())
+    }
+
+    pub fn open_with_limits(path: impl AsRef<Path>, limits: ReplayLimits) -> StoreResult<Self> {
+        let mut conn = Connection::open(path)?;
+        conn.busy_timeout(BUSY_TIMEOUT)?;
+        migrate(&mut conn)?;
+        // WAL with FULL syncs the log once in every commit, before it returns.
+        // WAL with NORMAL would lose the last commits on power failure.
+        let mode: String = conn.query_row("PRAGMA journal_mode=WAL", [], |row| row.get(0))?;
+        conn.pragma_update(None, "synchronous", "FULL")?;
+        // On macOS a plain fsync leaves data in the drive's cache.
+        conn.pragma_update(None, "fullfsync", true)?;
+        let synchronous: i64 = conn.pragma_query_value(None, "synchronous", |row| row.get(0))?;
+        if mode != "wal" || synchronous != 2 {
+            return Err(StoreError::Failed(format!(
+                "durable commits need a local WAL database with synchronous=FULL, \
+                 got journal_mode={mode}, synchronous={synchronous}"
+            )));
+        }
+        Ok(Self { limits, conn: Mutex::new(conn) })
+    }
+}
+
+fn migrate(conn: &mut Connection) -> StoreResult<()> {
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let version: i64 = tx.pragma_query_value(None, "user_version", |row| row.get(0))?;
+    match version {
+        SCHEMA_VERSION => return Ok(()),
+        0 => {}
+        other => return Err(StoreError::Failed(format!("unsupported schema version {other}"))),
+    }
+    let used: bool =
+        tx.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_master)", [], |row| row.get(0))?;
+    if used {
+        return Err(StoreError::Failed("the database belongs to another application".into()));
+    }
+    tx.execute_batch(&format!(
+        "CREATE TABLE rdo_objects (
+            object BLOB PRIMARY KEY CHECK(length(object)=16),
+            head BLOB NOT NULL CHECK(length(head)=32)
+         ) WITHOUT ROWID;
+         CREATE TABLE rdo_revisions (
+            object BLOB NOT NULL, seq INTEGER NOT NULL, bytes BLOB NOT NULL,
+            PRIMARY KEY(object, seq)
+         );
+         CREATE TABLE rdo_replay (
+            initiator BLOB NOT NULL CHECK(length(initiator)=16),
+            object BLOB NOT NULL, id BLOB NOT NULL, request BLOB NOT NULL,
+            status INTEGER NOT NULL, version BLOB, expires INTEGER NOT NULL,
+            PRIMARY KEY(initiator, object, id)
+         );
+         CREATE INDEX rdo_replay_expiry ON rdo_replay(expires);
+         -- Trigger-maintained sums, so a commit does not scan live records.
+         CREATE TABLE rdo_replay_usage (
+            initiator BLOB PRIMARY KEY, bytes INTEGER NOT NULL
+         ) WITHOUT ROWID;
+         CREATE TRIGGER rdo_replay_added AFTER INSERT ON rdo_replay BEGIN
+            INSERT INTO rdo_replay_usage(initiator, bytes)
+               VALUES (NEW.initiator, length(NEW.request) + {REPLAY_OVERHEAD}),
+                      (x'', length(NEW.request) + {REPLAY_OVERHEAD})
+               ON CONFLICT(initiator) DO UPDATE SET bytes = bytes + excluded.bytes;
+         END;
+         CREATE TRIGGER rdo_replay_dropped AFTER DELETE ON rdo_replay BEGIN
+            UPDATE rdo_replay_usage SET bytes = bytes - length(OLD.request) - {REPLAY_OVERHEAD}
+               WHERE initiator IN (OLD.initiator, x'');
+            DELETE FROM rdo_replay_usage WHERE initiator = OLD.initiator AND bytes = 0;
+         END;"
+    ))?;
+    tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
+    Ok(tx.commit()?)
+}
+
+impl OwnerStore for SqliteStore {
+    fn create(&self, object: &Destination, chain: &[Revision]) -> StoreResult<()> {
+        let chain = to_chain(chain)?;
+        let mut conn = lock(&self.conn);
+        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        if head(&tx, object)?.is_some() {
+            return Err(StoreError::ObjectExists);
+        }
+        tx.execute(
+            "INSERT INTO rdo_objects(object, head) VALUES (?1, ?2)",
+            [&object[..], &chain.head],
+        )?;
+        for (seq, bytes) in (0i64..).zip(&chain.revisions) {
+            tx.execute(
+                "INSERT INTO rdo_revisions(object, seq, bytes) VALUES (?1, ?2, ?3)",
+                params![object, seq, bytes],
+            )?;
+        }
+        Ok(tx.commit()?)
+    }
+
+    fn load(&self, object: &Destination) -> StoreResult<Chain> {
+        let mut conn = lock(&self.conn);
+        // One read transaction, so head and revisions belong together.
+        let tx = conn.transaction()?;
+        let head = head(&tx, object)?;
+        let revisions = tx
+            .prepare_cached("SELECT bytes FROM rdo_revisions WHERE object = ?1 ORDER BY seq")?
+            .query_map([object], |row| row.get(0))?
+            .collect::<rusqlite::Result<Vec<Vec<u8>>>>()?;
+        match head {
+            Some(head) => Ok(Chain { head, revisions }),
+            None if revisions.is_empty() => Err(StoreError::UnknownObject),
+            None => Err(StoreError::Corrupt("revisions without their object".into())),
+        }
+    }
+
+    fn replay(&self, key: &ReplayKey, now: u64) -> StoreResult<Option<Replay>> {
+        let conn = lock(&self.conn);
+        let mut statement = conn.prepare_cached(
+            "SELECT request, status, version, expires FROM rdo_replay
+             WHERE initiator = ?1 AND object = ?2 AND id = ?3 AND expires > ?4",
+        )?;
+        let row = statement
+            .query_row(params![key.initiator, key.object, key.id, seconds(now)?], |row| {
+                Ok((row.get(0)?, row.get::<_, u8>(1)?, row.get(2)?, row.get::<_, i64>(3)?))
+            })
+            .optional()?;
+        let Some((request, status, version, expires)) = row else { return Ok(None) };
+        let status = Status::from_u64(status.into())
+            .map_err(|_| StoreError::Corrupt(format!("replay status {status}")))?;
+        let expires = u64::try_from(expires)
+            .map_err(|_| StoreError::Corrupt(format!("replay expiry {expires}")))?;
+        Ok(Some(Replay { request, status, version, expires }))
+    }
+
+    fn commit(&self, commit: &Commit<'_>, now: u64) -> StoreResult<()> {
+        let Commit { key, expected, successor, replay } = commit;
+        let mut conn = lock(&self.conn);
+        // Immediate: take the write lock before reading the head, so another
+        // process cannot commit between the comparison and the write.
+        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        tx.prepare_cached("DELETE FROM rdo_replay WHERE expires <= ?1")?
+            .execute([seconds(now)?])?;
+        let answered: bool = tx
+            .prepare_cached(
+                "SELECT EXISTS(SELECT 1 FROM rdo_replay
+                 WHERE initiator = ?1 AND object = ?2 AND id = ?3)",
+            )?
+            .query_row(params![key.initiator, key.object, key.id], |row| row.get(0))?;
+        if answered || head(&tx, &key.object)?.ok_or(StoreError::UnknownObject)? != *expected {
+            return Err(StoreError::Conflict);
+        }
+        let cost = replay_cost(replay);
+        if usage(&tx, &key.initiator)?.saturating_add(cost) > self.limits.per_initiator
+            || usage(&tx, TOTAL)?.saturating_add(cost) > self.limits.total
+        {
+            return Err(StoreError::ReplayFull);
+        }
+        if let Some(successor) = successor {
+            // Without earlier revisions MAX is null, which `seq` refuses.
+            tx.prepare_cached(
+                "INSERT INTO rdo_revisions(object, seq, bytes)
+                 SELECT ?1, MAX(seq) + 1, ?2 FROM rdo_revisions WHERE object = ?1",
+            )?
+            .execute(params![key.object, successor.bytes])?;
+            tx.prepare_cached("UPDATE rdo_objects SET head = ?2 WHERE object = ?1")?
+                .execute([&key.object[..], &successor.id])?;
+        }
+        tx.prepare_cached(
+            "INSERT INTO rdo_replay(initiator, object, id, request, status, version, expires)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        )?
+        .execute(params![
+            key.initiator,
+            key.object,
+            key.id,
+            replay.request,
+            replay.status as u8,
+            replay.version,
+            seconds(replay.expires)?,
+        ])?;
+        Ok(tx.commit()?)
+    }
+}
+
+fn head(tx: &Transaction<'_>, object: &Destination) -> StoreResult<Option<Digest>> {
+    Ok(tx
+        .prepare_cached("SELECT head FROM rdo_objects WHERE object = ?1")?
+        .query_row([object], |row| row.get(0))
+        .optional()?)
+}
+
+fn usage(tx: &Transaction<'_>, initiator: &[u8]) -> StoreResult<usize> {
+    let bytes: Option<i64> = tx
+        .prepare_cached("SELECT bytes FROM rdo_replay_usage WHERE initiator = ?1")?
+        .query_row([initiator], |row| row.get(0))
+        .optional()?;
+    usize::try_from(bytes.unwrap_or(0))
+        .map_err(|_| StoreError::Corrupt("negative replay usage".into()))
+}
+
+fn seconds(time: u64) -> StoreResult<i64> {
+    i64::try_from(time).map_err(|_| StoreError::Failed(format!("time {time} is out of range")))
+}
+
+impl From<rusqlite::Error> for StoreError {
+    fn from(error: rusqlite::Error) -> Self {
+        let corrupt = match &error {
+            rusqlite::Error::InvalidColumnType(..)
+            | rusqlite::Error::IntegralValueOutOfRange(..)
+            | rusqlite::Error::FromSqlConversionFailure(_, Type::Blob, _) => true,
+            other => matches!(
+                other.sqlite_error_code(),
+                Some(ErrorCode::DatabaseCorrupt | ErrorCode::NotADatabase)
+            ),
+        };
+        if corrupt {
+            Self::Corrupt(error.to_string())
+        } else {
+            Self::Failed(error.to_string())
+        }
+    }
+}

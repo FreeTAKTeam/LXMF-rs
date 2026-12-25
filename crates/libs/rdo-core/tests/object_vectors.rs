@@ -2,8 +2,12 @@
 
 mod common;
 
+use std::sync::Arc;
+
 use common::*;
-use rdo_core::{Destination, ObjectIdentity, Owner, PublicIdentity, RdoError, Revision};
+use rdo_core::{
+    Destination, ObjectIdentity, Owner, OwnerStore, PublicIdentity, RdoError, Revision, StoreError,
+};
 
 #[test]
 fn every_binding_reconstructs_its_destination() {
@@ -53,12 +57,22 @@ fn invalid_revision_is_refused() {
 
 #[test]
 fn owner_operations_match_every_case() {
+    operations_match_every_case(in_memory);
+}
+
+#[cfg(feature = "sqlite")]
+#[test]
+fn owner_operations_match_every_case_in_sqlite() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    operations_match_every_case(in_sqlite(dir.path()));
+}
+
+fn operations_match_every_case(new_store: impl Fn(&str) -> Arc<dyn OwnerStore>) {
     let fixtures = fixtures_v2();
-    let new_owner = |history| {
-        Owner::for_object(object_signer(&fixtures, "Property"), history).expect("object owner")
-    };
-    let key = object_signer(&fixtures, "Property").public();
-    assert_eq!(check_operations(&fixtures, &key, new_owner), 7);
+    let signer = || object_signer(&fixtures, "Property");
+    let create = |history, store| Owner::create_object(signer(), history, store).expect("create");
+    let open = |store| Owner::open_object(signer(), store).expect("open");
+    assert_eq!(check_operations(&fixtures, &signer().public(), new_store, create, open), 7);
 }
 
 /// Binding v1 let one Identity sign for many objects. Under v2 a revision
@@ -76,6 +90,13 @@ fn one_identity_cannot_own_a_second_object() {
 
     let object = ObjectIdentity::new(signer.public());
     assert!(matches!(object.verify_revision(&second.bytes), Err(RdoError::InvalidRevision(_))));
-    let refused = Owner::for_object(signer, vec![second]).err();
+    let store = in_memory("shared");
+    let refused = Owner::create_object(signer, vec![second.clone()], store.clone()).err();
     assert!(matches!(refused, Some(RdoError::InvalidRevision(_))));
+
+    // Nor is it opened from a store that a v1 owner filled.
+    let signer = || object_signer(&fixtures, "Property");
+    Owner::create(signer(), vec![second], store.clone()).expect("v1 owner");
+    let unknown = Some(RdoError::Store(StoreError::UnknownObject));
+    assert_eq!(Owner::open_object(signer(), store).err(), unknown);
 }

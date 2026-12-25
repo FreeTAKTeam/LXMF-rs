@@ -3848,9 +3848,11 @@ and its `rns` feature resolves an object from only its Destination and serves
 `/rdo/1/op` over identified Links. The network gate passes Rust owner/Python
 client and Python owner/Rust client against Python RNS 1.3.8, with
 byte-identical owner signatures. Rust path responses for registered objects
-now carry the signed app data. Stamp enforcement (#768) and durable owner
-state remain open; see [rdo-core](../rpp/rdo-core.md). No Python parity row
-changes.
+now carry the signed app data. Owner commits can be durable since 2026-12-24
+(#862): feature `sqlite` stores revisions, heads and replay records in one
+SQLite transaction before a result leaves the owner. Object private keys are
+not stored. Stamp enforcement (#768) remains open; see
+[rdo-core](../rpp/rdo-core.md). No Python parity row changes.
 
 Since 2026-12-24 binding v1 is the legacy form, kept for `rpp-core`. `rdo-core`
 also implements the candidate binding v2, which gives every object its own

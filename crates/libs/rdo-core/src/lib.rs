@@ -3,7 +3,8 @@
 //! Transport-independent: derives object Destinations, binds signed
 //! announces to the requested object, signs and verifies immutable
 //! revisions, and serves owner operations with single-owner commits and
-//! replay. The optional `rns` feature validates raw RNS announce packets.
+//! replay. The optional `rns` feature validates raw RNS announce packets; the
+//! optional `sqlite` feature keeps owner state across restarts.
 //! RDO does not depend on RPP or LXMF.
 //!
 //! [`object`] is the current binding, v2: one Identity per object. [`lookup`]
@@ -25,6 +26,7 @@ pub mod record;
 pub mod revision;
 #[cfg(feature = "rns")]
 pub mod rns;
+pub mod store;
 
 pub use error::{RdoError, Result};
 pub use identity::{Destination, Digest, PublicIdentity, SigningIdentity};
@@ -33,3 +35,6 @@ pub use object::ObjectIdentity;
 pub use owner::{Op, OpResult, Owner, Policy, Request, Status};
 pub use record::{Offered, Record};
 pub use revision::Revision;
+#[cfg(feature = "sqlite")]
+pub use store::SqliteStore;
+pub use store::{MemoryStore, OwnerStore, StoreError};

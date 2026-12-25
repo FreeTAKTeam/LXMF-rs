@@ -69,6 +69,7 @@ impl From<rdo_core::RdoError> for RppError {
                 Self::InvalidPublication(reason)
             }
             Rdo::Transport(reason) => Self::Transport(reason),
+            Rdo::Store(error) => Self::Storage(error.to_string()),
         }
     }
 }

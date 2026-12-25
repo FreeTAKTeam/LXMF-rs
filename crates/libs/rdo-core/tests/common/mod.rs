@@ -3,9 +3,11 @@
 #[cfg(feature = "rns")]
 pub mod net;
 
+use std::sync::Arc;
+
 use rdo_core::{
-    Destination, OpResult, Owner, Policy, PublicIdentity, Request, Revision, SigningIdentity,
-    Status,
+    Destination, MemoryStore, OpResult, Owner, OwnerStore, Policy, PublicIdentity, Request,
+    Revision, SigningIdentity, Status,
 };
 use serde_json::Value as Json;
 
@@ -60,6 +62,16 @@ impl Policy for FixturePolicy {
     }
 }
 
+pub fn in_memory(_name: &str) -> Arc<dyn OwnerStore> {
+    Arc::new(MemoryStore::default())
+}
+
+/// One database per name.
+#[cfg(feature = "sqlite")]
+pub fn in_sqlite(dir: &std::path::Path) -> impl Fn(&str) -> Arc<dyn OwnerStore> + '_ {
+    |name| Arc::new(rdo_core::SqliteStore::open(dir.join(name)).expect("store"))
+}
+
 /// The Property chain up to and including `head`.
 pub fn history(fixtures: &Json, owner: &PublicIdentity, head: &[u8]) -> Vec<Revision> {
     let mut chain = Vec::new();
@@ -73,12 +85,15 @@ pub fn history(fixtures: &Json, owner: &PublicIdentity, head: &[u8]) -> Vec<Revi
     panic!("initial head is not in the fixture chain");
 }
 
-/// Runs every operation vector against the Property owner that `new_owner`
-/// builds from the named starting history. Returns the number of cases.
+/// Runs every operation vector against the Property owner that `create` builds
+/// from the named starting history in a store of its own. `open` loads that
+/// owner again before a retry. Returns the number of cases.
 pub fn check_operations(
     fixtures: &Json,
     key: &PublicIdentity,
-    new_owner: impl Fn(Vec<Revision>) -> Owner,
+    new_store: impl Fn(&str) -> Arc<dyn OwnerStore>,
+    create: impl Fn(Vec<Revision>, Arc<dyn OwnerStore>) -> Owner,
+    open: impl Fn(Arc<dyn OwnerStore>) -> Owner,
 ) -> usize {
     let now = fixtures["fixture_time"].as_u64().expect("fixture time");
     let policy = FixturePolicy {
@@ -98,11 +113,14 @@ pub fn check_operations(
         if let Some(prior) = case["prior_request"].as_str() {
             start = hex(&find(prior)["initial_head_hex"]);
         }
-        let mut owner = new_owner(history(fixtures, key, &start));
+        let store = new_store(name);
+        let mut owner = create(history(fixtures, key, &start), store.clone());
         assert_eq!(owner.object(), link, "{name}: operations target the Property object");
         if let Some(prior) = case["prior_request"].as_str() {
             let request = hex(&find(prior)["request"]["cbor_hex"]);
             owner.handle(Some(&principal), &link, &request, now, &policy).expect("prior result");
+            // Retries are answered from the store, not from this Owner.
+            owner = open(store);
         }
         let commits_before = owner.history().len();
         let request = hex(&case["request"]["cbor_hex"]);
