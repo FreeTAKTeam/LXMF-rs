@@ -2,7 +2,7 @@
 
 use crate::cbor::{self, Value};
 use crate::error::{RdoError, Result};
-use crate::identity::{Destination, PublicIdentity, SigningIdentity};
+use crate::identity::{Destination, PublicIdentity, Signature, SigningIdentity};
 use crate::object::ObjectIdentity;
 
 const SIGNING_DOMAIN: &str = "rdo.owner-statement.v1";
@@ -38,22 +38,36 @@ impl OwnerStatement {
 
     /// Accepts a statement about `object` that both keys have signed.
     pub fn accept(bytes: &[u8], object: &ObjectIdentity) -> Result<Self> {
+        let (statement, [by_object, by_twin]) = Self::decode(bytes)?;
+        if statement.object != object.destination() {
+            return Err(RdoError::InvalidStatement("it is about another object"));
+        }
+        let message = signed_bytes(&fields(&statement.object, &statement.twin, statement.issued));
+        object.key().verify(&message, &by_object)?;
+        statement.twin.verify(&message, &by_twin)?;
+        Ok(statement)
+    }
+
+    /// Reads a statement that was accepted before it was stored.
+    pub(crate) fn decode_stored(bytes: &[u8]) -> Result<Self> {
+        Self::decode(bytes).map(|(statement, _)| statement)
+    }
+
+    fn decode(bytes: &[u8]) -> Result<(Self, [Signature; 2])> {
         let items = cbor::decode(bytes, MAX_STATEMENT, false)?.into_array()?;
-        let [version, id, twin, issued, by_object, by_twin]: [Value; 6] = items
+        let [version, object, twin, issued, by_object, by_twin]: [Value; 6] = items
             .try_into()
             .map_err(|_| RdoError::Malformed("owner statement must have six items"))?;
         if version.as_uint()? != 1 {
             return Err(RdoError::UnsupportedVersion(version.as_uint()?));
         }
-        let id: Destination = id.into_fixed()?;
-        if id != object.destination() {
-            return Err(RdoError::InvalidStatement("it is about another object"));
-        }
-        let (twin, issued) = (PublicIdentity(twin.into_fixed()?), issued.as_uint()?);
-        let message = signed_bytes(&fields(&id, &twin, issued));
-        object.key().verify(&message, &by_object.into_fixed()?)?;
-        twin.verify(&message, &by_twin.into_fixed()?)?;
-        Ok(Self { object: id, twin, issued, bytes: bytes.to_vec() })
+        let statement = Self {
+            object: object.into_fixed()?,
+            twin: PublicIdentity(twin.into_fixed()?),
+            issued: issued.as_uint()?,
+            bytes: bytes.to_vec(),
+        };
+        Ok((statement, [by_object.into_fixed()?, by_twin.into_fixed()?]))
     }
 
     pub fn object(&self) -> Destination {

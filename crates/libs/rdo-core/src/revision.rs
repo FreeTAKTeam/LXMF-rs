@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use crate::cbor::{self, Value};
 use crate::error::{RdoError, Result};
-use crate::identity::{sha256, Destination, Digest, PublicIdentity, SigningIdentity};
+use crate::identity::{sha256, Destination, Digest, PublicIdentity, Signature, SigningIdentity};
 use crate::relation::Relation;
 
 /// Whole encoded revision limit.
@@ -52,26 +52,35 @@ impl Revision {
 
     /// Decodes a revision and verifies it against the resolved owner Identity.
     pub fn verify(bytes: &[u8], owner: &PublicIdentity) -> Result<Self> {
+        let (revision, signature) = Self::decode(bytes)?;
+        let Self { object, parent, type_iri, body, .. } = &revision;
+        let fields = fields(*object, *parent, type_iri, body.clone());
+        owner.verify(&signed_bytes(&fields), &signature)?;
+        check_content(parent.as_ref(), type_iri, body.as_ref())?;
+        Ok(revision)
+    }
+
+    /// Reads a revision that was verified before it was stored.
+    pub(crate) fn decode_stored(bytes: &[u8]) -> Result<Self> {
+        Self::decode(bytes).map(|(revision, _)| revision)
+    }
+
+    fn decode(bytes: &[u8]) -> Result<(Self, Signature)> {
         let items = cbor::decode(bytes, MAX_REVISION, true)?.into_array()?;
         let [version, object, parent, type_iri, body, signature]: [Value; 6] =
             items.try_into().map_err(|_| RdoError::Malformed("revision must have six items"))?;
         if version.as_uint()? != 1 {
             return Err(RdoError::UnsupportedVersion(version.as_uint()?));
         }
-        let object: Destination = object.into_fixed()?;
-        let parent = match parent {
-            Value::Null => None,
-            other => Some(other.into_fixed::<32>()?),
+        let revision = Self {
+            object: object.into_fixed()?,
+            parent: parent.into_nullable(Value::into_fixed)?,
+            type_iri: type_iri.into_text()?,
+            body: body.into_nullable(Value::into_map)?,
+            id: sha256(bytes),
+            bytes: bytes.to_vec(),
         };
-        let type_iri = type_iri.into_text()?;
-        let body = match body {
-            Value::Null => None,
-            other => Some(other.into_map()?),
-        };
-        let fields = fields(object, parent, &type_iri, body.clone());
-        owner.verify(&signed_bytes(&fields), &signature.into_fixed()?)?;
-        check_content(parent.as_ref(), &type_iri, body.as_ref())?;
-        Ok(Self { object, parent, type_iri, body, id: sha256(bytes), bytes: bytes.to_vec() })
+        Ok((revision, signature.into_fixed()?))
     }
 
     /// Signs the revision that replaces this one, or withdraws the object if

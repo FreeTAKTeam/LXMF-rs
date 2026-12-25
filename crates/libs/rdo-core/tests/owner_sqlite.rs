@@ -159,8 +159,16 @@ struct Faulty<S> {
 }
 
 impl<S: OwnerStore> OwnerStore for Faulty<S> {
-    fn create(&self, object: &Destination, chain: &[Revision]) -> StoreResult<()> {
-        self.inner.create(object, chain)
+    fn create(
+        &self,
+        object: &Destination,
+        key: Option<&PublicIdentity>,
+        chain: &[Revision],
+    ) -> StoreResult<()> {
+        self.inner.create(object, key, chain)
+    }
+    fn set_key(&self, object: &Destination, key: &PublicIdentity) -> StoreResult<()> {
+        self.inner.set_key(object, key)
     }
     fn load(&self, object: &Destination) -> StoreResult<Chain> {
         self.inner.load(object)
@@ -361,7 +369,12 @@ fn a_database_of_the_first_schema_is_upgraded() {
     let request = propose(1, genesis(1).id, 7);
     let applied = send(&mut open(&path), &request);
     raw(&path)
-        .execute_batch("ALTER TABLE rdo_objects DROP COLUMN statement; PRAGMA user_version = 1;")
+        .execute_batch(
+            "DROP TABLE rdo_replicas; DROP TABLE rdo_references; DROP TABLE rdo_replica_usage;
+             ALTER TABLE rdo_objects DROP COLUMN key;
+             ALTER TABLE rdo_objects DROP COLUMN statement;
+             PRAGMA user_version = 1;",
+        )
         .expect("downgrade");
     let mut owner = open(&path);
     assert_eq!((owner.history().len(), owner.statement()), (2, None));

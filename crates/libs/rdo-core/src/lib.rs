@@ -14,7 +14,8 @@
 //!
 //! A [`record`] (binding v2 only) lets a receiver check a revision whoever
 //! sent it, and an owner [`statement`] in it shows which twin owns the object.
-//! [`relation`] reads Relationships and Properties, and [`batch`] reads the records of many objects over one Link.
+//! [`relation`] reads Relationships and Properties, [`references`] looks up those
+//! that name an object, [`offers`] tells a node about them, and [`batch`] reads the records of many objects over one Link.
 
 pub mod batch;
 pub mod cbor;
@@ -22,8 +23,10 @@ pub mod error;
 pub mod identity;
 pub mod lookup;
 pub mod object;
+pub mod offers;
 pub mod owner;
 pub mod record;
+pub mod references;
 pub mod relation;
 pub mod revision;
 #[cfg(feature = "rns")]
@@ -42,4 +45,4 @@ pub use revision::Revision;
 pub use statement::OwnerStatement;
 #[cfg(feature = "sqlite")]
 pub use store::SqliteStore;
-pub use store::{MemoryStore, OwnerStore, StoreError};
+pub use store::{MemoryStore, OwnerStore, RecordStore, StoreError};

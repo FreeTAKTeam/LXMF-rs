@@ -52,6 +52,14 @@ impl Value {
         }
     }
 
+    /// `None` for null, otherwise what `convert` makes of the value.
+    pub fn into_nullable<T>(self, convert: impl FnOnce(Value) -> Result<T>) -> Result<Option<T>> {
+        match self {
+            Self::Null => Ok(None),
+            other => convert(other).map(Some),
+        }
+    }
+
     pub fn into_map(self) -> Result<BTreeMap<u64, Value>> {
         match self {
             Self::Map(value) => Ok(value),

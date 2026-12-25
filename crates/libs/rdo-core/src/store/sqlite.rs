@@ -6,20 +6,24 @@ use std::time::Duration;
 
 use rusqlite::types::Type;
 use rusqlite::{
-    params, Connection, ErrorCode, OptionalExtension, Transaction, TransactionBehavior,
+    params, Connection, ErrorCode, OptionalExtension, Statement, Transaction, TransactionBehavior,
 };
+
+mod records;
 
 use super::{
     lock, replay_cost, to_chain, Chain, Commit, OwnerStore, Replay, ReplayKey, ReplayLimits,
     StoreError, StoreResult, REPLAY_OVERHEAD,
 };
-use crate::identity::{Destination, Digest};
+use crate::identity::{Destination, Digest, PublicIdentity};
 use crate::owner::Status;
 use crate::revision::Revision;
 
 /// How long a transaction waits for another process using the database.
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
-/// `rdo_replay_usage` row holding the sum over all initiators.
+/// Prepared statements kept, enough for all of this store's.
+const STATEMENTS: usize = 64;
+/// Row of the usage tables holding the sum over all peers.
 const TOTAL: &[u8] = &[];
 
 /// Durable [`OwnerStore`]. A commit returns only after SQLite has synced it to
@@ -38,6 +42,7 @@ impl SqliteStore {
     pub fn open_with_limits(path: impl AsRef<Path>, limits: ReplayLimits) -> StoreResult<Self> {
         let mut conn = Connection::open(path)?;
         conn.busy_timeout(BUSY_TIMEOUT)?;
+        conn.set_prepared_statement_cache_capacity(STATEMENTS);
         migrate(&mut conn)?;
         // WAL with FULL syncs the log once in every commit, before it returns.
         // WAL with NORMAL would lose the last commits on power failure.
@@ -58,7 +63,7 @@ impl SqliteStore {
 
 /// The steps that bring an empty database to the current schema. A database
 /// records in `user_version` how many of them it has taken.
-fn schema() -> [String; 2] {
+fn schema() -> [String; 3] {
     let owners = format!(
         "CREATE TABLE rdo_objects (
             object BLOB PRIMARY KEY CHECK(length(object)=16),
@@ -92,7 +97,7 @@ fn schema() -> [String; 2] {
          END;"
     );
     let statements = "ALTER TABLE rdo_objects ADD COLUMN statement BLOB;".into();
-    [owners, statements]
+    [owners, statements, records::schema()]
 }
 
 fn migrate(conn: &mut Connection) -> StoreResult<()> {
@@ -117,16 +122,22 @@ fn migrate(conn: &mut Connection) -> StoreResult<()> {
 }
 
 impl OwnerStore for SqliteStore {
-    fn create(&self, object: &Destination, chain: &[Revision]) -> StoreResult<()> {
-        let chain = to_chain(chain)?;
+    fn create(
+        &self,
+        object: &Destination,
+        key: Option<&PublicIdentity>,
+        chain: &[Revision],
+    ) -> StoreResult<()> {
+        let chain = to_chain(key, chain)?;
         let mut conn = lock(&self.conn);
         let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         if head(&tx, object)?.is_some() {
             return Err(StoreError::ObjectExists);
         }
+        records::remove_replica(&tx, object)?;
         tx.execute(
-            "INSERT INTO rdo_objects(object, head) VALUES (?1, ?2)",
-            [&object[..], &chain.head],
+            "INSERT INTO rdo_objects(object, head, key) VALUES (?1, ?2, ?3)",
+            params![object, chain.head, key.map(|key| key.0)],
         )?;
         for (seq, bytes) in (0i64..).zip(&chain.revisions) {
             tx.execute(
@@ -134,6 +145,7 @@ impl OwnerStore for SqliteStore {
                 params![object, seq, bytes],
             )?;
         }
+        records::list_head(&tx, object)?;
         Ok(tx.commit()?)
     }
 
@@ -142,18 +154,28 @@ impl OwnerStore for SqliteStore {
         // One read transaction, so head and revisions belong together.
         let tx = conn.transaction()?;
         let row = tx
-            .prepare_cached("SELECT head, statement FROM rdo_objects WHERE object = ?1")?
-            .query_row([object], |row| Ok((row.get(0)?, row.get(1)?)))
+            .prepare_cached("SELECT head, key, statement FROM rdo_objects WHERE object = ?1")?
+            .query_row([object], |row| Ok((row.get(0)?, row.get::<_, Option<_>>(1)?, row.get(2)?)))
             .optional()?;
         let revisions = tx
             .prepare_cached("SELECT bytes FROM rdo_revisions WHERE object = ?1 ORDER BY seq")?
             .query_map([object], |row| row.get(0))?
             .collect::<rusqlite::Result<Vec<Vec<u8>>>>()?;
         match row {
-            Some((head, statement)) => Ok(Chain { head, revisions, statement }),
+            Some((head, key, statement)) => {
+                Ok(Chain { head, revisions, key: key.map(PublicIdentity), statement })
+            }
             None if revisions.is_empty() => Err(StoreError::UnknownObject),
             None => Err(StoreError::Corrupt("revisions without their object".into())),
         }
+    }
+
+    fn set_key(&self, object: &Destination, key: &PublicIdentity) -> StoreResult<()> {
+        let mut conn = lock(&self.conn);
+        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        tx.execute("UPDATE rdo_objects SET key = ?2 WHERE object = ?1", params![object, key.0])?;
+        records::list_head(&tx, object)?;
+        Ok(tx.commit()?)
     }
 
     fn set_statement(&self, object: &Destination, statement: Option<&[u8]>) -> StoreResult<()> {
@@ -210,6 +232,7 @@ impl OwnerStore for SqliteStore {
             return Err(StoreError::ReplayFull);
         }
         if let Some(successor) = successor {
+            records::unlist_head(&tx, &key.object)?;
             // Without earlier revisions MAX is null, which `seq` refuses.
             tx.prepare_cached(
                 "INSERT INTO rdo_revisions(object, seq, bytes)
@@ -218,6 +241,7 @@ impl OwnerStore for SqliteStore {
             .execute(params![key.object, successor.bytes])?;
             tx.prepare_cached("UPDATE rdo_objects SET head = ?2 WHERE object = ?1")?
                 .execute([&key.object[..], &successor.id])?;
+            records::list_head(&tx, &key.object)?;
         }
         tx.prepare_cached(
             "INSERT INTO rdo_replay(initiator, object, id, request, status, version, expires)
@@ -244,12 +268,15 @@ fn head(tx: &Transaction<'_>, object: &Destination) -> StoreResult<Option<Digest
 }
 
 fn usage(tx: &Transaction<'_>, initiator: &[u8]) -> StoreResult<usize> {
-    let bytes: Option<i64> = tx
-        .prepare_cached("SELECT bytes FROM rdo_replay_usage WHERE initiator = ?1")?
-        .query_row([initiator], |row| row.get(0))
-        .optional()?;
-    usize::try_from(bytes.unwrap_or(0))
-        .map_err(|_| StoreError::Corrupt("negative replay usage".into()))
+    let mut statement =
+        tx.prepare_cached("SELECT bytes FROM rdo_replay_usage WHERE initiator = ?1")?;
+    read_sum(&mut statement, initiator)
+}
+
+/// The sum that a usage table keeps for one peer, zero without a row.
+fn read_sum(statement: &mut Statement<'_>, peer: &[u8]) -> StoreResult<usize> {
+    let bytes: Option<i64> = statement.query_row([peer], |row| row.get(0)).optional()?;
+    usize::try_from(bytes.unwrap_or(0)).map_err(|_| StoreError::Corrupt("negative usage".into()))
 }
 
 fn seconds(time: u64) -> StoreResult<i64> {

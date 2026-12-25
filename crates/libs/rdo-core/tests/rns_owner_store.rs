@@ -44,8 +44,16 @@ struct SlowStore {
 }
 
 impl OwnerStore for SlowStore {
-    fn create(&self, object: &Destination, chain: &[Revision]) -> StoreResult<()> {
-        self.inner.create(object, chain)
+    fn create(
+        &self,
+        object: &Destination,
+        key: Option<&PublicIdentity>,
+        chain: &[Revision],
+    ) -> StoreResult<()> {
+        self.inner.create(object, key, chain)
+    }
+    fn set_key(&self, object: &Destination, key: &PublicIdentity) -> StoreResult<()> {
+        self.inner.set_key(object, key)
     }
     fn load(&self, object: &Destination) -> StoreResult<Chain> {
         self.inner.load(object)

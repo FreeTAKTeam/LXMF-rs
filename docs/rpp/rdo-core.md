@@ -36,10 +36,12 @@ publication records are now verified by `rdo_core::Revision`.
 | `revision` | `[1, object, parent, type, body, signature]`: sign, verify, revision ID over the signed bytes, successor rule, withdrawal. |
 | `relation` | Typed Relationship and Property bodies, checked whenever a revision is signed or verified. See [Relationships](#relationships). |
 | `owner` | `/rdo/1/op` READ, PROPOSE and, for binding v2, WITHDRAW. NOT_AUTHORIZED before anything is disclosed, replay keyed by (initiator, object, request ID) with exact-byte retries, conflicting reuse REJECTED, 1–300 s freshness, STALE with the current head, only the owner signs successors. The caller supplies a `Policy`, which decides by (initiator, object, operation). `may_withdraw` answers no unless a policy defines it. The object is the one the Link reaches, never the one named in the request. |
-| `store` | What an owner keeps, behind the `OwnerStore` trait. `MemoryStore` is the default; `SqliteStore` (feature `sqlite`) survives a restart. See [Owner state](#owner-state). |
+| `store` | What an owner keeps, behind the `OwnerStore` trait, and the replicas and index behind `RecordStore`. `MemoryStore` is the default; `SqliteStore` (feature `sqlite`) survives a restart. Both implement both traits. See [Owner state](#owner-state) and [Lookup and offers](#lookup-and-offers). |
 | `record` | Binding v2. `Record` is `[1, public_key, revision]`, with an owner statement as an optional fourth field. `Record::accept` requires the key to derive the requested object, the revision to name it, that key to have signed it, and the statement, if any, to be valid for the same object. `Revision::compare_offer` applies the successor rule for a receiver that already holds a head; a withdrawal replaces any head. |
 | `statement` | Binding v2. `OwnerStatement`: which twin owns an object, signed by the object's key and by the Twin Identity. |
 | `batch` | Binding v2. The `/rdo/1/batch` request and result, the node's `answer` (read policy per object, stop at 64 KiB) and the requester's `check_result`. |
+| `references`, `offers` | Binding v2. The `/rdo/1/references` and `/rdo/1/offer` messages, the node's `answer` and the requester's `check_result` for each. |
+| `rns::references`, `rns::offers` (feature `rns`) | `ReferenceService` answers both paths, `ReferenceLookup` follows the pages of a lookup, and `Outbox` offers owned records. |
 | `rns::object` (feature `rns`) | Binding v2 on the network: `register`, `resolve` (starting from only the Destination) and `open_link` (identified Link to a resolved or cached object). |
 | `rns` (feature) | The parts both bindings use, and v1: `register_object` (also sets the path-response app data), `resolve_object` (starting from only the Destination: path request, signed announce, binding), `open_object_link` (identified Link), `call`, and `OwnerService` serving every registered object. |
 
@@ -64,17 +66,98 @@ let genesis = Revision::sign(&key, object, None, RELATIONSHIP, body)?;
 
 - `Revision::relation` returns the typed `Relationship` or `Property` again.
 - **Withdrawal** (`Request::withdraw`) commits a signed revision without a body.
-  Nothing follows it. READ and batch reads keep returning it, so that others
-  learn of it. A receiver accepts it even if it lacks the revisions in between.
+  Nothing follows it. READ, batch reads and offers keep carrying it, so that
+  others learn of it, and lookups leave it out. A receiver accepts it even if it
+  lacks the revisions in between.
 - **Owner statements** show which twin owns an object. A record alone only shows
   that the holder of the object's key wrote it. `Owner::set_statement` attaches
   one per object, for every reader, and the store keeps it. Without a call there
   is none. `OwnerStatement::same_owner` answers yes, no, or `None` for unknown,
-  which must not be shown as no. The caller compares statements of its own
-  objects and of records; nothing here looks one up.
+  which must not be shown as no.
 - Legacy v1 has none of this: op 2 is unassigned there and gets REJECTED.
   `Revision::verify` does not know the binding, so it accepts roles and a
   withdrawal under a v1 key too.
+
+### Lookup and offers
+
+An object does not know what names it. A node keeps an index of the records it
+holds, and answers for one object which Relationships and Properties name it.
+Everything starts from the object's address: its node is the one to ask, and the
+one to tell.
+
+```rust
+// The node: create the owners in the store that the service searches.
+let store = Arc::new(SqliteStore::open("rdo.db")?);
+owners.add(Owner::open_object(key, store.clone())?);
+let service = ReferenceService::for_owner(owners.clone(), store);
+tokio::spawn(async move { service.run().await });
+
+// Another node: what is X the manager in?
+let query = Query { role: Some("manager".into()), ..Query::new(x) };
+let mut lookup = ReferenceLookup::new(query);
+while let Some(page) = lookup.next(&transport, &link_to_x, timeout).await? { /* records */ }
+
+// The owner of Relationships: tell the nodes at both ends.
+let mut outbox = Outbox::new(owners.clone(), my_identity);
+outbox.add(&relationship);
+outbox.deliver(timeout).await; // again after owners.changed(), and to retry
+```
+
+- **What a lookup covers.** The accepted heads in one store: owned v2 objects,
+  whose index entries change in the transaction of the commit, and replicas.
+  Owners in another store, such as the private one of `Owner::for_object`, are
+  not found. A result is never complete: the node says neither what it does not
+  know nor what it withholds.
+- **Who may see what.** `Policy::may_read_reference` decides per record and
+  receives the object that was asked for. Its default is `may_read` on the
+  record, which an application with per-object grants will answer with no for a
+  foreign record. Override it to show an offered record to those who may read
+  the object it names.
+- **Whose offers count.** Nobody's, until `Policy::may_offer` accepts the sender.
+  Others get the answer "not kept" for every record. An owner node keeps new
+  records that name an object it owns, a records node those that name an object
+  it holds, and both keep whatever follows a held record.
+- **Limits** (`ReplicaLimits`): 16 MiB per sender and 256 MiB per store, counted
+  as record bytes plus 512. At a bound new records are not kept. The withdrawal
+  of a held record always is. `RecordStore::forget` frees space. Forgetting a
+  withdrawal lets an older copy bring the object back.
+- **Older or not.** A replica has no history. Only the direct predecessor of its
+  head, and anything once it is withdrawn, is surely older and answered with 0.
+  Other old revisions get 1, like a fork. If the head gets 1, `Outbox` offers all
+  retained revisions in order, in case the node lacks some.
+- **Whom the outbox tells.** After a change, the nodes of the objects that the head
+  and its predecessor name. After a withdrawal, those of every object the record
+  ever named. Objects of the same `OwnerService` are skipped. The queue is in
+  memory: `add` the records again after a restart. A record that was never added
+  stays private, whatever happens to it.
+- **Statements.** A replica keeps the latest valid owner statement it received. Two
+  of the same time that name different twins make the owner unknown, and the
+  record goes out without either until a later one arrives.
+- A storage failure is logged and the request dropped, because an empty answer
+  would say that nothing matches.
+
+Measured on 2026-12-24 with the `reference_lookup` example, node and client in one
+process over loopback TCP on a 4-core VM that was also doing other work.
+Relationships with two roles, 290 bytes per record, the client verifying each:
+
+| Relationships of the object | Pages | First page | All pages | Node's part of a page | Offers kept per second |
+|---|---|---|---|---|---|
+| 1, `MemoryStore` | 1 | 0.5 ms | 0.5 ms | 0.01 ms | |
+| 1, `SqliteStore` | 1 | 0.6 ms | 0.6 ms | 0.07 ms | |
+| 100, `MemoryStore` | 1 | 6 ms | 6 ms | 0.1 ms | 15,000 |
+| 100, `SqliteStore` | 1 | 7 ms | 7 ms | 1.4 ms | 13,000 |
+| 10,000, `MemoryStore` | 45 | 13 ms | 0.57 s | 0.3 ms | 17,000 |
+| 10,000, `SqliteStore` | 45 | 16 ms | 0.74 s | 4 ms | 11,000 |
+
+With one record in each request, one request at a time, a node keeps 2,800 per
+second in memory and 1,000 in SQLite, where each is a synced commit. A stored
+Relationship takes 970 bytes of memory, 460 of them for its two index entries, or
+530 bytes in the database, 160 of them for the index. Most of a lookup is the
+client's signature checks.
+
+```sh
+cargo run --release -p rdo-core --features rns,sqlite --example reference_lookup
+```
 
 ### Requests over RNS
 
@@ -197,6 +280,17 @@ measures commits per second on a disk and database bytes per revision and object
   withdrawal, seven owner statements, four records, the same-owner cases, two
   batches and all ten operation cases, those with a withdrawal against both
   stores. A `Policy` without `may_withdraw` denies it.
+- `tests/reference_vectors.rs`: the 14 lookup cases with their pages, three dropped
+  requests, four offer cases and both index states, byte for byte and against
+  both stores, the database reopened between steps. Also gaps in a chain, bounds,
+  competing owner statements, owned heads in the index, an upgraded database, and
+  what a requester ignores.
+- `tests/rns_references.rs` (`--features rns,sqlite`): three twins and a client
+  over a relay. Four Relationships of three owners between the same two objects
+  are offered to both ends and found from either address alone, with roles and
+  owners. One is changed, then withdrawn while a node is down, which learns of it
+  after its restart. A forged record, a false owner statement and an unknown
+  sender are refused.
 - `tests/rns_records.rs`: an owner and a replica node over loopback TCP. The
   replica case uses the 500-byte RNS MTU and answers that stop at the size
   limit, refuses a record of another object, and continues on a new Link.
@@ -254,5 +348,7 @@ RETICULUM_PY_REPO=../Reticulum cargo test -p rdo-core --all-features \
 - The lost-response retry after a restart is tested on the owner, not yet over
   a network with two processes.
 - Each owner keeps its whole history in memory as well as in the store.
+- Withdrawal, lookup and offers are tested between Rust nodes only, not yet with
+  a Python Reticulum peer or between processes.
 - Text items are capped at 1 KiB (the RPP limit); RDO itself only caps the
   whole revision at 48 KiB.

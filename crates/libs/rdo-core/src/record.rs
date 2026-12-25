@@ -62,7 +62,8 @@ impl Record {
     }
 
     pub fn encode(&self) -> Vec<u8> {
-        encode(&self.object.key(), &self.revision.bytes, self.statement.as_ref())
+        let statement = self.statement.as_ref().map(OwnerStatement::as_bytes);
+        encode(&self.object.key(), &self.revision.bytes, statement)
     }
 
     pub fn object(&self) -> &ObjectIdentity {
@@ -83,10 +84,10 @@ impl Record {
     }
 }
 
-fn encode(key: &PublicIdentity, revision: &[u8], statement: Option<&OwnerStatement>) -> Vec<u8> {
+pub(crate) fn encode(key: &PublicIdentity, revision: &[u8], statement: Option<&[u8]>) -> Vec<u8> {
     let mut items =
         vec![Value::Uint(1), Value::Bytes(key.0.to_vec()), Value::Bytes(revision.to_vec())];
-    items.extend(statement.map(|statement| Value::Bytes(statement.as_bytes().to_vec())));
+    items.extend(statement.map(|statement| Value::Bytes(statement.to_vec())));
     cbor::encode(&Value::Array(items))
 }
 
@@ -95,9 +96,19 @@ impl Owner {
     /// [`Owner::set_statement`] attached one. Fails for a legacy v1 object, whose
     /// Destination no receiver could derive from the key.
     pub fn record(&self) -> Result<Record> {
+        self.to_record(self.head())
+    }
+
+    /// Every retained revision as a record, oldest first, for a receiver that
+    /// lacks revisions in between.
+    pub fn records(&self) -> Result<Vec<Record>> {
+        self.history().iter().map(|revision| self.to_record(revision)).collect()
+    }
+
+    fn to_record(&self, revision: &Revision) -> Result<Record> {
         let object = ObjectIdentity::new(self.key());
-        object.check_object(self.head())?;
-        Ok(Record { object, revision: self.head().clone(), statement: self.statement().cloned() })
+        object.check_object(revision)?;
+        Ok(Record { object, revision: revision.clone(), statement: self.statement().cloned() })
     }
 }
 

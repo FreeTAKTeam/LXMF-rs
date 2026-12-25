@@ -111,10 +111,11 @@ pub fn check_result(asked: &[Destination], bytes: &[u8]) -> Result<Vec<Outcome>>
         .collect())
 }
 
-fn versioned_array(bytes: &[u8], allow_null: bool) -> Result<Vec<Value>> {
+/// The array in `[1, array]`, the shape of batch and offer messages.
+pub(crate) fn versioned_array(bytes: &[u8], allow_null: bool) -> Result<Vec<Value>> {
     let items = cbor::decode(bytes, MAX_MESSAGE, allow_null)?.into_array()?;
     let [version, entries]: [Value; 2] =
-        items.try_into().map_err(|_| RdoError::Malformed("batch message must have two items"))?;
+        items.try_into().map_err(|_| RdoError::Malformed("message must have two items"))?;
     if version.as_uint()? != 1 {
         return Err(RdoError::UnsupportedVersion(version.as_uint()?));
     }
