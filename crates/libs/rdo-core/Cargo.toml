@@ -78,6 +78,10 @@ required-features = ["sqlite"]
 name = "owner_commits"
 required-features = ["sqlite"]
 
+[[example]]
+name = "two_relay_lookup"
+required-features = ["rns"]
+
 [lints]
 workspace = true
 
