@@ -156,11 +156,12 @@ fn nullable<T>(value: Value, convert: impl FnOnce(Value) -> Result<T>) -> Result
     }
 }
 
-/// The owner's access policy, applied to the authenticated Link initiator.
-/// Applications keep their own rules (mission, team) behind this trait.
+/// The owner's access policy, applied to the authenticated Link initiator and
+/// the object whose Link carried the request. Applications keep their own rules
+/// (mission, team) behind this trait.
 pub trait Policy {
-    fn may_read(&self, initiator: &PublicIdentity) -> bool;
-    fn may_propose(&self, initiator: &PublicIdentity) -> bool;
+    fn may_read(&self, initiator: &PublicIdentity, object: &Destination) -> bool;
+    fn may_propose(&self, initiator: &PublicIdentity, object: &Destination) -> bool;
 }
 
 struct Retained {
@@ -221,9 +222,11 @@ impl Owner {
         let request = Request::decode(bytes).ok()?;
         self.replay.retain(|_, retained| retained.expires > now);
 
+        // Judge the object this Link reaches, not the one the request claims:
+        // naming another object must not reveal the caller's rights over it.
         let allowed = match request.op {
-            1 => policy.may_propose(initiator),
-            _ => policy.may_read(initiator),
+            1 => policy.may_propose(initiator, link_destination),
+            _ => policy.may_read(initiator, link_destination),
         };
         if !allowed {
             return Some(OpResult::bare(request.id, Status::NotAuthorized).encode());

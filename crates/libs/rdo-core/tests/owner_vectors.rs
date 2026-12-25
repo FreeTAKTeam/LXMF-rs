@@ -4,7 +4,9 @@ mod common;
 
 use common::*;
 use rdo_core::lookup::{announce_app_data, object_destination};
-use rdo_core::{OpResult, Owner, Policy, PublicIdentity, RdoError, Request, Revision, Status};
+use rdo_core::{
+    Destination, OpResult, Owner, Policy, PublicIdentity, RdoError, Request, Revision, Status,
+};
 use serde_json::Value as Json;
 
 /// "Both identified principals may read. Only editor may propose."
@@ -14,10 +16,10 @@ struct FixturePolicy {
 }
 
 impl Policy for FixturePolicy {
-    fn may_read(&self, who: &PublicIdentity) -> bool {
+    fn may_read(&self, who: &PublicIdentity, _object: &Destination) -> bool {
         *who == self.reader || *who == self.editor
     }
-    fn may_propose(&self, who: &PublicIdentity) -> bool {
+    fn may_propose(&self, who: &PublicIdentity, _object: &Destination) -> bool {
         *who == self.editor
     }
 }
@@ -166,4 +168,47 @@ fn unidentified_undecodable_and_expired_requests() {
         OpResult::decode(&wrong_link.expect("result")).expect("result").status,
         Status::Rejected
     );
+}
+
+/// Per-object grants: each principal may read and change only the listed
+/// objects.
+struct Grants(Vec<(PublicIdentity, Destination)>);
+
+impl Policy for Grants {
+    fn may_read(&self, who: &PublicIdentity, object: &Destination) -> bool {
+        self.0.contains(&(*who, *object))
+    }
+    fn may_propose(&self, who: &PublicIdentity, object: &Destination) -> bool {
+        self.may_read(who, object)
+    }
+}
+
+#[test]
+fn policy_decides_for_the_object_the_link_reaches() {
+    let fixtures = fixtures();
+    let now = fixtures["fixture_time"].as_u64().expect("fixture time");
+    let editor = public(&fixtures, "editor_public_hex");
+    let reader = public(&fixtures, "reader_public_hex");
+    let genesis = hex(&fixtures["revisions"]["property_genesis"]["revision_hash_hex"]);
+    let mut owner = Owner::new(owner(&fixtures), history(&fixtures, &genesis)).expect("owner");
+    let (object, other) = (owner.object(), [9; 16]);
+    let policy = Grants(vec![(editor, object), (reader, other)]);
+    let body = owner.head().body.clone();
+    let mut status = |who: &PublicIdentity, request: Request| {
+        let result = owner.handle(Some(who), &object, &request.encode(), now, &policy);
+        let result = OpResult::decode(&result.expect("result")).expect("decodes");
+        assert_eq!(result.status == Status::Applied, result.value.is_some());
+        result.status
+    };
+    let expected = fixed(genesis);
+    assert_eq!(status(&editor, Request::read([1; 16], object, now + 60)), Status::Applied);
+    // The reader holds a grant, but for another object.
+    let read = Request::read([2; 16], object, now + 60);
+    assert_eq!(status(&reader, read), Status::NotAuthorized);
+    let propose = Request::propose([3; 16], object, expected, body, now + 60);
+    assert_eq!(status(&reader, propose), Status::NotAuthorized);
+    // Naming that other object on this Link neither works nor reveals the grant.
+    let named = Request::read([4; 16], other, now + 60);
+    assert_eq!(status(&reader, named), Status::NotAuthorized);
+    assert_eq!(status(&editor, Request::read([5; 16], other, now + 60)), Status::Rejected);
 }
