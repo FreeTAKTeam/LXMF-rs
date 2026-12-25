@@ -29,10 +29,13 @@ x25519-dalek = { workspace = true, features = ["static_secrets"] }
 thiserror.workspace = true
 
 [dev-dependencies]
+clap.workspace = true
 hex.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 rand_core = { workspace = true, features = ["getrandom"] }
 tokio.workspace = true
+tokio-util.workspace = true
 tempfile.workspace = true
 
 [[test]]
@@ -88,4 +91,8 @@ required-features = ["rns"]
 
 [[example]]
 name = "reference_lookup"
+required-features = ["rns", "sqlite"]
+
+[[example]]
+name = "graph_network"
 required-features = ["rns", "sqlite"]
