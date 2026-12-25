@@ -11,8 +11,7 @@ fn resource_manager_reports_a_split_resource_that_assembles_to_the_wrong_size() 
         name: DestinationName::new("lxmf", "resource"),
     };
     let (tx, _) = tokio::sync::broadcast::channel(1);
-    let mut link = Link::new(destination, tx);
-    link.request();
+    let mut link = Link::new_in_session(destination, tx);
     let mut manager = ResourceManager::new_with_config(Duration::from_secs(1), 2);
 
     let first_data = b"first-segment";
@@ -66,8 +65,7 @@ fn remote_cancel_clears_the_partial_split_assembly_and_reports_failure() {
         name: DestinationName::new("lxmf", "resource"),
     };
     let (tx, _) = tokio::sync::broadcast::channel(1);
-    let mut link = Link::new(destination, tx);
-    link.request();
+    let mut link = Link::new_in_session(destination, tx);
     let mut manager = ResourceManager::new_with_config(Duration::from_secs(1), 2);
 
     let first_data = b"first-segment";
@@ -130,8 +128,7 @@ fn failed_later_split_segment_clears_partial_assembly_and_reports_original_hash(
         name: DestinationName::new("lxmf", "resource"),
     };
     let (tx, _) = tokio::sync::broadcast::channel(1);
-    let mut link = Link::new(destination, tx);
-    link.request();
+    let mut link = Link::new_in_session(destination, tx);
     let mut manager = ResourceManager::new_with_config(Duration::from_secs(1), 2);
 
     let first_data = b"first-segment";
@@ -203,8 +200,7 @@ fn split_retry_exhaustion_clears_partial_assembly() {
         name: DestinationName::new("lxmf", "resource"),
     };
     let (tx, _) = tokio::sync::broadcast::channel(1);
-    let mut link = Link::new(destination, tx);
-    link.request();
+    let mut link = Link::new_in_session(destination, tx);
     let mut manager = ResourceManager::new_with_config(Duration::from_secs(1), 1);
 
     let first_data = b"first-segment";

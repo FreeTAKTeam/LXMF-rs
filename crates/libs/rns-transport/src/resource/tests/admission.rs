@@ -375,8 +375,7 @@ fn resource_completion_preserves_request_response_metadata() {
         name: DestinationName::new("lxmf", "resource"),
     };
     let (tx, _) = tokio::sync::broadcast::channel(1);
-    let mut link = Link::new(destination, tx);
-    link.request();
+    let mut link = Link::new_in_session(destination, tx);
 
     let data = b"file-response";
     let random_hash = [0x66; RANDOM_HASH_SIZE];
@@ -437,8 +436,7 @@ fn resource_manager_removes_failed_receiver_without_followup_request() {
         name: DestinationName::new("lxmf", "resource"),
     };
     let (tx, _) = tokio::sync::broadcast::channel(1);
-    let mut link = Link::new(destination, tx);
-    link.request();
+    let mut link = Link::new_in_session(destination, tx);
 
     let part = b"not-bzip";
     let random_hash = [5u8; RANDOM_HASH_SIZE];
@@ -495,8 +493,7 @@ fn resource_receiver_reports_failure_reason() {
         name: DestinationName::new("lxmf", "resource"),
     };
     let (tx, _) = tokio::sync::broadcast::channel(1);
-    let mut link = Link::new(destination, tx);
-    link.request();
+    let link = Link::new_in_session(destination, tx);
 
     let part = b"not-bzip";
     let random_hash = [5u8; RANDOM_HASH_SIZE];
@@ -549,8 +546,7 @@ fn manager_with_test_link() -> (ResourceManager, Link) {
         name: DestinationName::new("lxmf", "resource"),
     };
     let (tx, _) = tokio::sync::broadcast::channel(1);
-    let mut link = Link::new(destination, tx);
-    link.request();
+    let link = Link::new_in_session(destination, tx);
     (ResourceManager::new_with_config(Duration::from_secs(1), 1), link)
 }
 
@@ -618,8 +614,7 @@ fn resource_receiver_rejects_unreasonable_advertised_parts() {
         name: DestinationName::new("lxmf", "resource"),
     };
     let (tx, _) = tokio::sync::broadcast::channel(1);
-    let mut link = Link::new(destination, tx);
-    link.request();
+    let mut link = Link::new_in_session(destination, tx);
 
     let adv = ResourceAdvertisement {
         transfer_size: 1,
@@ -658,8 +653,7 @@ fn resource_receiver_accepts_sender_with_smaller_effective_sdu() {
         name: DestinationName::new("lxmf", "resource"),
     };
     let (tx, _) = tokio::sync::broadcast::channel(1);
-    let mut link = Link::new(destination, tx);
-    link.request();
+    let mut link = Link::new_in_session(destination, tx);
 
     let advertised_parts = 16;
     let adv = ResourceAdvertisement {

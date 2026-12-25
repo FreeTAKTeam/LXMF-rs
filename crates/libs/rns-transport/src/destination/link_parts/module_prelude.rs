@@ -20,7 +20,7 @@ use crate::{
     crypt::fernet::{CachedFernet, PlainText, Token},
     error::RnsError,
     hash::{AddressHash, Hash, ADDRESS_HASH_SIZE, HASH_SIZE},
-    identity::{DecryptIdentity, DerivedKey, EncryptIdentity, Identity, PrivateIdentity},
+    identity::{Identity, PrivateIdentity},
     packet::{
         DestinationType, Header, Packet, PacketContext, PacketDataBuffer, PacketType, PACKET_MDU,
     },

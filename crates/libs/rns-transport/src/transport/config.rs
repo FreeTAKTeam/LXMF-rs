@@ -17,7 +17,7 @@ impl TransportConfig {
             announce_queue_len: 64,
             announce_cap: 128,
             path_request_timeout_secs: 30,
-            link_proof_timeout_secs: 600,
+            link_proof_timeout_secs: None,
             link_idle_timeout_secs: 900,
             inbound_queue_limits: InboundQueueLimits::default(),
             resource_retry_interval_secs: DEFAULT_RESOURCE_RETRY_INTERVAL_SECS,
@@ -75,8 +75,10 @@ impl TransportConfig {
         self.path_request_timeout_secs = secs;
     }
 
+    /// Fixes how long a relayed Link request may wait for its proof. By default
+    /// it is Python's six seconds per hop left plus the time to send one packet.
     pub fn set_link_proof_timeout_secs(&mut self, secs: u64) {
-        self.link_proof_timeout_secs = secs;
+        self.link_proof_timeout_secs = Some(secs);
     }
 
     /// Sets propagated LinkTable retention only; direct-link keepalive/stale timing remains per-link RTT-driven.
@@ -188,7 +190,7 @@ impl Default for TransportConfig {
             announce_queue_len: 64,
             announce_cap: 128,
             path_request_timeout_secs: 30,
-            link_proof_timeout_secs: 600,
+            link_proof_timeout_secs: None,
             link_idle_timeout_secs: 900,
             inbound_queue_limits: InboundQueueLimits::default(),
             resource_retry_interval_secs: DEFAULT_RESOURCE_RETRY_INTERVAL_SECS,

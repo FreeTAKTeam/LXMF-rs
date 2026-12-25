@@ -18,7 +18,7 @@ impl PreparedSend {
 
     /// Sets RNS 1.6 `app_flag` on every segment, as a Python split resource
     /// passes `app_flag` on to each next segment.
-    pub(crate) fn with_app_flag(mut self, link: &Link) -> Result<Self, RnsError> {
+    pub(crate) fn with_app_flag(mut self, link: &LinkSealer) -> Result<Self, RnsError> {
         self.first.set_app_flag(link)?;
         if let Some(pending) = self.pending.as_mut() {
             pending.app_flag = true;
@@ -39,20 +39,17 @@ impl PreparedSend {
 ///
 /// The reference does not do that either: `RNS/Resource.py`'s `advertise()`
 /// prepares exactly one segment ahead, on a daemon thread, off the send path.
-/// Holding the inputs instead of the outputs is the single-threaded equivalent
-/// — segment n+1 is built when segment n's proof arrives, at which point the
-/// transfer is idle anyway waiting to advertise it.
+/// `segment_chain` does the same with these inputs.
 ///
 /// The in-memory variant keeps the historical `Vec<u8>` API working. The
 /// reader variant is the bounded-memory path: it retains only the reader and
-/// the number of logical bytes still expected, and reads one segment when the
-/// preceding segment is proved.
+/// the number of logical bytes still expected, and reads one segment ahead of
+/// the one in flight.
 struct PendingSegments {
-    link_id: AddressHash,
+    sealer: LinkSealer,
     source: PendingSegmentSource,
-    /// The segment `build_next` will produce, counting from 1. `None` marks
-    /// exhaustion, including the case where the final wire index is `u32::MAX`.
-    next_segment_index: Option<u32>,
+    /// The segment `build_next` will produce, counting from 1.
+    next_segment_index: u32,
     total_segments: u32,
     total_size: u64,
     request_id: Option<Vec<u8>>,
@@ -78,7 +75,7 @@ impl std::fmt::Debug for PendingSegments {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
             .debug_struct("PendingSegments")
-            .field("link_id", &self.link_id)
+            .field("sealer", &self.sealer)
             .field(
                 "source",
                 &match &self.source {
@@ -99,9 +96,10 @@ impl std::fmt::Debug for PendingSegments {
 }
 
 impl PendingSegments {
-    /// Builds the next segment, or `None` once every segment has been built.
-    fn build_next(&mut self, link: &Link) -> Option<Result<ResourceSender, RnsError>> {
-        let segment_index = self.next_segment_index?;
+    /// Builds the next segment. Returns what is left after it, or `None` when
+    /// it was the last one.
+    fn build_next(mut self) -> Result<(ResourceSender, Option<Self>), RnsError> {
+        let segment_index = self.next_segment_index;
         let data = match &mut self.source {
             PendingSegmentSource::InMemory { data, offset } => {
                 let end = offset.saturating_add(MAX_EFFICIENT_SIZE).min(data.len());
@@ -111,17 +109,13 @@ impl PendingSegments {
             }
             PendingSegmentSource::Reader { reader, remaining } => {
                 let chunk_len = (*remaining).min(MAX_EFFICIENT_SIZE as u64) as usize;
-                match read_resource_reader(reader.as_mut(), chunk_len) {
-                    Ok(chunk) => {
-                        *remaining = remaining.saturating_sub(chunk_len as u64);
-                        chunk
-                    }
-                    Err(error) => return Some(Err(error)),
-                }
+                let chunk = read_resource_reader(reader.as_mut(), chunk_len)?;
+                *remaining = remaining.saturating_sub(chunk_len as u64);
+                chunk
             }
         };
-        let sender = ResourceSender::new_segment_with_options_mtu_and_compression(
-            link,
+        let mut sender = ResourceSender::new_segment_with_options_mtu_and_compression(
+            &self.sealer,
             data,
             None,
             self.request_id.clone(),
@@ -132,19 +126,16 @@ impl PendingSegments {
             self.total_segments,
             Some(self.total_size),
             self.auto_compress,
-        );
-        let sender = match sender {
-            Ok(mut sender) if self.app_flag => sender.set_app_flag(link).map(|()| sender),
-            other => other,
-        };
-        if sender.is_ok() {
-            self.next_segment_index = if segment_index == self.total_segments {
-                None
-            } else {
-                segment_index.checked_add(1)
-            };
+        )?;
+        if self.app_flag {
+            sender.set_app_flag(&self.sealer)?;
         }
-        Some(sender)
+        if segment_index == self.total_segments {
+            return Ok((sender, None));
+        }
+        self.next_segment_index =
+            segment_index.checked_add(1).ok_or(RnsError::InvalidArgument)?;
+        Ok((sender, Some(self)))
     }
 }
 
@@ -154,6 +145,9 @@ const WRITER_FAILED: &str = "writer_failed";
 #[derive(Debug)]
 struct InboundSegmentAssembly {
     link_id: AddressHash,
+    /// The segment accepted last. An initiator that cancels while it is still
+    /// building the next one can only name this hash.
+    last_segment_hash: Hash,
     next_segment: u32,
     total_segments: u32,
     total_data_size: u64,
@@ -202,6 +196,9 @@ impl ResourceManager {
 
         if sent {
             sender.mark_advertised(self.retry_limit);
+            if sender.total_segments > 1 {
+                self.segment_builds_wanted.notify_one();
+            }
             self.outgoing.insert(resource_hash, sender);
         } else {
             self.outgoing_segment_chains.remove(&sender.original_hash);
@@ -284,6 +281,7 @@ impl ResourceManager {
             };
             InboundSegmentAssembly {
                 link_id,
+                last_segment_hash: segment_hash,
                 next_segment: 1,
                 total_segments: segment.total_segments,
                 total_data_size: segment.total_data_size,
@@ -338,6 +336,7 @@ impl ResourceManager {
             None => assembly.data.extend_from_slice(&payload.data),
         }
         assembly.received = assembly.received.saturating_add(segment_size);
+        assembly.last_segment_hash = segment_hash;
         assembly.next_segment = assembly.next_segment.saturating_add(1);
         self.events.push(ResourceEvent {
             hash: segment.original_hash,
