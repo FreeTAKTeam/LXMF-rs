@@ -25,6 +25,10 @@ pub mod rnode_ble;
 
 pub mod rnode_bearer;
 
+mod path_request_queue;
+
+use path_request_queue::PathRequestQueue;
+
 mod tx_pressure;
 
 use tx_pressure::TxPressure;
@@ -85,3 +89,7 @@ mod announce_queue_capacity;
 #[cfg(test)]
 #[path = "iface/tests/rns_1_5_5_child_properties.rs"]
 mod rns_1_5_5_child_properties;
+
+#[cfg(test)]
+#[path = "iface/tests/path_request_queue.rs"]
+mod path_request_queue_tests;

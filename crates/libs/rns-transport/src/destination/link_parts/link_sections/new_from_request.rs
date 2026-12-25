@@ -39,7 +39,6 @@ impl Link {
             priv_identity: PrivateIdentity::new(rns_core::identity::random_x25519_secret(OsRng), signing_key),
             peer_identity,
             identified_peer_identity: None,
-            derived_key: DerivedKey::new_empty(),
             session_cipher: None,
             signalling,
             status: LinkStatus::Pending,

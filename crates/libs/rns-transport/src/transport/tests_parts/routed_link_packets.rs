@@ -32,6 +32,7 @@ async fn routed_link_packets_follow_recorded_interfaces_without_a_destination_pa
         );
         assert!(guard.link_table.handle_proof(&establishment_proof).is_some());
     }
+    outbound.handle_packet(&establishment_proof, requester.address);
     let data = outbound.data_packet(b"link delivery proof").expect("link packet");
     let proof = inbound.prove_packet(&data);
 
