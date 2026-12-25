@@ -293,8 +293,7 @@ async fn process_announce<'a>(
     let interface = route_iface.as_slice().to_vec();
 
     if path_accepted {
-        let waiting_discovery_requesters =
-            handler.path_requests.take_discovery_requesters(&dest_hash);
+        let waiting_discovery_requesters = handler.take_answered_requesters(&dest_hash).await;
         for requesting_iface in waiting_discovery_requesters {
             log::debug!(
                 "tp({}): answering waiting discovery path request for {} on {}",

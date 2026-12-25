@@ -985,6 +985,7 @@ async fn routed_link_packet_proof_forwards_back_to_link_requester() {
         assert!(guard.link_table.handle_proof(&link_request_proof).is_some());
     }
 
+    outbound_link.handle_packet(&link_request_proof, received_from);
     let data_packet = outbound_link.data_packet(b"needs receipt proof").expect("data packet");
     let packet_proof = inbound.prove_packet(&data_packet);
 
