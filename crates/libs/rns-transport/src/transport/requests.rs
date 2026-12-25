@@ -55,29 +55,25 @@ impl Transport {
             }
             (*link.id(), link.ingress_iface())
         };
-        let mtu = self.resource_mtu_for_iface(iface).await;
-        let (request_id, prepared) = {
+        let packet = {
             let link = link.lock().await;
             if *link.id() != link_id || link.status() != LinkStatus::Active {
                 return Err(RnsError::ConnectionError);
             }
-            if request.packed.len() <= link.link_mdu() {
-                let packet = link.request_packet(&request.packed)?;
-                let id = packet.hash().to_bytes()[..crate::hash::ADDRESS_HASH_SIZE].to_vec();
-                (id, RequestBody::Packet(packet))
-            } else {
-                // Recompute from the actual packed body; LinkRequest is public.
-                let id = crate::hash::address_hash(&request.packed).to_vec();
-                let prepared = ResourceManager::prepare_send(
-                    &link,
-                    request.packed,
-                    None,
-                    Some(id.clone()),
-                    false,
-                    mtu.min(link.link_mtu()),
-                )?;
-                (id, RequestBody::Resource(Box::new(prepared)))
-            }
+            (request.packed.len() <= link.link_mdu())
+                .then(|| link.request_packet(&request.packed))
+                .transpose()?
+        };
+        let (request_id, prepared) = if let Some(packet) = packet {
+            let id = packet.hash().to_bytes()[..crate::hash::ADDRESS_HASH_SIZE].to_vec();
+            (id, RequestBody::Packet(packet))
+        } else {
+            // Recompute from the actual packed body; LinkRequest is public.
+            let id = crate::hash::address_hash(&request.packed).to_vec();
+            let prepared = self
+                .prepare_request_resource(link, iface, id.clone(), request.packed, None)
+                .await?;
+            (id, RequestBody::Resource(Box::new(prepared)))
         };
         self.send_prepared_request(
             link,
@@ -86,6 +82,29 @@ impl Transport {
             max_response_size,
             observe,
         )
+        .await
+    }
+
+    async fn prepare_request_resource(
+        &self,
+        link: &Arc<Mutex<Link>>,
+        iface: Option<AddressHash>,
+        request_id: Vec<u8>,
+        data: Vec<u8>,
+        metadata: Option<Vec<u8>>,
+    ) -> Result<PreparedSend, RnsError> {
+        let size = super::resource_segments::in_memory(&data, metadata.as_ref());
+        self.prepare_resource(link, iface, size, move |link, mtu| {
+            ResourceManager::prepare_sealed(
+                link,
+                data,
+                metadata,
+                Some(request_id),
+                false,
+                mtu,
+                true,
+            )
+        })
         .await
     }
 
@@ -208,21 +227,8 @@ impl Transport {
     ) -> Result<Hash, RnsError> {
         let link = self.find_any_link(link_id).await.ok_or(RnsError::InvalidArgument)?;
         let iface = link.lock().await.ingress_iface();
-        let mtu = self.resource_mtu_for_iface(iface).await;
-        let prepared = {
-            let link = link.lock().await;
-            if link.id() != link_id {
-                return Err(RnsError::ConnectionError);
-            }
-            ResourceManager::prepare_send(
-                &link,
-                data,
-                metadata,
-                Some(request_id.clone()),
-                false,
-                mtu.min(link.link_mtu()),
-            )?
-        };
+        let prepared =
+            self.prepare_request_resource(&link, iface, request_id.clone(), data, metadata).await?;
         let hash = prepared.original_hash();
         self.send_prepared_request(
             &link,

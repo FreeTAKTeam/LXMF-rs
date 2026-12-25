@@ -30,4 +30,8 @@ include!("link/request_receipt/link_owner.rs");
 #[path = "link/tests/request_receipts.rs"]
 mod request_receipt_tests;
 
+#[cfg(test)]
+#[path = "link/tests/session_lifetime.rs"]
+mod session_lifetime_tests;
+
 include!("link_parts/link_status_predicates_make_lifecycl.rs");

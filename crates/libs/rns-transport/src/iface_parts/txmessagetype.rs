@@ -354,6 +354,7 @@ struct LocalInterface {
     gravity: i64,
     outgoing: bool,
     announce_queue: VecDeque<QueuedAnnounce>,
+    path_request_queue: PathRequestQueue,
     announce_allowed_at: Instant,
     announce_bitrate_bps: u64,
     announce_cap_percent: u64,
@@ -401,4 +402,5 @@ pub struct InterfaceManager {
     ifaces: Vec<LocalInterface>,
     worker_tasks: std::collections::HashMap<AddressHash, tokio::task::JoinHandle<()>>,
     packet_signals: crate::transport::PacketSignalCache,
+    path_request_queued: Arc<tokio::sync::Notify>,
 }

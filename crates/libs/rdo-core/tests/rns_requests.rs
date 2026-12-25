@@ -38,10 +38,10 @@ const BLOB: &str = "https://example.org/vocab#Blob";
 struct Anyone;
 
 impl Policy for Anyone {
-    fn may_read(&self, _: &PublicIdentity) -> bool {
+    fn may_read(&self, _: &PublicIdentity, _: &[u8; 16]) -> bool {
         true
     }
-    fn may_propose(&self, _: &PublicIdentity) -> bool {
+    fn may_propose(&self, _: &PublicIdentity, _: &[u8; 16]) -> bool {
         true
     }
 }

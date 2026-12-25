@@ -38,7 +38,7 @@ fn split_send_builds_only_the_first_segment_up_front() {
         name: DestinationName::new("lxmf", "resource"),
     };
     let (tx, _) = tokio::sync::broadcast::channel(1);
-    let mut link = Link::new(destination, tx);
+    let mut link = Link::new_in_session(destination, tx);
     let mut manager = ResourceManager::new_with_config(Duration::from_secs(1), 2);
     let data = vec![0x5a; (MAX_EFFICIENT_SIZE * 3) + 17];
 
@@ -53,9 +53,10 @@ fn split_send_builds_only_the_first_segment_up_front() {
     assert!(manager.outgoing.is_empty());
     let pending = manager
         .outgoing_segment_chains
-        .get(&original_hash)
+        .get_mut(&original_hash)
+        .and_then(SegmentChain::unbuilt)
         .expect("chain for the unbuilt tail");
-    assert_eq!(pending.next_segment_index, Some(2));
+    assert_eq!(pending.next_segment_index, 2);
     assert_eq!(pending.total_segments, 4);
 
     manager.confirm_outbound_dispatch(original_hash, true);
@@ -167,7 +168,7 @@ fn a_segment_that_cannot_be_built_reports_outbound_failure() {
         name: DestinationName::new("lxmf", "resource"),
     };
     let (tx, _) = tokio::sync::broadcast::channel(1);
-    let mut link = Link::new(destination, tx);
+    let mut link = Link::new_in_session(destination, tx);
     let mut manager = ResourceManager::new_with_config(Duration::from_secs(1), 2);
     let data = vec![0x5a; MAX_EFFICIENT_SIZE + 257];
 
@@ -179,6 +180,7 @@ fn a_segment_that_cannot_be_built_reports_outbound_failure() {
     manager
         .outgoing_segment_chains
         .get_mut(&original_hash)
+        .and_then(SegmentChain::unbuilt)
         .expect("pending tail")
         .interface_mtu = 1;
 
@@ -219,7 +221,7 @@ fn removing_a_link_drops_its_unbuilt_segments() {
         name: DestinationName::new("lxmf", "resource"),
     };
     let (tx, _) = tokio::sync::broadcast::channel(1);
-    let link = Link::new(destination, tx);
+    let link = Link::new_in_session(destination, tx);
     let mut manager = ResourceManager::new_with_config(Duration::from_secs(1), 2);
     let data = vec![0x5a; MAX_EFFICIENT_SIZE + 257];
 
@@ -253,7 +255,7 @@ fn a_remote_cancel_drops_the_unbuilt_tail() {
         name: DestinationName::new("lxmf", "resource"),
     };
     let (tx, _) = tokio::sync::broadcast::channel(1);
-    let mut link = Link::new(destination, tx);
+    let mut link = Link::new_in_session(destination, tx);
     let mut manager = ResourceManager::new_with_config(Duration::from_secs(1), 2);
     let data = vec![0x5a; (MAX_EFFICIENT_SIZE * 3) + 17];
 
@@ -275,7 +277,11 @@ fn a_remote_cancel_drops_the_unbuilt_tail() {
     assert_eq!(second.segment_index, 2);
     assert_ne!(second.hash, original_hash, "the test is only meaningful if these differ");
     assert_eq!(
-        manager.outgoing_segment_chains.get(&original_hash).expect("tail").next_segment_index,
+        manager
+            .outgoing_segment_chains
+            .get_mut(&original_hash)
+            .and_then(SegmentChain::unbuilt)
+            .map(|pending| pending.next_segment_index),
         Some(3)
     );
 
@@ -314,7 +320,7 @@ fn a_remote_cancel_before_dispatch_drops_the_unbuilt_tail() {
         name: DestinationName::new("lxmf", "resource"),
     };
     let (tx, _) = tokio::sync::broadcast::channel(1);
-    let mut link = Link::new(destination, tx);
+    let mut link = Link::new_in_session(destination, tx);
     let mut manager = ResourceManager::new_with_config(Duration::from_secs(1), 2);
     let data = vec![0x5a; MAX_EFFICIENT_SIZE + 257];
 

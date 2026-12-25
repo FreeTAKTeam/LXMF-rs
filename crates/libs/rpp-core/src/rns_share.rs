@@ -3,7 +3,7 @@
 //! publication record, serve pulls only to chosen recipients, send and
 //! answer Offers on `rpp.receive`, and fetch an offered Package to a store.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::io::{Read as _, Seek as _, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex as StdMutex};
@@ -35,7 +35,10 @@ use crate::rns::{public_identity, run_pull, Clock, PublisherService};
 use crate::store::{FsStore, PackageSource};
 use crate::REQUEST_PATH;
 
+mod access;
 mod announcements;
+
+use access::{Allowed, AllowedReaders};
 
 const PACKAGE_TYPE: &str = "https://freetakteam.github.io/rpp/ontology#Package";
 /// Chunk size for shared files: small enough for constrained links.
@@ -83,8 +86,6 @@ pub struct FetchedFile {
     pub manifest: VerifiedManifest,
 }
 
-type Allowed = Arc<StdMutex<HashMap<Destination, HashSet<Destination>>>>;
-
 fn lock<T>(mutex: &StdMutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
@@ -106,17 +107,6 @@ pub struct ShareNode {
     owners: Arc<OwnerService>,
     allowed: Allowed,
     clock: Clock,
-}
-
-struct AllowedReaders(Allowed);
-
-impl rdo_core::Policy for AllowedReaders {
-    fn may_read(&self, who: &PublicIdentity) -> bool {
-        lock(&self.0).values().any(|readers| readers.contains(&who.hash()))
-    }
-    fn may_propose(&self, _: &PublicIdentity) -> bool {
-        false
-    }
 }
 
 impl ShareNode {
