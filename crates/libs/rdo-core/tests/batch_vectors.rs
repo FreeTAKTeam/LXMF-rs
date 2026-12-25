@@ -14,8 +14,8 @@ use rdo_core::owner::MAX_MESSAGE;
 use rdo_core::record::MAX_RECORD;
 use rdo_core::revision::MAX_REVISION;
 use rdo_core::{
-    Destination, ObjectIdentity, Offered, Owner, Policy, PublicIdentity, RdoError, Record,
-    Revision, SigningIdentity,
+    Destination, ObjectIdentity, Offered, Owner, OwnerStatement, Policy, PublicIdentity, RdoError,
+    Record, Revision, SigningIdentity,
 };
 use serde_json::Value as Json;
 
@@ -104,7 +104,7 @@ fn only_the_direct_successor_replaces_a_head() {
     let genesis = revision(&fixtures, "property_genesis");
     let successor = revision(&fixtures, "property_successor");
     let next = |parent: &Revision, value: &str| {
-        let mut body = genesis.body.clone();
+        let mut body = genesis.body.clone().expect("body");
         body.insert(1, Value::Text(value.into()));
         Revision::sign(&signer, genesis.object, Some(parent.id), &genesis.type_iri, body)
             .expect("signs")
@@ -250,8 +250,10 @@ fn results_stop_at_the_size_limit() {
         let genesis = Revision::sign(&signer, object, None, "urn:example:type", body)?;
         Owner::for_object(signer, vec![genesis])
     };
-    let largest = (0..MAX_REVISION).rev().find_map(|size| owner(1, size).ok()).expect("fits");
+    let mut largest = (0..MAX_REVISION).rev().find_map(|size| owner(1, size).ok()).expect("fits");
     assert_eq!(largest.head().bytes.len(), MAX_REVISION);
+    let statement = OwnerStatement::issue(&signer(1), &signer(10), u64::MAX);
+    largest.set_statement(Some(statement)).expect("statement");
     assert_eq!(largest.record().expect("record").encode().len(), MAX_RECORD);
 
     let reader = signer(9).public();

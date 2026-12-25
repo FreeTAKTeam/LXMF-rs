@@ -65,9 +65,9 @@ impl From<rdo_core::RdoError> for RppError {
             Rdo::LimitExceeded => Self::LimitExceeded,
             Rdo::UnsupportedVersion(version) => Self::UnsupportedVersion(version),
             Rdo::InvalidSignature => Self::InvalidSignature,
-            Rdo::InvalidRevision(reason) | Rdo::InvalidBinding(reason) => {
-                Self::InvalidPublication(reason)
-            }
+            Rdo::InvalidRevision(reason)
+            | Rdo::InvalidBinding(reason)
+            | Rdo::InvalidStatement(reason) => Self::InvalidPublication(reason),
             Rdo::Transport(reason) => Self::Transport(reason),
             Rdo::Store(error) => Self::Storage(error.to_string()),
         }

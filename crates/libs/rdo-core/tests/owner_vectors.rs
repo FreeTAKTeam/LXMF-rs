@@ -143,7 +143,7 @@ fn policy_decides_for_the_object_the_link_reaches() {
             .expect("owner");
     let (object, other) = (owner.object(), [9; 16]);
     let policy = Grants(vec![(editor, object), (reader, other)]);
-    let body = owner.head().body.clone();
+    let body = owner.head().body.clone().expect("body");
     let mut status = |who: &PublicIdentity, request: Request| {
         let result = owner.handle(Some(who), &object, &request.encode(), now, &policy);
         let result = OpResult::decode(&result.expect("result")).expect("decodes");

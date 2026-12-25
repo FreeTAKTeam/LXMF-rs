@@ -13,6 +13,8 @@ pub enum RdoError {
     InvalidSignature,
     #[error("invalid revision: {0}")]
     InvalidRevision(&'static str),
+    #[error("invalid owner statement: {0}")]
+    InvalidStatement(&'static str),
     #[error("announce does not bind the requested object: {0}")]
     InvalidBinding(&'static str),
     #[error("transport failure: {0}")]

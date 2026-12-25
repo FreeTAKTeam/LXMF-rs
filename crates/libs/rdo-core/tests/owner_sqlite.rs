@@ -165,6 +165,9 @@ impl<S: OwnerStore> OwnerStore for Faulty<S> {
     fn load(&self, object: &Destination) -> StoreResult<Chain> {
         self.inner.load(object)
     }
+    fn set_statement(&self, object: &Destination, statement: Option<&[u8]>) -> StoreResult<()> {
+        self.inner.set_statement(object, statement)
+    }
     fn replay(&self, key: &ReplayKey, now: u64) -> StoreResult<Option<Replay>> {
         self.inner.replay(key, now)
     }
@@ -340,7 +343,7 @@ fn opening_refuses_other_objects_keys_and_databases() {
     let again = Owner::create(key(1), vec![genesis(1)], sqlite(&path)).err();
     assert_eq!(again, Some(RdoError::Store(StoreError::ObjectExists)));
 
-    raw(&path).pragma_update(None, "user_version", 2).expect("version");
+    raw(&path).pragma_update(None, "user_version", 99).expect("version");
     assert!(matches!(SqliteStore::open(&path), Err(StoreError::Failed(_))), "newer schema");
     let foreign = dir.path().join("foreign.db");
     raw(&foreign).execute_batch("CREATE TABLE theirs(x)").expect("foreign");
@@ -349,6 +352,23 @@ fn opening_refuses_other_objects_keys_and_databases() {
     std::fs::write(&garbage, [7u8; 8192]).expect("garbage");
     assert!(matches!(SqliteStore::open(&garbage), Err(StoreError::Corrupt(_))));
     assert!(SqliteStore::open(":memory:").is_err(), "a memory database is not durable");
+}
+
+/// The first schema had no owner statements.
+#[test]
+fn a_database_of_the_first_schema_is_upgraded() {
+    let (_dir, path) = database();
+    let request = propose(1, genesis(1).id, 7);
+    let applied = send(&mut open(&path), &request);
+    raw(&path)
+        .execute_batch("ALTER TABLE rdo_objects DROP COLUMN statement; PRAGMA user_version = 1;")
+        .expect("downgrade");
+    let mut owner = open(&path);
+    assert_eq!((owner.history().len(), owner.statement()), (2, None));
+    assert_eq!(send(&mut owner, &request), applied, "replay records are kept");
+    let version: i64 =
+        raw(&path).pragma_query_value(None, "user_version", |row| row.get(0)).expect("version");
+    assert!(version > 1);
 }
 
 #[test]

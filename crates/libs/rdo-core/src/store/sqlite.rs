@@ -17,7 +17,6 @@ use crate::identity::{Destination, Digest};
 use crate::owner::Status;
 use crate::revision::Revision;
 
-const SCHEMA_VERSION: i64 = 1;
 /// How long a transaction waits for another process using the database.
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 /// `rdo_replay_usage` row holding the sum over all initiators.
@@ -57,20 +56,10 @@ impl SqliteStore {
     }
 }
 
-fn migrate(conn: &mut Connection) -> StoreResult<()> {
-    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    let version: i64 = tx.pragma_query_value(None, "user_version", |row| row.get(0))?;
-    match version {
-        SCHEMA_VERSION => return Ok(()),
-        0 => {}
-        other => return Err(StoreError::Failed(format!("unsupported schema version {other}"))),
-    }
-    let used: bool =
-        tx.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_master)", [], |row| row.get(0))?;
-    if used {
-        return Err(StoreError::Failed("the database belongs to another application".into()));
-    }
-    tx.execute_batch(&format!(
+/// The steps that bring an empty database to the current schema. A database
+/// records in `user_version` how many of them it has taken.
+fn schema() -> [String; 2] {
+    let owners = format!(
         "CREATE TABLE rdo_objects (
             object BLOB PRIMARY KEY CHECK(length(object)=16),
             head BLOB NOT NULL CHECK(length(head)=32)
@@ -101,8 +90,29 @@ fn migrate(conn: &mut Connection) -> StoreResult<()> {
                WHERE initiator IN (OLD.initiator, x'');
             DELETE FROM rdo_replay_usage WHERE initiator = OLD.initiator AND bytes = 0;
          END;"
-    ))?;
-    tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
+    );
+    let statements = "ALTER TABLE rdo_objects ADD COLUMN statement BLOB;".into();
+    [owners, statements]
+}
+
+fn migrate(conn: &mut Connection) -> StoreResult<()> {
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let steps = schema();
+    let version: i64 = tx.pragma_query_value(None, "user_version", |row| row.get(0))?;
+    let taken = usize::try_from(version).ok().filter(|taken| *taken <= steps.len());
+    let taken =
+        taken.ok_or_else(|| StoreError::Failed(format!("unsupported schema version {version}")))?;
+    if taken == 0 {
+        let used: bool =
+            tx.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_master)", [], |row| row.get(0))?;
+        if used {
+            return Err(StoreError::Failed("the database belongs to another application".into()));
+        }
+    }
+    if taken < steps.len() {
+        steps[taken..].iter().try_for_each(|step| tx.execute_batch(step))?;
+        tx.pragma_update(None, "user_version", steps.len() as i64)?;
+    }
     Ok(tx.commit()?)
 }
 
@@ -131,16 +141,30 @@ impl OwnerStore for SqliteStore {
         let mut conn = lock(&self.conn);
         // One read transaction, so head and revisions belong together.
         let tx = conn.transaction()?;
-        let head = head(&tx, object)?;
+        let row = tx
+            .prepare_cached("SELECT head, statement FROM rdo_objects WHERE object = ?1")?
+            .query_row([object], |row| Ok((row.get(0)?, row.get(1)?)))
+            .optional()?;
         let revisions = tx
             .prepare_cached("SELECT bytes FROM rdo_revisions WHERE object = ?1 ORDER BY seq")?
             .query_map([object], |row| row.get(0))?
             .collect::<rusqlite::Result<Vec<Vec<u8>>>>()?;
-        match head {
-            Some(head) => Ok(Chain { head, revisions }),
+        match row {
+            Some((head, statement)) => Ok(Chain { head, revisions, statement }),
             None if revisions.is_empty() => Err(StoreError::UnknownObject),
             None => Err(StoreError::Corrupt("revisions without their object".into())),
         }
+    }
+
+    fn set_statement(&self, object: &Destination, statement: Option<&[u8]>) -> StoreResult<()> {
+        let conn = lock(&self.conn);
+        let changed = conn
+            .prepare_cached("UPDATE rdo_objects SET statement = ?2 WHERE object = ?1")?
+            .execute(params![object, statement])?;
+        if changed == 0 {
+            return Err(StoreError::UnknownObject);
+        }
+        Ok(())
     }
 
     fn replay(&self, key: &ReplayKey, now: u64) -> StoreResult<Option<Replay>> {

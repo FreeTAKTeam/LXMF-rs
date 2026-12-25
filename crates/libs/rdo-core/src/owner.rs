@@ -1,5 +1,5 @@
-//! Owner operations on Link request path `/rdo/1/op`: READ and PROPOSE with
-//! single-owner commits and duplicate-request replay.
+//! Owner operations on Link request path `/rdo/1/op`: READ, PROPOSE and WITHDRAW
+//! with single-owner commits and duplicate-request replay.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -7,7 +7,9 @@ use std::sync::Arc;
 use crate::cbor::{self, Value};
 use crate::error::{RdoError, Result};
 use crate::identity::{Destination, Digest, PublicIdentity, SigningIdentity};
+use crate::object::ObjectIdentity;
 use crate::revision::Revision;
+use crate::statement::OwnerStatement;
 use crate::store::{Commit, MemoryStore, OwnerStore, Replay, ReplayKey, StoreError};
 
 /// Native RNS Link request path for owner operations.
@@ -52,6 +54,7 @@ impl Status {
 pub enum Op {
     Read,
     Propose,
+    Withdraw,
 }
 
 /// `[1, id, object, op, expected, args, expires]`.
@@ -80,6 +83,11 @@ impl Request {
         expires: u64,
     ) -> Self {
         Self { id, object, op: 1, expected: Some(expected), args: Some(body), expires }
+    }
+
+    /// Asks the owner to withdraw the object for good (binding v2 only).
+    pub fn withdraw(id: RequestId, object: Destination, expected: Digest, expires: u64) -> Self {
+        Self { id, object, op: 2, expected: Some(expected), args: None, expires }
     }
 
     pub fn encode(&self) -> Vec<u8> {
@@ -175,6 +183,11 @@ fn nullable<T>(value: Value, convert: impl FnOnce(Value) -> Result<T>) -> Result
 pub trait Policy {
     fn may_read(&self, initiator: &PublicIdentity, object: &Destination) -> bool;
     fn may_propose(&self, initiator: &PublicIdentity, object: &Destination) -> bool;
+    /// Whether the caller may end the object for good. The right to propose
+    /// changes does not include it.
+    fn may_withdraw(&self, _initiator: &PublicIdentity, _object: &Destination) -> bool {
+        false
+    }
 }
 
 /// The single owner of one object: its accepted history, backed by a store
@@ -182,6 +195,7 @@ pub trait Policy {
 pub struct Owner {
     identity: SigningIdentity,
     history: Vec<Revision>,
+    statement: Option<OwnerStatement>,
     store: Arc<dyn OwnerStore>,
 }
 
@@ -206,7 +220,7 @@ impl Owner {
             Revision::verify(&revision.bytes, &identity.public())?;
         }
         store.create(&history[0].object, &history)?;
-        Ok(Self { identity, history, store })
+        Ok(Self { identity, history, statement: None, store })
     }
 
     /// Reopens an object from `store`, verifying its chain as [`Self::new`]
@@ -216,8 +230,8 @@ impl Owner {
         object: &Destination,
         store: Arc<dyn OwnerStore>,
     ) -> Result<Self> {
-        let history = load_chain(&*store, &identity.public(), object)?;
-        Ok(Self { identity, history, store })
+        let (history, statement) = load(&*store, &identity.public(), object)?;
+        Ok(Self { identity, history, statement, store })
     }
 
     pub fn object(&self) -> Destination {
@@ -236,6 +250,29 @@ impl Owner {
     /// Every accepted revision, oldest first. Old bytes are retained.
     pub fn history(&self) -> &[Revision] {
         &self.history
+    }
+
+    /// The owner statement that [`Owner::record`] carries.
+    pub fn statement(&self) -> Option<&OwnerStatement> {
+        self.statement.as_ref()
+    }
+
+    /// Attaches an owner statement to this object's record, or removes it. The
+    /// store keeps it. Attach one only if everyone who may read the object may
+    /// learn who owns it: those who received it keep it after it is removed.
+    pub fn set_statement(&mut self, statement: Option<OwnerStatement>) -> Result<()> {
+        if statement.as_ref().is_some_and(|statement| statement.object() != self.object()) {
+            return Err(RdoError::InvalidStatement("it is about another object"));
+        }
+        self.store
+            .set_statement(&self.object(), statement.as_ref().map(OwnerStatement::as_bytes))?;
+        self.statement = statement;
+        Ok(())
+    }
+
+    /// Withdrawal belongs to binding v2; for v1 op 2 is unassigned.
+    fn is_object_identity(&self) -> bool {
+        ObjectIdentity::new(self.key()).destination() == self.object()
     }
 
     /// Serves one request from the authenticated Link initiator received on
@@ -257,6 +294,7 @@ impl Owner {
         // naming another object must not reveal the caller's rights over it.
         let allowed = match request.op {
             1 => policy.may_propose(initiator, link_destination),
+            2 if self.is_object_identity() => policy.may_withdraw(initiator, link_destination),
             _ => policy.may_read(initiator, link_destination),
         };
         if !allowed {
@@ -320,7 +358,8 @@ impl Owner {
     }
 
     fn reload(&mut self) -> Result<()> {
-        self.history = load_chain(&*self.store, &self.identity.public(), &self.object())?;
+        (self.history, self.statement) =
+            load(&*self.store, &self.identity.public(), &self.object())?;
         Ok(())
     }
 
@@ -348,23 +387,20 @@ impl Owner {
     /// signed successor. Nothing is accepted before the store has both.
     fn decide(&self, request: &Request) -> (OpResult, Option<Revision>) {
         let head = self.head();
-        let reject = OpResult::bare(request.id, Status::Rejected);
-        match (request.op, request.expected, &request.args) {
-            (0, None, None) => (OpResult::applied(request.id, head), None),
-            (1, Some(expected), Some(_)) if expected != head.id => {
-                let version = Some(head.id);
-                let stale =
-                    OpResult { id: request.id, status: Status::Stale, version, value: None };
-                (stale, None)
-            }
-            (1, Some(_), Some(body)) => {
-                let (parent, body) = (Some(head.id), body.clone());
-                match Revision::sign(&self.identity, head.object, parent, &head.type_iri, body) {
-                    Ok(next) => (OpResult::applied(request.id, &next), Some(next)),
-                    Err(_) => (reject, None),
-                }
-            }
-            _ => (reject, None),
+        let (expected, body) = match (request.op, request.expected, &request.args) {
+            (0, None, None) => return (OpResult::applied(request.id, head), None),
+            (1, Some(expected), Some(body)) => (expected, Some(body.clone())),
+            (2, Some(expected), None) if self.is_object_identity() => (expected, None),
+            _ => return (OpResult::bare(request.id, Status::Rejected), None),
+        };
+        if expected != head.id {
+            let stale =
+                OpResult { version: Some(head.id), ..OpResult::bare(request.id, Status::Stale) };
+            return (stale, None);
+        }
+        match head.successor(&self.identity, body) {
+            Ok(next) => (OpResult::applied(request.id, &next), Some(next)),
+            Err(_) => (OpResult::bare(request.id, Status::Rejected), None),
         }
     }
 }
@@ -382,11 +418,11 @@ fn check_links(history: &[Revision]) -> Result<()> {
     Ok(())
 }
 
-fn load_chain(
+fn load(
     store: &dyn OwnerStore,
     owner: &PublicIdentity,
     object: &Destination,
-) -> Result<Vec<Revision>> {
+) -> Result<(Vec<Revision>, Option<OwnerStatement>)> {
     let chain = store.load(object)?;
     let history =
         chain.revisions.iter().map(|b| Revision::verify(b, owner)).collect::<Result<Vec<_>>>()?;
@@ -394,5 +430,8 @@ fn load_chain(
     if history[0].object != *object || history.last().map(|head| head.id) != Some(chain.head) {
         return Err(StoreError::Corrupt("revisions do not end at the recorded head".into()).into());
     }
-    Ok(history)
+    let identity = ObjectIdentity::new(*owner);
+    let statement =
+        chain.statement.map(|bytes| OwnerStatement::accept(&bytes, &identity)).transpose()?;
+    Ok((history, statement))
 }
