@@ -432,8 +432,8 @@ async fn retransmit_announces_at<'a>(mut handler: MutexGuard<'a, TransportHandle
     let transport_id = *handler.config.identity.address_hash();
     let messages = handler.announce_table.drain_retransmissions_at(&transport_id, now);
 
-    for (message, is_repeat) in messages {
-        handler.send_announce(message, is_repeat).await;
+    for (message, first_sent_at) in messages {
+        handler.send_announce(message, first_sent_at).await;
     }
 }
 

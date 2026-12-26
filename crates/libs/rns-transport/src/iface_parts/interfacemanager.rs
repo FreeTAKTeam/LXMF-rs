@@ -108,7 +108,7 @@ impl InterfaceManager {
             ifac_default_size_bytes,
             inherit_ifac: true,
             is_shared_instance: false,
-            skip_repeat_announces: false,
+            skip_repeat_announces_since: None,
             outgoing_pr_history: VecDeque::new(),
             traffic: InterfaceTraffic::default(),
         });
@@ -378,7 +378,7 @@ impl InterfaceManager {
             ifac_default_size_bytes,
             inherit_ifac: true,
             is_shared_instance: host_iface.is_shared_instance,
-            skip_repeat_announces: host_iface.skip_repeat_announces,
+            skip_repeat_announces_since: host_iface.skip_repeat_announces_since,
             outgoing_pr_history: VecDeque::new(),
             traffic: InterfaceTraffic::default(),
         });

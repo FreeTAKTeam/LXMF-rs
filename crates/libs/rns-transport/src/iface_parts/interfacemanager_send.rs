@@ -1,3 +1,9 @@
+impl LocalInterface {
+    fn had_first_copy(&self, first_sent_at: Instant) -> bool {
+        self.skip_repeat_announces_since.is_some_and(|since| since <= first_sent_at)
+    }
+}
+
 impl InterfaceManager {
     pub async fn send(&mut self, message: TxMessage) -> TxDispatchTrace {
         self.send_with_announce_policy(message, None).await
@@ -8,21 +14,22 @@ impl InterfaceManager {
         message: TxMessage,
         announce_policy: Option<AnnounceBroadcastPolicy>,
     ) -> TxDispatchTrace {
-        self.send_with_options(message, announce_policy, false, false, false, None, None).await
+        self.send_with_options(message, announce_policy, None, false, false, None, None).await
     }
 
-    /// Broadcast an announce again, except to interfaces marked by
-    /// [`Self::set_skip_repeat_announces`].
+    /// Broadcast an announce again, except to interfaces that
+    /// [`Self::set_skip_repeat_announces`] marked before `first_sent_at`.
     pub(crate) async fn send_repeat_announce(
         &mut self,
         message: TxMessage,
         announce_policy: AnnounceBroadcastPolicy,
+        first_sent_at: Instant,
     ) -> TxDispatchTrace {
-        self.send_with_options(message, Some(announce_policy), true, false, false, None, None).await
+        self.send_with_options(message, Some(announce_policy), Some(first_sent_at), false, false, None, None).await
     }
 
     pub async fn send_path_request(&mut self, message: TxMessage) -> TxDispatchTrace {
-        self.send_with_options(message, None, false, false, true, None, None).await
+        self.send_with_options(message, None, None, false, true, None, None).await
     }
 
     pub async fn send_recursive_path_request(&mut self, message: TxMessage) -> TxDispatchTrace {
@@ -34,7 +41,7 @@ impl InterfaceManager {
         message: TxMessage,
         allowed_modes: Option<&[InterfaceMode]>,
     ) -> TxDispatchTrace {
-        self.send_with_options(message, None, false, true, true, allowed_modes, None).await
+        self.send_with_options(message, None, None, true, true, allowed_modes, None).await
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -42,7 +49,7 @@ impl InterfaceManager {
         &mut self,
         message: TxMessage,
         announce_policy: Option<AnnounceBroadcastPolicy>,
-        is_repeat_announce: bool,
+        first_sent_at: Option<Instant>,
         apply_egress_control: bool,
         is_path_request: bool,
         allowed_modes: Option<&[InterfaceMode]>,
@@ -70,7 +77,7 @@ impl InterfaceManager {
                     // would double-enqueue each packet. Skip them; the
                     // host iface will carry the broadcast.
                     if iface.role == IfaceRole::VirtualUnicast
-                        || (is_repeat_announce && iface.skip_repeat_announces)
+                        || first_sent_at.is_some_and(|sent| iface.had_first_copy(sent))
                     {
                         false
                     } else {

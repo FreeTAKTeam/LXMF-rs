@@ -1,5 +1,6 @@
-//! A client accepted by the TCP server gets each announce once. Everyone else
-//! keeps the reference's repeat after `PATHFINDER_RETRY_GRACE`.
+//! A client accepted by the TCP server gets each announce once: the first copy,
+//! or the repeat if it connected in between. Everyone else keeps the
+//! reference's repeat after `PATHFINDER_RETRY_GRACE`.
 use super::super::announce::announce_retransmit_tick;
 use super::super::announce_table::AnnounceTable;
 use super::*;
@@ -86,6 +87,36 @@ async fn an_accepted_tcp_client_gets_an_announce_once_and_other_interfaces_twice
     }
 }
 
+/// A relay restarts, hears an announce and sends it on at once. A client that
+/// needs a few seconds to reconnect would otherwise wait for the next announce.
+#[tokio::test]
+async fn a_client_that_connects_after_the_first_copy_gets_the_repeat() {
+    let identity = PrivateIdentity::new_from_rand(OsRng);
+    let mut config = TransportConfig::new("relay", &identity, true);
+    config.set_retransmit(true);
+    let transport = Transport::new(config);
+    let uplink = transport.iface_manager().lock().await.new_channel(16);
+    let mut destination = SingleInputDestination::new(
+        PrivateIdentity::new_from_rand(OsRng),
+        DestinationName::new("lxmf", "delivery"),
+    );
+    let announce = destination.announce(OsRng, None).expect("announce");
+    handle_announce(
+        &announce,
+        transport.get_handler().lock().await,
+        *uplink.address(),
+        crate::iface::IfaceSource::None,
+    )
+    .await;
+
+    let handler = transport.get_handler();
+    tokio::time::sleep(Duration::from_millis(550)).await;
+    announce_retransmit_tick(&handler, Instant::now()).await;
+    let mut client = accept_client(&transport).await;
+    announce_retransmit_tick(&handler, Instant::now() + Duration::from_secs(8)).await;
+    assert_eq!(frames_until_quiet(&mut client).await, 1);
+}
+
 #[test]
 fn only_a_packet_already_broadcast_counts_as_a_repeat() {
     let transport_id = AddressHash::new_from_rand(OsRng);
@@ -97,7 +128,7 @@ fn only_a_packet_already_broadcast_counts_as_a_repeat() {
         table
             .drain_retransmissions_at(&transport_id, now + Duration::from_secs(secs))
             .into_iter()
-            .map(|(_, is_repeat)| is_repeat)
+            .map(|(_, first_sent_at)| first_sent_at.is_some())
             .collect()
     };
 

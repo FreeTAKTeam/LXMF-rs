@@ -24,24 +24,24 @@ impl TransportHandler {
         message: TxMessage,
         handoff: impl FnOnce(&TxDispatchTrace),
     ) -> TxDispatchTrace {
-        self.send_tracked(message, false, handoff).await
+        self.send_tracked(message, None, handoff).await
     }
 
-    /// `is_repeat` marks a second broadcast; see
+    /// `first_sent_at` marks a second broadcast; see
     /// `InterfaceManager::set_skip_repeat_announces`.
-    pub(super) async fn send_announce(&self, message: TxMessage, is_repeat: bool) {
-        self.send_tracked(message, is_repeat, |_| {}).await;
+    pub(super) async fn send_announce(&self, message: TxMessage, first_sent_at: Option<Instant>) {
+        self.send_tracked(message, first_sent_at, |_| {}).await;
     }
 
     async fn send_tracked(
         &self,
         message: TxMessage,
-        is_repeat_announce: bool,
+        first_sent_at: Option<Instant>,
         handoff: impl FnOnce(&TxDispatchTrace),
     ) -> TxDispatchTrace {
         let packet = message.packet.clone();
         self.packet_cache.lock().await.track_packet(&packet);
-        let dispatch = self.dispatch_observed(message, is_repeat_announce, handoff).await;
+        let dispatch = self.dispatch_observed(message, first_sent_at, handoff).await;
         self.remember_dispatched_outbound_packet(
             &mut *self.packet_cache.lock().await,
             &packet,
@@ -57,13 +57,13 @@ impl TransportHandler {
         message: TxMessage,
     ) -> TxDispatchTrace {
         self.packet_cache.lock().await.track_packet(&message.packet);
-        self.dispatch_observed(message, false, |_| {}).await
+        self.dispatch_observed(message, None, |_| {}).await
     }
 
     async fn dispatch_observed(
         &self,
         message: TxMessage,
-        is_repeat_announce: bool,
+        first_sent_at: Option<Instant>,
         handoff: impl FnOnce(&TxDispatchTrace),
     ) -> TxDispatchTrace {
         let packet = message.packet.clone();
@@ -75,8 +75,8 @@ impl TransportHandler {
             let local_destination = self.single_in_destinations.contains_key(&packet.destination);
             let policy =
                 AnnounceBroadcastPolicy::for_next_hop(&mgr, next_hop_iface, local_destination);
-            let dispatch = if is_repeat_announce {
-                mgr.send_repeat_announce(message, policy).await
+            let dispatch = if let Some(first_sent_at) = first_sent_at {
+                mgr.send_repeat_announce(message, policy, first_sent_at).await
             } else {
                 mgr.send_with_announce_policy(message, Some(policy)).await
             };

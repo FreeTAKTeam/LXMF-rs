@@ -4111,9 +4111,10 @@ A client accepted by a TCP server interface now gets each relayed announce once.
 Like Python (`PATHFINDER_R`), the transport repeats an announce after about five
 seconds unless it hears a neighbour pass it on. End devices never do, so they
 got every announce twice: on a public hub, 47 of the 126 announces a phone
-received each minute were repeats. The first copy travels on the client's own
-TCP stream, so the repeat only helped a client whose send queue was full, or
-one that connected between the two copies. Such a client now waits for the
+received each minute were repeats. A client that connects after the first copy
+still gets the second; recovery after a relay restart depends on it. The first
+copy travels on the client's own TCP stream, so otherwise the repeat only
+helped a client whose send queue was full. Such a client now waits for the
 destination's next announce or requests a path. This differs from the
 reference and has no setting. Outgoing TCP connections, radio and other
 interfaces, and local shared-instance clients keep the repeat.
