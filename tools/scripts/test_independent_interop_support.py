@@ -4,8 +4,22 @@
 from __future__ import annotations
 
 import unittest
+from unittest import mock
 
-from independent_interop_support import Evidence, render_markdown
+from independent_interop_support import Evidence, free_port, render_markdown
+
+
+class FreePortTests(unittest.TestCase):
+    def test_a_port_the_system_offers_again_is_not_picked_twice(self) -> None:
+        with (
+            mock.patch("independent_interop_support._picked_ports", set()),
+            mock.patch("independent_interop_support.socket.socket") as opened,
+        ):
+            listener = opened.return_value.__enter__.return_value
+            listener.getsockname.side_effect = [
+                ("127.0.0.1", port) for port in (40001, 40002, 40001, 40003)
+            ]
+            self.assertEqual([free_port() for _ in range(3)], [40001, 40002, 40003])
 
 
 class EvidenceTests(unittest.TestCase):

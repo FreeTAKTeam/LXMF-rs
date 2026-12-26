@@ -39,18 +39,6 @@ def write_rns_rs_config(path: Path, rust_port: int) -> None:
     )
 
 
-def unique_free_ports(count: int) -> list[int]:
-    ports: list[int] = []
-    used: set[int] = set()
-    while len(ports) < count:
-        port = free_port()
-        if port in used:
-            continue
-        ports.append(port)
-        used.add(port)
-    return ports
-
-
 def rust_event(
     rust: RustProbe,
     predicate: Any,
@@ -202,7 +190,7 @@ def two_node_session(
         rust_control_port,
         rns_control_port,
         rns_interop_control_port,
-    ) = unique_free_ports(4)
+    ) = (free_port() for _ in range(4))
     config_dir = root / "config" / f"rns-rs-{session}"
     write_rns_rs_config(config_dir / "config", rust_rns_port)
     logs = root / "logs"
