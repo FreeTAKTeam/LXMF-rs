@@ -24,9 +24,24 @@ impl TransportHandler {
         message: TxMessage,
         handoff: impl FnOnce(&TxDispatchTrace),
     ) -> TxDispatchTrace {
+        self.send_tracked(message, None, handoff).await
+    }
+
+    /// `first_sent_at` marks a second broadcast; see
+    /// `InterfaceManager::set_skip_repeat_announces`.
+    pub(super) async fn send_announce(&self, message: TxMessage, first_sent_at: Option<Instant>) {
+        self.send_tracked(message, first_sent_at, |_| {}).await;
+    }
+
+    async fn send_tracked(
+        &self,
+        message: TxMessage,
+        first_sent_at: Option<Instant>,
+        handoff: impl FnOnce(&TxDispatchTrace),
+    ) -> TxDispatchTrace {
         let packet = message.packet.clone();
         self.packet_cache.lock().await.track_packet(&packet);
-        let dispatch = self.dispatch_observed(message, handoff).await;
+        let dispatch = self.dispatch_observed(message, first_sent_at, handoff).await;
         self.remember_dispatched_outbound_packet(
             &mut *self.packet_cache.lock().await,
             &packet,
@@ -42,12 +57,13 @@ impl TransportHandler {
         message: TxMessage,
     ) -> TxDispatchTrace {
         self.packet_cache.lock().await.track_packet(&message.packet);
-        self.dispatch_observed(message, |_| {}).await
+        self.dispatch_observed(message, None, |_| {}).await
     }
 
     async fn dispatch_observed(
         &self,
         message: TxMessage,
+        first_sent_at: Option<Instant>,
         handoff: impl FnOnce(&TxDispatchTrace),
     ) -> TxDispatchTrace {
         let packet = message.packet.clone();
@@ -59,7 +75,11 @@ impl TransportHandler {
             let local_destination = self.single_in_destinations.contains_key(&packet.destination);
             let policy =
                 AnnounceBroadcastPolicy::for_next_hop(&mgr, next_hop_iface, local_destination);
-            let dispatch = mgr.send_with_announce_policy(message, Some(policy)).await;
+            let dispatch = if let Some(first_sent_at) = first_sent_at {
+                mgr.send_repeat_announce(message, policy, first_sent_at).await
+            } else {
+                mgr.send_with_announce_policy(message, Some(policy)).await
+            };
             handoff(&dispatch);
             if dispatch.sent_ifaces > 0 || dispatch.queued_ifaces > 0 {
                 self.note_link_packet_sent(&packet).await;

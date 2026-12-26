@@ -233,6 +233,20 @@ impl InterfaceManager {
         updated
     }
 
+    /// Stop sending this interface the second copy of each announce.
+    ///
+    /// Python repeats an announce after five seconds unless it hears a
+    /// neighbour pass it on, which covers loss on a shared medium. A client
+    /// on its own TCP stream already has the first copy, and an end device
+    /// never passes it on, so it would get every announce twice. Announces
+    /// first sent before this call are still repeated: a client that has just
+    /// reconnected missed that copy.
+    pub(crate) fn set_skip_repeat_announces(&mut self, address: AddressHash) {
+        if let Some(iface) = self.ifaces.iter_mut().find(|iface| iface.address == address) {
+            iface.skip_repeat_announces_since = Some(Instant::now());
+        }
+    }
+
     /// Also reaches the virtual children that copied this config when they were
     /// registered. Announce policy is read off whichever interface the path
     /// table recorded as the next hop, and for a discovered peer that is the

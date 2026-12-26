@@ -128,3 +128,6 @@ mod routed_link_wait;
 
 #[path = "tests/interface_stamp_costs.rs"]
 mod interface_stamp_costs;
+
+#[path = "tests/repeat_announces.rs"]
+mod repeat_announces;
