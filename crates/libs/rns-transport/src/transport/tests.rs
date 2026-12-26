@@ -117,6 +117,8 @@ mod shared_child_destination_proof;
 #[path = "tests/shared_child_data_return.rs"]
 mod shared_child_data_return;
 
+#[path = "tests/path_answer_delay.rs"]
+mod path_answer_delay;
 #[path = "tests/recursive_prs.rs"]
 mod recursive_prs;
 #[path = "tests/routed_link_wait.rs"]

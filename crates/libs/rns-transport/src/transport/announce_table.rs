@@ -17,6 +17,7 @@ pub(super) const PATH_RESPONSE_ROAMING_GRACE: Duration = Duration::from_millis(1
 mod cache;
 use cache::AnnounceCache;
 pub(crate) use cache::{load_disk_path_responses, CachedAnnounceSource};
+mod responses;
 
 #[derive(Clone)]
 pub struct AnnounceEntry {
@@ -83,6 +84,7 @@ pub struct AnnounceTable {
     map: BTreeMap<AddressHash, AnnounceEntry>,
     responses: BTreeMap<AddressHash, AnnounceEntry>,
     disk_responses: BTreeMap<AddressHash, DiskPathResponse>,
+    response_queued: Arc<tokio::sync::Notify>,
     cache: AnnounceCache,
     /// Storage root whose `cache/announces` holds every `Disk` cache entry.
     storage_root: Option<PathBuf>,
@@ -95,6 +97,7 @@ impl AnnounceTable {
             map: BTreeMap::new(),
             responses: BTreeMap::new(),
             disk_responses: BTreeMap::new(),
+            response_queued: Arc::default(),
             cache: AnnounceCache::new(cache_capacity),
             storage_root: None,
             retry_limit,
@@ -180,6 +183,7 @@ impl AnnounceTable {
         Arc::make_mut(&mut response.packet).context = PacketContext::PathResponse;
 
         self.responses.insert(destination, response);
+        self.response_queued.notify_one();
     }
 
     pub fn add_response(
@@ -217,11 +221,12 @@ impl AnnounceTable {
                 true
             }
             Some(CachedAnnounceSource::Disk(packet_hash)) => {
-                // The retransmit tick reads the file outside the handler lock.
+                // The response worker reads the file outside the handler lock.
                 let timeout = Instant::now() + PATH_RESPONSE_GRACE + extra_grace;
                 let packet_hash = *packet_hash;
                 let response = DiskPathResponse { packet_hash, to_iface, hops, timeout };
                 self.disk_responses.insert(destination, response);
+                self.response_queued.notify_one();
                 true
             }
             None => false,
@@ -396,7 +401,6 @@ impl AnnounceTable {
     ) -> Vec<TxMessage> {
         let mut messages = vec![];
         let mut completed = vec![];
-        let mut completed_responses = vec![];
 
         for (destination, ref mut entry) in &mut self.map {
             if self.responses.contains_key(destination) {
@@ -422,22 +426,7 @@ impl AnnounceTable {
 
         let n_announces = messages.len();
 
-        for (destination, ref mut entry) in &mut self.responses {
-            if entry.retries > self.retry_limit {
-                completed_responses.push(*destination);
-                continue;
-            }
-            if now < entry.timeout {
-                continue;
-            }
-            if let Some(message) = entry.retransmit_at(transport_id, now) {
-                messages.push(message);
-                if entry.retries > self.retry_limit {
-                    completed_responses.push(*destination);
-                }
-            }
-        }
-
+        messages.extend(self.drain_due_responses_at(transport_id, now));
         let n_responses = messages.len() - n_announces;
 
         if !(messages.is_empty() && completed.is_empty()) {
@@ -453,10 +442,6 @@ impl AnnounceTable {
             if let Some(announce) = self.map.remove(&destination) {
                 self.cache.insert(destination, announce);
             }
-        }
-
-        for destination in completed_responses {
-            self.responses.remove(&destination);
         }
 
         messages

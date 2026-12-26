@@ -153,6 +153,32 @@ properties. RDO Draft 0.4 at `fb8e5d8`. The first run was the last one and had
 the machine to itself. The others shared it with up to three more runs, so their
 times are rough.
 
+### With path answers sent on time
+
+26 December 2026, the same kind of VM. A relay that knows a path waits 400 ms, so
+that nodes nearer to the object can answer first. The answer then left at the next
+tick of a timer that ran once a second; now it leaves when the 400 ms are over.
+That was the slow end of the lookups:
+
+| Resolve, ms | p50 | p95 | p99 | max |
+|---|---|---|---|---|
+| All checks, before | 2.5 | 991 | 1,154 | 1,225 |
+| All checks, now | 2.6 | 405 | 405 | 406 |
+| `--quick --only 1 --rtt 60`, before | 65 | 981 | 1,002 | 1,032 |
+| `--quick --only 1 --rtt 60`, now | 65 | 467 | 468 | 468 |
+| `relay-near` stock RNS 1.6.2, `--only 1,2,3`, now | 9.4 | 415 | 422 | 443 |
+| `relay-far` stock RNS 1.6.2, `--only 1,2,3`, now | 9.4 | 991 | 1,035 | 1,180 |
+
+- All checks pass before and after: 69 of 69. With a stock relay the checks of the
+  table pass, 12 of 12.
+- A stock relay checks its answers once a second too, so behind one that knows the
+  path the slow end stays. The runs with a stock relay had `--limits open`,
+  `--stamps default`, `--python-cost 8`, `--mine-stamps 9` and `--settle 55`.
+- "Needed a second request" counts lookups of 2 seconds or more, whatever the
+  cause. When `relay-far` was stopped for 3.3 seconds in the middle, all 16 lookups
+  under way took 3.2 to 3.3 seconds. So a pause of the connection shows up as
+  `--parallel` slow lookups.
+
 ### With #884
 
 #884 makes relays queue lookups that are over their announce budget, and give up on
@@ -205,8 +231,8 @@ lines less.
   stock `relay-near`, 38 of 40 with a stock `relay-far`. The cause is the same.
   Every object of a restarted Twin has a path of its own, so the first Link to
   each one can fail, also after another object of that Twin was found again.
-- A relay that already knows a path takes up to one second to answer, which is
-  the resolve p99. With `--no-offers` no relay knows any path: 1,200 of 1,200, p99
+- A relay that already knew a path answered up to 1.4 seconds after the request,
+  which is the resolve p99. With `--no-offers` no relay knows any path: 1,200 of 1,200, p99
   2.9 ms.
 - 64 lookups at once with the default limits: 1,112 of 1,200 found in 40 seconds
   each. `relay-near` sent 6,154 copies where 32,295 were due.

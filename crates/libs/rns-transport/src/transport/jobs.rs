@@ -130,6 +130,8 @@ async fn next_link_check_delay(handler_arc: &Arc<Mutex<TransportHandler>>) -> Du
 
 #[path = "jobs_parts/path_request_release.rs"]
 mod path_request_release;
+#[path = "jobs_parts/path_response_release.rs"]
+mod path_response_release;
 
 #[path = "jobs_parts/link_maintenance.rs"]
 mod link_maintenance;
@@ -336,6 +338,12 @@ pub(super) async fn manage_transport(
             path_request_release::release_path_requests(iface_manager, cancel.clone()),
         );
     }
+    spawn_named_worker(
+        &mut workers,
+        &mut worker_names,
+        "path-response-release",
+        path_response_release::release_path_responses(handler_arc.clone(), cancel.clone()),
+    );
 
     {
         let handler = handler_arc.clone();

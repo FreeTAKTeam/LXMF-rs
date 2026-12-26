@@ -36,13 +36,13 @@ async fn known_remote_path_request_sends_path_response_context() {
     let transport = Transport::new(config);
     let handler = transport.get_handler();
 
-    let (learned_iface, requesting_iface) = {
+    let (learned_iface, mut requester) = {
         let manager = transport.iface_manager();
         let mut manager = manager.lock().await;
         let learned_iface = *manager.new_channel(16).address();
-        let requesting_iface = *manager.new_channel(16).address();
-        (learned_iface, requesting_iface)
+        (learned_iface, manager.new_channel(16))
     };
+    let requesting_iface = *requester.address();
 
     let remote_identity = PrivateIdentity::new_from_rand(OsRng);
     let mut remote_destination =
@@ -70,16 +70,10 @@ async fn known_remote_path_request_sends_path_response_context() {
         handle_path_request(&path_request, &mut guard, requesting_iface).await;
     }
 
-    tokio::time::sleep(Duration::from_millis(450)).await;
-
-    let messages = {
-        let mut guard = handler.lock().await;
-        let transport_id = *guard.config.identity.address_hash();
-        guard.announce_table.drain_retransmissions(&transport_id)
-    };
-
-    assert_eq!(messages.len(), 1);
-    let sent = &messages[0];
+    let sent = timeout(Duration::from_secs(5), requester.tx_channel.recv())
+        .await
+        .expect("answer in time")
+        .expect("open interface");
     assert!(
         matches!(sent.tx_type, TxMessageType::Direct(iface) if iface == requesting_iface),
         "known remote path responses should be direct to the requester"
@@ -88,10 +82,6 @@ async fn known_remote_path_request_sends_path_response_context() {
     assert_eq!(sent.packet.context, PacketContext::PathResponse);
     assert_eq!(sent.packet.header.hops, 2);
     assert_eq!(sent.packet.data.as_slice(), cached_data.as_slice());
-    assert!(
-        !matches!(sent.tx_type, TxMessageType::Broadcast(Some(iface)) if iface == learned_iface),
-        "path response must not rebroadcast on the learned-path ingress iface"
-    );
 }
 
 #[tokio::test]
@@ -102,13 +92,13 @@ async fn path_response_holds_due_ordinary_announce_until_response_served() {
     let transport = Transport::new(config);
     let handler = transport.get_handler();
 
-    let (learned_iface, requesting_iface) = {
+    let (learned_iface, mut requester) = {
         let manager = transport.iface_manager();
         let mut manager = manager.lock().await;
         let learned_iface = *manager.new_channel(16).address();
-        let requesting_iface = *manager.new_channel(16).address();
-        (learned_iface, requesting_iface)
+        (learned_iface, manager.new_channel(16))
     };
+    let requesting_iface = *requester.address();
 
     let remote_identity = PrivateIdentity::new_from_rand(OsRng);
     let mut remote_destination =
@@ -136,37 +126,27 @@ async fn path_response_holds_due_ordinary_announce_until_response_served() {
         handle_path_request(&path_request, &mut guard, requesting_iface).await;
     }
 
-    tokio::time::sleep(Duration::from_millis(650)).await;
+    let mut sent = Vec::new();
+    for _ in 0..2 {
+        let message = timeout(Duration::from_secs(5), requester.tx_channel.recv())
+            .await
+            .expect("packet in time")
+            .expect("open interface");
+        assert_eq!(message.packet.destination, destination);
+        assert_eq!(message.packet.data.as_slice(), cached_data.as_slice());
+        sent.push(message);
+    }
 
-    let first = {
-        let mut guard = handler.lock().await;
-        let transport_id = *guard.config.identity.address_hash();
-        guard.announce_table.drain_retransmissions(&transport_id)
-    };
-
-    assert_eq!(first.len(), 1);
     assert!(
-        matches!(first[0].tx_type, TxMessageType::Direct(iface) if iface == requesting_iface),
+        matches!(sent[0].tx_type, TxMessageType::Direct(iface) if iface == requesting_iface),
         "known path responses should be served before a due ordinary announce"
     );
-    assert_eq!(first[0].packet.destination, destination);
-    assert_eq!(first[0].packet.context, PacketContext::PathResponse);
-    assert_eq!(first[0].packet.data.as_slice(), cached_data.as_slice());
-
-    let second = {
-        let mut guard = handler.lock().await;
-        let transport_id = *guard.config.identity.address_hash();
-        guard.announce_table.drain_retransmissions(&transport_id)
-    };
-
-    assert_eq!(second.len(), 1);
+    assert_eq!(sent[0].packet.context, PacketContext::PathResponse);
     assert!(
-        matches!(second[0].tx_type, TxMessageType::Broadcast(Some(iface)) if iface == learned_iface),
+        matches!(sent[1].tx_type, TxMessageType::Broadcast(Some(iface)) if iface == learned_iface),
         "the held ordinary announce should rebroadcast after the path response"
     );
-    assert_eq!(second[0].packet.destination, destination);
-    assert_eq!(second[0].packet.context, PacketContext::None);
-    assert_eq!(second[0].packet.data.as_slice(), cached_data.as_slice());
+    assert_eq!(sent[1].packet.context, PacketContext::None);
 }
 
 #[tokio::test]
@@ -430,14 +410,8 @@ async fn reticulum_path_table_persistence_restores_route_and_identity_from_cache
         let mut guard = restored_handler.lock().await;
         handle_path_request(&path_request, &mut guard, requesting_iface).await;
     }
-    // A restored announce lives on disk; the retransmit tick reads it back.
-    announce_retransmit_tick(&restored_handler, Instant::now()).await;
-
-    let guard = restored_handler.lock().await;
-    let response = guard
-        .announce_table
-        .pending_response_for_destination(&destination)
-        .expect("restored cached announce should answer known-path requests");
+    // A restored announce lives on disk until the response worker reads it.
+    let response = scheduled_path_response(&restored_handler, &destination).await.expect("restored cached announce should answer known-path requests");
     assert_eq!(response.response_to_iface, Some(requesting_iface));
     assert_eq!(response.packet.context, PacketContext::PathResponse);
 }
@@ -810,14 +784,8 @@ async fn reticulum_tunnel_table_persistence_restores_tunnel_paths_after_reappear
         let mut guard = restored_handler.lock().await;
         handle_path_request(&path_request, &mut guard, requesting_iface).await;
     }
-    // A restored announce lives on disk; the retransmit tick reads it back.
-    announce_retransmit_tick(&restored_handler, Instant::now()).await;
-
-    let guard = restored_handler.lock().await;
-    let response = guard
-        .announce_table
-        .pending_response_for_destination(&destination)
-        .expect("restored tunnel cached announce should answer known-path requests");
+    // A restored announce lives on disk until the response worker reads it.
+    let response = scheduled_path_response(&restored_handler, &destination).await.expect("restored tunnel cached announce should answer known-path requests");
     assert_eq!(response.response_to_iface, Some(requesting_iface));
     assert_eq!(response.packet.context, PacketContext::PathResponse);
 }
@@ -902,4 +870,28 @@ async fn reticulum_tunnel_table_restore_skips_expired_python_tunnel_paths() {
         restored.destination_identity(&destination).await.is_none(),
         "expired Python tunnel path must not restore cached identity material"
     );
+}
+
+/// Wait until the response worker has read the announce for `destination` back
+/// from disk, and return the answer that then waits for its time.
+async fn scheduled_path_response(
+    handler: &Arc<Mutex<TransportHandler>>,
+    destination: &AddressHash,
+) -> Option<super::announce_table::AnnounceEntry> {
+    timeout(Duration::from_secs(5), async {
+        loop {
+            let response = handler
+                .lock()
+                .await
+                .announce_table
+                .pending_response_for_destination(destination)
+                .cloned();
+            if let Some(response) = response {
+                return response;
+            }
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+    })
+    .await
+    .ok()
 }

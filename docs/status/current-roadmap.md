@@ -4151,6 +4151,25 @@ handed to a shared instance, whose distance is unknown, still waits 600 seconds.
 Known limit, as upstream: each destination has a path of its own, so the first
 Link to each destination of a restarted node can still time out.
 
+## Path answers sent when they are due (2026-12-26)
+
+A relay that knows the path to a destination waits 400 ms before it answers a
+path request, and 1.9 seconds for a requester on a roaming interface, so that
+better placed nodes can answer first. Those waits are Python's
+`PATH_REQUEST_GRACE` and `PATH_REQUEST_RG` and have not changed. The answer then
+waited for the next announce tick, which comes once a second. RNS 1.6.2 checks
+once a second too. A worker now sends each answer when its wait ends, so an
+answer takes 400 ms instead of up to 1.4 seconds.
+
+An announce that a save has moved to disk is read back right after the request,
+in batches of 32. It was read at the announce tick, at most 32 a second, so a
+burst of requests after a restart could wait much longer. Ordinary announces keep
+their schedule.
+
+Known limit: a stock Python relay still answers at its next check. Python also
+skips the wait for a requester or a destination that is a local client of the
+relay; Rust waits 400 ms for them as well.
+
 ## TCP_NODELAY on plain TCP (#861, 2026-12-23)
 
 `TcpClient` and the streams a `TcpServer` accepts now disable Nagle's
