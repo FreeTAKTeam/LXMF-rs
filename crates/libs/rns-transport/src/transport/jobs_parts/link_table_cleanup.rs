@@ -58,6 +58,7 @@ async fn run_link_table_cleanup(
             _ = cancel.cancelled() => break,
             _ = time::sleep(INTERVAL_LINKS_CHECK) => {
                 handle_link_table_cleanup(handler.lock().await).await;
+                handler.lock().await.search_again_for_held_link_requests().await;
             }
         }
     }

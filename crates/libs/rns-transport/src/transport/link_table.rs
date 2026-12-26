@@ -5,6 +5,8 @@ use crate::destination::link::LinkId;
 use crate::hash::AddressHash;
 use crate::packet::Packet;
 
+pub(super) mod held;
+
 /// How long a Link request handed to a shared instance waits for its proof: the
 /// distance beyond it is unknown.
 pub(super) const UNKNOWN_DISTANCE_PROOF_WAIT_SECS: u64 = 600;
@@ -53,11 +55,12 @@ pub struct LinkTable {
     entries: HashMap<LinkId, LinkEntry>,
     proof_timeout: Duration,
     idle_timeout: Duration,
+    pub(super) held: held::HeldLinkRequests,
 }
 
 impl LinkTable {
     pub fn new(proof_timeout: Duration, idle_timeout: Duration) -> Self {
-        Self { entries: HashMap::new(), proof_timeout, idle_timeout }
+        Self { entries: HashMap::new(), proof_timeout, idle_timeout, held: Default::default() }
     }
 
     pub fn len(&self) -> usize {
