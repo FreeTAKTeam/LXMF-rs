@@ -27,6 +27,9 @@ pub struct AnnounceEntry {
     pub retries: u8,
     pub hops: u8,
     pub response_to_iface: Option<AddressHash>,
+    /// This packet was already broadcast once. `retries` cannot tell: a local
+    /// client's announce starts at the retry limit before its first send.
+    pub sent: bool,
 }
 
 impl AnnounceEntry {
@@ -115,6 +118,7 @@ impl AnnounceTable {
             retries: 0,
             hops,
             response_to_iface: None,
+            sent: false,
         };
 
         self.map.insert(destination, entry);
@@ -137,6 +141,7 @@ impl AnnounceTable {
             retries: self.retry_limit,
             hops: announce.header.hops,
             response_to_iface: None,
+            sent: false,
         };
 
         self.map.insert(destination, entry);
@@ -162,6 +167,7 @@ impl AnnounceTable {
             Arc::make_mut(&mut queued.packet).context = context;
             queued.hops = announce.header.hops;
             queued.received_from = received_from;
+            queued.sent = false;
             return;
         }
 
@@ -216,6 +222,7 @@ impl AnnounceTable {
                     retries: 0,
                     hops,
                     response_to_iface: None,
+                    sent: false,
                 };
                 self.do_add_response(entry, destination, to_iface, hops, extra_grace);
                 true
@@ -255,6 +262,7 @@ impl AnnounceTable {
             retries: self.retry_limit,
             hops: response.hops,
             response_to_iface: Some(response.to_iface),
+            sent: false,
         };
         // A response queued from memory while the file was read is newer.
         self.responses.entry(destination).or_insert(entry);
@@ -392,13 +400,17 @@ impl AnnounceTable {
     #[cfg(test)]
     pub(super) fn drain_retransmissions(&mut self, transport_id: &AddressHash) -> Vec<TxMessage> {
         self.drain_retransmissions_at(transport_id, Instant::now())
+            .into_iter()
+            .map(|(message, _)| message)
+            .collect()
     }
 
+    /// Due messages, each with whether it repeats an earlier broadcast.
     pub(super) fn drain_retransmissions_at(
         &mut self,
         transport_id: &AddressHash,
         now: Instant,
-    ) -> Vec<TxMessage> {
+    ) -> Vec<(TxMessage, bool)> {
         let mut messages = vec![];
         let mut completed = vec![];
 
@@ -417,7 +429,7 @@ impl AnnounceTable {
             }
 
             if let Some(message) = entry.retransmit_at(transport_id, now) {
-                messages.push(message);
+                messages.push((message, core::mem::replace(&mut entry.sent, true)));
                 if entry.retries > self.retry_limit {
                     completed.push(*destination);
                 }
@@ -426,7 +438,8 @@ impl AnnounceTable {
 
         let n_announces = messages.len();
 
-        messages.extend(self.drain_due_responses_at(transport_id, now));
+        let responses = self.drain_due_responses_at(transport_id, now);
+        messages.extend(responses.into_iter().map(|message| (message, false)));
         let n_responses = messages.len() - n_announces;
 
         if !(messages.is_empty() && completed.is_empty()) {

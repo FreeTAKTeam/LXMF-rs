@@ -93,7 +93,8 @@ impl InterfaceManager {
         allowed_modes: Option<&[InterfaceMode]>,
         lifetime: Duration,
     ) -> TxDispatchTrace {
-        self.send_with_options(message, None, true, true, allowed_modes, Some(lifetime)).await
+        self.send_with_options(message, None, false, true, true, allowed_modes, Some(lifetime))
+            .await
     }
 
     pub(super) fn queue_path_request(

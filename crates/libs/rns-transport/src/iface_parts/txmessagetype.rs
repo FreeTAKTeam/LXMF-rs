@@ -364,6 +364,7 @@ struct LocalInterface {
     ifac_default_size_bytes: usize,
     inherit_ifac: bool,
     is_shared_instance: bool,
+    skip_repeat_announces: bool,
     outgoing_pr_history: VecDeque<Instant>,
     traffic: InterfaceTraffic,
 }

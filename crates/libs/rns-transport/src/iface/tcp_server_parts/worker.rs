@@ -156,6 +156,9 @@ impl TcpServer {
                                         );
                                     continue;
                                 };
+                                if !plaintext_shared_clients {
+                                    iface_manager.set_skip_repeat_announces(child_iface);
+                                }
                                 runtime_status
                                     .lock()
                                     .expect("tcp server runtime status mutex poisoned")
