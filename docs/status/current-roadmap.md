@@ -4223,3 +4223,23 @@ went from 49 to 67 MiB/s. With compression it stays at 8 to 10 MiB/s, bounded by
 one bz2 stream per transfer. Mixed-peer Resource tests pass
 locally against Python RNS 1.6.2 with its stamp enforcement switched off, and
 split `rncp` transfers in both directions with it on.
+
+## Link requests held for a restarted destination (#889, 2026-12-26)
+
+A relay that gets a Link request addressed to it, but has no path or one that
+ends at a closed connection, now holds the request for up to 6 seconds and asks
+for a new path, again every 2 seconds. It sends the request on as soon as the
+path is there. Before, the request was lost, and other relays dropped its
+repeats as duplicates, so the client waited about 30 seconds for its Link to
+time out, once for every destination of the node that restarted.
+
+Python drops such a request, so this goes further than the reference. The wire
+format is unchanged. A relay holds at most 1,024 requests, searches only for
+interfaces whose path requests it would relay too, and stays within the announce
+budget. It can't help while the old connection still looks open, or behind a
+stock relay next to the destination: the old timeouts apply there.
+
+In the RDO network test on loopback, with Fabric relays, all 400 objects of a
+restarted node are found again in 1.1 to 1.7 seconds (34 before), also with 50 ms
+of round trip or default stamps. The first is found within 2.6 seconds, also when
+the node is still starting.

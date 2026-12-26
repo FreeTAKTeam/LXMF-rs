@@ -324,6 +324,7 @@ async fn process_announce<'a>(
                 })
                 .await;
         }
+        super::link_table::held::forward_held_link_requests(&mut handler, &dest_hash).await;
     }
 
     log::debug!(

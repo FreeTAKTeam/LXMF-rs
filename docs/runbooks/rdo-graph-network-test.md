@@ -192,9 +192,12 @@ an unanswered Link request after 6 seconds per hop. Here with three Twins:
 | `relay-far` stock RNS 1.6.2, limits open, 3 runs | 68 of 68 | 8.8 / 1,400 | 5.3 / 14 | 6.8 / 19 | 10 / 64 | 2.1 |
 | `relay-near` stock, default limits, `--quick --pace 500` | 47 of 49 | 9.2 / 1,270 | 2.0 / 3.8 | 2.3 / 7.7 | 2.5 / 31 | 2.0 |
 
-- All 400 objects of a restarted Twin are found again within 33 seconds, asked for
-  at once. Most of that is the client waiting for its first Link: each object has a
-  path of its own, so the first Link to each still fails once.
+- All 400 objects of a restarted Twin are found again within 2 seconds, asked for
+  at once, and the first one within 3. It was 34 and 32 before #889, because the
+  first Link to each object failed. `relay-far` now holds a Link request whose
+  path ended at the old connection and asks for a new path. It can't see that a
+  node is gone while its connection looks open, as on radio or after a power cut:
+  there it still takes about 30 seconds.
 - 64 lookups at once with the default limits, `--no-offers`: 1,200 of 1,200 found,
   p99 170 ms, instead of 1,112. No relay dropped one.
 - **Behind a stock `relay-far` a restarted Twin can take one more try:** 62 seconds

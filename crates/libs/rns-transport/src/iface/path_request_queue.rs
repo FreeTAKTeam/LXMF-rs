@@ -130,6 +130,17 @@ impl InterfaceManager {
         }
     }
 
+    /// Whether a lookup of `destination` has yet to leave on some interface.
+    pub(crate) fn path_request_waits(&self, destination: &AddressHash) -> bool {
+        self.ifaces
+            .iter()
+            .flat_map(|iface| &iface.path_request_queue.requesters)
+            .flat_map(|(_, waiting)| waiting)
+            .any(|request| {
+                requested_destination(&request.message.packet) == Some(destination.as_slice())
+            })
+    }
+
     /// Notified when a lookup starts to wait for an interface's budget.
     pub(crate) fn path_request_queued(&self) -> Arc<tokio::sync::Notify> {
         self.path_request_queued.clone()

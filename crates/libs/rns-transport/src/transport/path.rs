@@ -385,7 +385,7 @@ pub(super) async fn handle_link_request_as_intermediate<'a>(
     next_hop: AddressHash,
     next_hop_iface: AddressHash,
     packet: &Packet,
-    mut handler: MutexGuard<'a, TransportHandler>,
+    handler: &mut MutexGuard<'a, TransportHandler>,
 ) {
     let from_local_client =
         handler.iface_manager.lock().await.is_local_client_interface(&received_from);
@@ -408,7 +408,7 @@ pub(super) async fn handle_link_request_as_intermediate<'a>(
         packet
     );
     let mut packet = packet.clone();
-    clamp_forwarded_link_request_mtu(&mut packet, &handler, received_from, next_hop_iface).await;
+    clamp_forwarded_link_request_mtu(&mut packet, handler, received_from, next_hop_iface).await;
     let remaining_hops = handler.path_table.hops_to(&packet.destination);
     handler.link_table.add(
         &packet,
@@ -427,7 +427,7 @@ pub(super) async fn handle_link_request_as_intermediate<'a>(
         );
     }
 
-    send_to_next_hop_with_policy(&packet, &handler, None, from_local_client).await;
+    send_to_next_hop_with_policy(&packet, handler, None, from_local_client).await;
 }
 
 async fn clamp_forwarded_link_request_mtu<'a>(
@@ -476,16 +476,18 @@ pub(super) async fn handle_link_request<'a>(
             handler.config.name,
             packet.destination
         );
-    } else if let Some(entry) = handler.path_table.next_hop_full(&packet.destination) {
+    } else if let Some((next_hop, next_iface)) = handler.live_next_hop(&packet.destination).await {
         log::trace!(
             "tp({}): handle link request for remote destination {}",
             handler.config.name,
             packet.destination
         );
 
-        let (next_hop, next_iface) = entry;
-        handle_link_request_as_intermediate(iface, next_hop, next_iface, packet, handler).await;
-    } else if !handle_unknown_owner_local_link_request(packet, iface, &mut handler).await {
+        handle_link_request_as_intermediate(iface, next_hop, next_iface, packet, &mut handler)
+            .await;
+    } else if !handle_unknown_owner_local_link_request(packet, iface, &mut handler).await
+        && !handler.hold_link_request(packet, iface).await
+    {
         log::trace!(
             "tp({}): dropping link request to unknown destination {}",
             handler.config.name,
