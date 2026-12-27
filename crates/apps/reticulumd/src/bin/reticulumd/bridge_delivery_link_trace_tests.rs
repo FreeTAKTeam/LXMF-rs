@@ -77,14 +77,56 @@ async fn retained_owner_consumes_all_pinned_python_link_trace_rows() {
     for case in cases {
         eprintln!("reference owner case {}", case["name"]);
         let mut harness = Harness::new(case).await;
+        // A refused send leaves the reference in SENDING for good. Rust returns the message to
+        // OUTBOUND, so the two agree on all else until the replacement Link is active.
+        let refused = case["send_effect"] == "none";
         for (index, row) in case["rows"].as_array().expect("rows").iter().enumerate() {
-            harness.apply(case, row, index).await;
-            assertions::assert_row(&mut harness, case, row, index).await;
+            if refused && row["event"]["activate"] == true {
+                break;
+            }
+            let mut row = row.clone();
+            if refused {
+                assert_eq!(row["state"], "sending", "pinned reference stall");
+                row["state"] = "outbound".into();
+            }
+            harness.apply(case, &row, index).await;
+            assertions::assert_row(&mut harness, case, &row, index).await;
             rows += 1;
         }
         harness.shutdown().await;
     }
-    assert_eq!(rows, 263, "every covered snapshot was consumed");
+    assert_eq!(rows, 259, "every snapshot but the four after a refused send was consumed");
+}
+
+/// The recipient's connection is gone while its Link still looks active, then it returns.
+#[tokio::test(start_paused = true)]
+async fn a_message_refused_by_a_lost_interface_goes_out_on_the_next_link() {
+    let fixture: Value = serde_json::from_str(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../libs/test-support/fixtures/lxmf_1_2_0_link_traces.json"
+    )))
+    .expect("oracle");
+    for name in ["direct_packet_no_receipt", "propagated_packet_no_receipt"] {
+        let cases = fixture["cases"].as_array().expect("cases");
+        let mut case = cases.iter().find(|case| case["name"] == name).expect("case").clone();
+        // No injected fault: the real transport refuses the packet.
+        case["send_effect"] = "receipt".into();
+        let mut harness = Harness::new(&case).await;
+        harness.wire.replace_interface().await;
+        for (index, row) in case["rows"].as_array().expect("rows").iter().enumerate() {
+            if row["event"]["activate"] == true {
+                assert_eq!(harness.wire.packet_handoffs, 0, "{name}: refused");
+            }
+            harness.apply(&case, row, index).await;
+        }
+        assert_eq!(harness.wire.packet_handoffs, 1, "{name}: sent once on the next Link");
+        assert_eq!(harness.wire.received, [harness.messages[0].expected.clone()], "{name}");
+        harness.wire.prove(0).await;
+        harness.start_receipts();
+        harness.turn(0).await;
+        assert!(harness.packet_tokens()[0].is_proved(), "{name}: recipient proof");
+        harness.shutdown().await;
+    }
 }
 
 impl Harness {

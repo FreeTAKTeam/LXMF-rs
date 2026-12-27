@@ -72,6 +72,8 @@ Preserve these observed distinctions in the implementation and its tests:
   SENDING in this pin. External closure without a timeout/resource callback also
   leaves SENDING after replacement. Do not silently treat these distinct cases
   as identical or claim an invented recovery policy is reference behavior.
+  Rust policy since December 2026: a refused packet (no receipt) returns the
+  message to OUTBOUND, because nothing left the node. The reference stalls here.
 - Invoking proof callbacks directly after cancellation or completion can invoke
   callbacks/change Python state again. These injected callbacks do not prove real
   Transport delivers them. Rust's existing durable terminal monotonicity and one
