@@ -229,29 +229,7 @@ async fn self_selected_propagation_node_stores_locally_without_link_activation()
             })),
         })
         .expect("enable propagation");
-    let app_data = rmp_serde::to_vec_named(&rmpv::Value::Array(vec![
-        rmpv::Value::Boolean(false),
-        rmpv::Value::from(1_700_000_803i64),
-        rmpv::Value::Boolean(true),
-        rmpv::Value::from(256),
-        rmpv::Value::from(2048),
-        rmpv::Value::Array(vec![rmpv::Value::from(1), rmpv::Value::from(0), rmpv::Value::from(0)]),
-        rmpv::Value::Map(Vec::new()),
-    ]))
-    .expect("encode app data");
-    daemon
-        .handle_rpc(RpcRequest {
-            id: 802,
-            method: "announce_received".to_string(),
-            params: Some(json!({
-                "peer": local_propagation_hash,
-                "timestamp": 1_700_000_803i64,
-                "app_data_hex": hex::encode(app_data),
-                "aspect": "lxmf.propagation",
-                "hops": 0,
-            })),
-        })
-        .expect("local propagation announce");
+    // No announce of its own node: a daemon never receives one.
     daemon
         .handle_rpc(RpcRequest {
             id: 803,

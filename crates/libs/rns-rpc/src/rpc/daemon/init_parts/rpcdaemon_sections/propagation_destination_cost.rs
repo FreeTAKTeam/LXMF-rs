@@ -26,6 +26,17 @@ impl RpcDaemon {
         let Some(peer) = selected else {
             return (None, None, "unavailable");
         };
+        // A daemon never receives its own announce, so its own node's cost comes
+        // from its configuration, rounded up as in that announce.
+        if self.local_propagation_hash().is_some_and(|own| own.eq_ignore_ascii_case(&peer)) {
+            let cost = self
+                .propagation_state
+                .lock()
+                .expect("propagation mutex poisoned")
+                .target_cost
+                .ceil();
+            return (Some(peer), Some(cost), "local_node");
+        }
         let cost = match self.peers.lock() {
             Ok(guard) => {
                 guard

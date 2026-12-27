@@ -189,6 +189,30 @@ fn outbound_propagation_cost_accepts_destination_hash_alias() {
 }
 
 #[test]
+fn outbound_propagation_cost_of_the_own_node_is_its_configured_cost() {
+    let daemon = RpcDaemon::test_instance();
+    let own_node = "99887766554433221100ffeeddccbbaa";
+    daemon.set_propagation_destination_hash(Some(own_node.to_string()));
+    daemon
+        .handle_rpc(rpc_request(
+            99,
+            "propagation_enable",
+            json!({ "enabled": true, "target_cost": 22.5, "stamp_cost_flexibility": 3.0 }),
+        ))
+        .expect("enable propagation");
+    daemon
+        .handle_rpc(rpc_request(100, "set_outbound_propagation_node", json!({ "peer": own_node })))
+        .expect("select own propagation node");
+
+    // No announce: a daemon never receives its own.
+    let (peer, cost, source) = daemon.outbound_propagation_cost_lookup(None);
+
+    assert_eq!(peer.as_deref(), Some(own_node));
+    assert_eq!(cost, Some(23));
+    assert_eq!(source, "local_node");
+}
+
+#[test]
 fn outbound_propagation_cost_reports_unavailable_without_silent_default() {
     let daemon = RpcDaemon::test_instance();
     let missing_peer = "11223344556677889900aabbccddeeff";
