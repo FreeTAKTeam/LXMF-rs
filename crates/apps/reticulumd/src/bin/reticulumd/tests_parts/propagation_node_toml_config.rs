@@ -50,3 +50,18 @@ storage_maintenance_interval_secs = 300
     assert_eq!(propagation.max_propagation_peers, Some(512));
     assert_eq!(propagation.storage_maintenance_interval_secs, Some(300));
 }
+
+#[test]
+fn propagation_stamp_cost_is_zero_by_default_and_as_configured_otherwise() {
+    let cost = |toml: &str| {
+        let config = reticulum_daemon::config::DaemonConfig::from_toml(toml).expect("parse");
+        crate::bootstrap::resolve_propagation_node_config(Some(&config)).announce_config.stamp_cost
+    };
+    let zero = rns_rpc::PropagationCost::ZERO;
+    assert_eq!(cost("[propagation_node]\nenabled = true"), zero);
+    assert_eq!(cost("[propagation_node]\nstamp_cost = 0"), zero);
+    assert_eq!(
+        cost("[propagation_node]\nstamp_cost = 8"),
+        rns_rpc::PropagationCost::from_integer(8)
+    );
+}
