@@ -223,7 +223,7 @@ async fn self_selected_propagation_node_stores_locally_without_link_activation()
             method: "propagation_enable".to_string(),
             params: Some(json!({
                 "enabled": true,
-                "target_cost": 1,
+                "target_cost": 0,
                 "stamp_cost_flexibility": 0,
                 "autopeer": true,
             })),
