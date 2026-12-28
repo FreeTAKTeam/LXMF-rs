@@ -341,11 +341,11 @@ fn crash_after_commit_child() {
             payload: serde_json::json!({"lxmf_hex":"1234","propagation":null}),
         })
         .unwrap();
-    std::fs::write(
-        std::path::PathBuf::from(&path).with_extension("ready"),
-        serde_json::to_vec(&receipt).unwrap(),
-    )
-    .unwrap();
+    // Renamed into place, so the parent never reads a file that is still empty.
+    let path = std::path::PathBuf::from(&path);
+    let written = path.with_extension("written");
+    std::fs::write(&written, serde_json::to_vec(&receipt).unwrap()).unwrap();
+    std::fs::rename(&written, path.with_extension("ready")).unwrap();
     loop {
         std::thread::sleep(std::time::Duration::from_secs(1));
     }
