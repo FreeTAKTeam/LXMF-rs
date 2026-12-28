@@ -58,6 +58,17 @@ no daemon, LXMF, RCH or REM code. Only the optional `rns` feature pulls in
 | `inbox` | Answers Offers on `rpp.receive`; the sender must be the independently resolved owner. |
 | `store` | `ChunkStore` / `PackageSource` traits; `FsStore` (atomic writes, re-verification on open, atomic promotion) and `DirSource`. |
 
+RC1 asks for `issued ≤ now`. The publisher and the inbox also accept a request
+issued up to 60 seconds ahead of their own clock (`MAX_CLOCK_SKEW_SECS`), because
+a phone's clock is rarely exact. This is a deliberate difference from RC1; the
+wire format is unchanged. After a restart, a publisher still refuses requests
+issued before it started, as RC1 asks, so a client whose clock is a few seconds
+behind waits for those seconds.
+
+A refused pull ends with `RppError::Rejected`. The wire status REJECTED carries no
+reason, so the client can only suggest checking the clocks; the publisher logs
+the times of an expired request.
+
 The caller supplies the verified RDO owner binding, a clock (`now`), local
 policy (`Policy` closure) and the transport.
 

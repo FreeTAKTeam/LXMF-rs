@@ -24,6 +24,9 @@ pub enum RppError {
     Expired,
     #[error("invalid chunk selection")]
     InvalidSelection,
+    /// The answer REJECTED. The wire gives no reason; an expired request is one.
+    #[error("the publisher rejected the request; check that both clocks are right")]
+    Rejected,
     #[error("size or count limit exceeded")]
     LimitExceeded,
     #[error("chunk or bundle digest mismatch")]

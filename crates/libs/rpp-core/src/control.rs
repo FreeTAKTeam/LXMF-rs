@@ -8,6 +8,8 @@ use crate::selection::Selection;
 
 pub const MAX_CONTROL: usize = 4096;
 pub const MAX_LIFETIME_SECS: u64 = 300;
+/// How far ahead of ours a requester's clock may be.
+pub const MAX_CLOCK_SKEW_SECS: u64 = 60;
 pub const MAX_CAPABILITY: usize = 256;
 pub const MAX_BUNDLE_BYTES: u64 = 4 * 1024 * 1024;
 pub const MAX_WINDOW: u64 = 8;
@@ -109,9 +111,13 @@ pub struct Header {
 }
 
 impl Header {
-    /// `issued ≤ now < expires`.
+    /// `issued ≤ now + MAX_CLOCK_SKEW_SECS` and `now < expires`.
+    ///
+    /// RC1 asks for `issued ≤ now`, which refuses every request of a phone whose
+    /// clock is a second ahead. Replay records last until `expires`, so an early
+    /// request can't run twice, unless the publisher restarts in between.
     pub fn check_time(&self, now: u64) -> Result<()> {
-        if self.issued <= now && now < self.expires {
+        if self.issued <= now.saturating_add(MAX_CLOCK_SKEW_SECS) && now < self.expires {
             Ok(())
         } else {
             Err(RppError::Expired)
