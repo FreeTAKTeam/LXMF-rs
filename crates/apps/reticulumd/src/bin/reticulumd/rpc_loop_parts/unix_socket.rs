@@ -1,5 +1,32 @@
 const RPC_UNIX_SOCKET_MODE: u32 = 0o600;
 const RPC_UNIX_STAGING_DIR_MODE: u32 = 0o700;
+const RPC_UNIX_STAGING_SOCKET_NAME: &str = "s";
+const RPC_UNIX_STAGING_ATTEMPTS: u64 = 128;
+/// Size of `sockaddr_un.sun_path`. A socket path must be shorter, to leave room for the NUL.
+const RPC_UNIX_SOCKET_PATH_LIMIT: usize =
+    if cfg!(any(target_os = "linux", target_os = "android")) { 108 } else { 104 };
+
+/// Reports a socket path that cannot be bound, before the daemon starts.
+pub(super) fn check_rpc_unix_socket_path_length(path: &Path) -> io::Result<()> {
+    let parent = path.parent().unwrap_or_else(|| Path::new("."));
+    // The last attempt has the longest ID, so every retry fits as well.
+    let staging_path = rpc_unix_staging_dir(parent, RPC_UNIX_STAGING_ATTEMPTS - 1)
+        .join(RPC_UNIX_STAGING_SOCKET_NAME);
+    // The hard link would publish a longer path, but no client could connect to it.
+    let longest = path.as_os_str().len().max(staging_path.as_os_str().len());
+    if longest < RPC_UNIX_SOCKET_PATH_LIMIT {
+        return Ok(());
+    }
+    Err(io::Error::new(
+        io::ErrorKind::InvalidInput,
+        format!(
+            "rpc unix socket path {} is too long: it needs {longest} bytes with its private \
+             staging path, and the limit is {}",
+            path.display(),
+            RPC_UNIX_SOCKET_PATH_LIMIT - 1
+        ),
+    ))
+}
 
 fn bind_private_rpc_unix_listener(path: &Path) -> io::Result<UnixListener> {
     bind_private_rpc_unix_listener_with_pre_publish(path, |_| Ok(()))
@@ -13,11 +40,14 @@ fn bind_private_rpc_unix_listener_with_pre_publish(
 
     prepare_rpc_unix_socket_path(path)?;
     let parent = path.parent().unwrap_or_else(|| Path::new("."));
-    let file_name = path.file_name().ok_or_else(|| {
-        io::Error::new(io::ErrorKind::InvalidInput, "rpc unix socket path has no file name")
-    })?;
-    let staging_dir = create_private_rpc_unix_staging_dir(parent, file_name)?;
-    let staging_path = staging_dir.join("socket");
+    if path.file_name().is_none() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "rpc unix socket path has no file name",
+        ));
+    }
+    let staging_dir = create_private_rpc_unix_staging_dir(parent)?;
+    let staging_path = staging_dir.join(RPC_UNIX_STAGING_SOCKET_NAME);
 
     let result = (|| {
         let listener = UnixListener::bind(&staging_path)?;
@@ -48,22 +78,20 @@ fn bind_private_rpc_unix_listener_with_pre_publish(
     result
 }
 
-fn create_private_rpc_unix_staging_dir(
-    parent: &Path,
-    file_name: &std::ffi::OsStr,
-) -> io::Result<PathBuf> {
+/// Kept short, because the staging path has the same length limit as the requested one.
+fn rpc_unix_staging_dir(parent: &Path, id: u64) -> PathBuf {
+    parent.join(format!(".{}-{id}", std::process::id()))
+}
+
+fn create_private_rpc_unix_staging_dir(parent: &Path) -> io::Result<PathBuf> {
     use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
     use std::sync::atomic::{AtomicU64, Ordering};
 
     static NEXT_STAGING_ID: AtomicU64 = AtomicU64::new(0);
 
-    for _ in 0..128 {
+    for _ in 0..RPC_UNIX_STAGING_ATTEMPTS {
         let id = NEXT_STAGING_ID.fetch_add(1, Ordering::Relaxed);
-        let staging_dir = parent.join(format!(
-            ".{}.rpc-stage-{}-{id}",
-            file_name.to_string_lossy(),
-            std::process::id()
-        ));
+        let staging_dir = rpc_unix_staging_dir(parent, id);
         let mut builder = std::fs::DirBuilder::new();
         builder.mode(RPC_UNIX_STAGING_DIR_MODE);
         match builder.create(&staging_dir) {
