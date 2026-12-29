@@ -165,18 +165,19 @@ async fn lora_stream_drops_the_signal_stats_ahead_of_a_rejected_data_frame() {
     let mut malformed = [0x00; 24];
     malformed[0] = 0x40;
     let malformed = encode_ifac(&ifac_state, &malformed).expect("authenticate short frame");
+    // With the quality of the last accepted frame, which a frame without an SNR keeps.
     let rejected = [
-        ("wrong IFAC key", frame(&wrong_key, &packet(0x70))),
-        ("malformed packet", encode_data_frame(&malformed)),
+        ("wrong IFAC key", frame(&wrong_key, &packet(0x70)), None),
+        ("malformed packet", encode_data_frame(&malformed), Some(73.7)),
     ];
 
     let mut id = 0x71;
-    for (reason, rejected) in rejected {
+    for (reason, rejected, last_quality) in rejected {
         for (fresh, expected) in [
             (vec![], None),
             (
                 encode_command_frame(CMD_STAT_RSSI, &[100]),
-                Some(PacketSignal { rssi: Some(-57.0), snr: None, q: None }),
+                Some(PacketSignal { rssi: Some(-57.0), snr: None, q: last_quality }),
             ),
             (
                 encode_command_frame(CMD_STAT_SNR, &[4]),

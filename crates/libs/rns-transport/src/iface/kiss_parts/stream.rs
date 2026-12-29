@@ -23,6 +23,7 @@ pub async fn run_kiss_stream_with_ifac<IO>(
     let mut activity_tick = tokio::time::interval(Duration::from_millis(80));
     activity_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     let mut last_read_at = Instant::now();
+    let mut accepted_quality = None;
     let mut management_frame_rx = options.management_frame_rx.take();
 
     update_kiss_status(&options, |status| {
@@ -196,6 +197,9 @@ pub async fn run_kiss_stream_with_ifac<IO>(
                                                     rnode.radio.lock().expect("lora interface mutex poisoned").take_packet_signal()
                                                 });
                                                 let Some(payload) = options.payload_adapter.inbound(&payload) else {
+                                                    if let (Some(rnode), Some(_)) = (&options.rnode_signal, signal) {
+                                                        rnode.radio.lock().expect("lora interface mutex poisoned").restore_signal_quality(accepted_quality);
+                                                    }
                                                     update_kiss_status(&options, |status| {
                                                         status.ax25_drops =
                                                             status.ax25_drops.saturating_add(1);
@@ -207,6 +211,7 @@ pub async fn run_kiss_stream_with_ifac<IO>(
                                                 match decode_packet_ifac(&ifac_state, &payload) {
                                                     Ok(packet) => {
                                                     if let (Some(rnode), Some(signal)) = (&options.rnode_signal, signal) {
+                                                        accepted_quality = signal.q;
                                                         rnode.cache.record(packet.hash(), signal);
                                                     }
                                                     match rx_channel
@@ -235,6 +240,9 @@ pub async fn run_kiss_stream_with_ifac<IO>(
                                                     }
                                                     }
                                                     Err(error) => {
+                                                        if let (Some(rnode), Some(_)) = (&options.rnode_signal, signal) {
+                                                            rnode.radio.lock().expect("lora interface mutex poisoned").restore_signal_quality(accepted_quality);
+                                                        }
                                                         if is_ifac_violation(&error) {
                                                             record_ifac_violation(&ifac_violations, &error);
                                                         }
