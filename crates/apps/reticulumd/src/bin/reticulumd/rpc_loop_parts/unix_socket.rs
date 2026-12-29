@@ -1,6 +1,7 @@
 const RPC_UNIX_SOCKET_MODE: u32 = 0o600;
 const RPC_UNIX_STAGING_DIR_MODE: u32 = 0o700;
 const RPC_UNIX_STAGING_SOCKET_NAME: &str = "s";
+const RPC_UNIX_STAGING_ATTEMPTS: u64 = 128;
 /// Size of `sockaddr_un.sun_path`. A socket path must be shorter, to leave room for the NUL.
 const RPC_UNIX_SOCKET_PATH_LIMIT: usize =
     if cfg!(any(target_os = "linux", target_os = "android")) { 108 } else { 104 };
@@ -8,7 +9,9 @@ const RPC_UNIX_SOCKET_PATH_LIMIT: usize =
 /// Reports a socket path that cannot be bound, before the daemon starts.
 pub(super) fn check_rpc_unix_socket_path_length(path: &Path) -> io::Result<()> {
     let parent = path.parent().unwrap_or_else(|| Path::new("."));
-    let staging_path = rpc_unix_staging_dir(parent, 0).join(RPC_UNIX_STAGING_SOCKET_NAME);
+    // The last attempt has the longest ID, so every retry fits as well.
+    let staging_path = rpc_unix_staging_dir(parent, RPC_UNIX_STAGING_ATTEMPTS - 1)
+        .join(RPC_UNIX_STAGING_SOCKET_NAME);
     // The hard link would publish a longer path, but no client could connect to it.
     let longest = path.as_os_str().len().max(staging_path.as_os_str().len());
     if longest < RPC_UNIX_SOCKET_PATH_LIMIT {
@@ -86,7 +89,7 @@ fn create_private_rpc_unix_staging_dir(parent: &Path) -> io::Result<PathBuf> {
 
     static NEXT_STAGING_ID: AtomicU64 = AtomicU64::new(0);
 
-    for _ in 0..128 {
+    for _ in 0..RPC_UNIX_STAGING_ATTEMPTS {
         let id = NEXT_STAGING_ID.fetch_add(1, Ordering::Relaxed);
         let staging_dir = rpc_unix_staging_dir(parent, id);
         let mut builder = std::fs::DirBuilder::new();

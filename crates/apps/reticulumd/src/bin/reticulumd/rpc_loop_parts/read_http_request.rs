@@ -342,6 +342,22 @@ mod rpc_loop_tests {
 
     #[cfg(unix)]
     #[test]
+    fn rpc_unix_socket_path_length_check_leaves_room_for_staging_retries() {
+        let staging_len = |parent: &Path, id| {
+            rpc_unix_staging_dir(parent, id).join(RPC_UNIX_STAGING_SOCKET_NAME).as_os_str().len()
+        };
+        let base_len = staging_len(Path::new("/tmp/"), 0);
+        let parent = Path::new("/tmp")
+            .join("p".repeat(RPC_UNIX_SOCKET_PATH_LIMIT - 1 - base_len - "/".len()));
+        assert_eq!(staging_len(&parent, 0), RPC_UNIX_SOCKET_PATH_LIMIT - 1);
+        assert_eq!(staging_len(&parent, 10), RPC_UNIX_SOCKET_PATH_LIMIT);
+
+        check_rpc_unix_socket_path_length(&parent.join("s"))
+            .expect_err("a retry would not fit the limit");
+    }
+
+    #[cfg(unix)]
+    #[test]
     fn rpc_unix_socket_is_private_at_creation_under_permissive_umask() {
         const CHILD_MARKER: &str = "RETICULUMD_RPC_UMASK_TEST_CHILD";
 
