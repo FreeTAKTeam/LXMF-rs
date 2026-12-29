@@ -7,7 +7,7 @@ documents.
 
 <!-- release:docs-map:start -->
 <!-- Generated from docs/releases/release-record.toml by tools/scripts/release_docs.py; edit the record, not this section. -->
-The latest release is [v0.22.0](release-notes-v0.22.0.md), published 2026-12-28, with Rust 1.89 as its minimum. [Getting started](getting-started.md) has the installation path.
+The latest release is [v0.23.0](release-notes-v0.23.0.md), published 2026-12-29, with Rust 1.89 as its minimum. [Getting started](getting-started.md) has the installation path.
 <!-- release:docs-map:end -->
 
 Guides describe the maintained source; versioned release notes and evidence
