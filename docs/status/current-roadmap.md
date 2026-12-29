@@ -2,12 +2,20 @@
 
 <!-- release:status:start -->
 <!-- Generated from docs/releases/release-record.toml by tools/scripts/release_docs.py; edit the record, not this section. -->
-The latest release is Fabric v0.21.0, published 2026-12-26; all 22 public packages are published on crates.io at `0.21.0`. It requires Rust 1.89 or newer. It fixes a security problem on closed Links, makes relays find destinations faster and sends TCP server clients each relayed announce once, without claiming full parity with RNS 1.6.2 or LXMF 1.3.2. See the [v0.21.0 release notes](../release-notes-v0.21.0.md) and the [release page](https://github.com/FreeTAKTeam/LXMF-rs/releases/tag/v0.21.0) for downloads and qualification limits.
+The latest release is Fabric v0.23.0, published 2026-12-29; all 22 public packages are published on crates.io at `0.23.0`. It requires Rust 1.89 or newer. It accepts RPP requests from a clock that is up to 60 seconds ahead and reports a refused download as refused, without claiming full parity with RNS 1.6.2 or LXMF 1.3.2. See the [v0.23.0 release notes](../release-notes-v0.23.0.md) and the [release page](https://github.com/FreeTAKTeam/LXMF-rs/releases/tag/v0.23.0) for downloads and qualification limits.
 
-`main` carries changes merged after v0.21.0; they are unreleased until the next version. Source builds of `main` require Rust 1.89 or newer; use the `v0.21.0` tag to reproduce published artifacts.
+`main` carries changes merged after v0.23.0; they are unreleased until the next version. Source builds of `main` require Rust 1.89 or newer; use the `v0.23.0` tag to reproduce published artifacts.
 
 The canonical release reference remains Python Reticulum 1.5.2 at `ea98db4f53dcf0defc0e71a16e60d28b1229c4e6`, with Python LXMF 0.9.6 at `727830cefda83d9c6e3982b48675425f3f988f9c`. `main` also runs against Python Reticulum 1.6.2 at `88bbf939a8e2a3b61f2504d011cfd685c9de290c` and Python LXMF 1.3.2 at `15ca16fc37e7992cbc6c18cc936479befebad91c` for stamp and tunnel-synthesis cases (#818); this does not claim full parity with those versions.
 <!-- release:status:end -->
+
+The 2026-12-28 Fabric v0.22.0 release sends a refused message again on the next
+Link and sets the default stamp cost of a `reticulumd` propagation node to 0;
+see the [v0.22.0 release notes](../release-notes-v0.22.0.md).
+
+The 2026-12-26 Fabric v0.21.0 release fixes a security problem on closed Links
+and makes relays find destinations faster; see the
+[v0.21.0 release notes](../release-notes-v0.21.0.md).
 
 The 2026-12-23 Fabric v0.20.0 release adds the network stamps of RNS 1.6.2 and
 the stamp and cost rules of LXMF 1.3.2; see the

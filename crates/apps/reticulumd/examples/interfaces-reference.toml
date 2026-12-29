@@ -34,7 +34,7 @@
 # peer_announce_interval_secs = 300
 # transfer_limit_kb = 256
 # sync_limit_kb = 10240
-# stamp_cost = 16
+# stamp_cost = 0
 # stamp_cost_flexibility = 3
 # peering_cost = 18
 

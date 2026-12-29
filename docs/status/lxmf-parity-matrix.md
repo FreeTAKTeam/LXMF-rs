@@ -144,9 +144,12 @@ native packet-bridge integration tests also pass.
 
 The 47 controlled Python Link/Resource scenarios (263 snapshots) include shared
 Links, method-specific outcomes, closure budgets and creator-bound signals. The
-Rust row adapter passes all snapshots through the production admitted owner with
+Rust row adapter passes 259 of the snapshots through the production admitted owner with
 controlled measurement/turn inputs, native proofs and durable completion. Reference missing-receipt/external-close SENDING
-stalls are characterized behavior, not successful recovery. Late-proof retention,
+stalls are characterized behavior, not successful recovery. Rust departs from the
+missing-receipt stall: a packet the interface refused never left the node, so the
+message returns to OUTBOUND and goes out on the next Link. The other four snapshots
+follow that refused send on its replacement Link. Late-proof retention,
 monotonic committed terminals and the signal decoder depth budget are explicit
 Rust differences. A canonical public SDK/ZeroMQ client now survives two real
 missing-peer send failures and external notification error/panic, then delivers

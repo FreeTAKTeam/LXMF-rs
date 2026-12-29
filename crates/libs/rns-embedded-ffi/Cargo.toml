@@ -1,6 +1,6 @@
 [package]
 name = "rns-embedded-ffi"
-version = "0.21.0"
+version = "0.23.0"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -15,8 +15,8 @@ crate-type = ["rlib", "staticlib", "cdylib"]
 # Every build without `std` needs these; Cargo cannot make a dependency conditional on a missing feature.
 critical-section = "1.2"
 embedded-alloc = { version = "0.6", default-features = false, features = ["llff"] }
-rns-embedded-core = { path = "../rns-embedded-core", version = "0.21.0", default-features = false, features = ["alloc"] }
-rns-embedded-runtime = { path = "../rns-embedded-runtime", version = "0.21.0", default-features = false, features = ["alloc"] }
+rns-embedded-core = { path = "../rns-embedded-core", version = "0.23.0", default-features = false, features = ["alloc"] }
+rns-embedded-runtime = { path = "../rns-embedded-runtime", version = "0.23.0", default-features = false, features = ["alloc"] }
 
 [features]
 default = ["std"]

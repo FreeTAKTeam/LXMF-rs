@@ -332,6 +332,8 @@ async fn run_inner(
                     drop(permits);
                     metrics.record_waiting_for_peer(peer);
                     match result {
+                        // Nothing left this node, so unlike LXMF the next Link sends it again.
+                        Ok(Some(Transfer::NoReceipt { link })) => teardown(task, &link).await,
                         Ok(Some(next)) => {
                             if let Transfer::Resource { registration_error: Some(error), .. } =
                                 &next
@@ -348,9 +350,6 @@ async fn run_inner(
                                 )
                                 .await;
                                 return;
-                            }
-                            if let Transfer::NoReceipt { link } = &next {
-                                teardown(task, link).await;
                             }
                             *transfer = Some(next);
                             sending = true;

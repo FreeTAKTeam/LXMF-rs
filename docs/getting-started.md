@@ -9,29 +9,29 @@ an application.
 
 <!-- release:install:start -->
 <!-- Generated from docs/releases/release-record.toml by tools/scripts/release_docs.py; edit the record, not this section. -->
-The latest release is [v0.21.0](https://github.com/FreeTAKTeam/LXMF-rs/releases/tag/v0.21.0), published 2026-12-26. Download the asset for your platform and `SHA256SUMS.txt` from the release page, and verify the checksum before extracting or installing it.
+The latest release is [v0.23.0](https://github.com/FreeTAKTeam/LXMF-rs/releases/tag/v0.23.0), published 2026-12-29. Download the asset for your platform and `SHA256SUMS.txt` from the release page, and verify the checksum before extracting or installing it.
 
 | Platform | Archive | Packages |
 | --- | --- | --- |
-| Linux x86_64 (musl) | [`fabric_0.21.0_linux-x86_64.tar.gz`](https://github.com/FreeTAKTeam/LXMF-rs/releases/download/v0.21.0/fabric_0.21.0_linux-x86_64.tar.gz) | [`fabric_0.21.0_amd64.deb`](https://github.com/FreeTAKTeam/LXMF-rs/releases/download/v0.21.0/fabric_0.21.0_amd64.deb), [`fabric_0.21.0_amd64.rpm`](https://github.com/FreeTAKTeam/LXMF-rs/releases/download/v0.21.0/fabric_0.21.0_amd64.rpm) |
-| Linux aarch64 (musl) | [`fabric_0.21.0_linux-aarch64.tar.gz`](https://github.com/FreeTAKTeam/LXMF-rs/releases/download/v0.21.0/fabric_0.21.0_linux-aarch64.tar.gz) | [`fabric_0.21.0_arm64.deb`](https://github.com/FreeTAKTeam/LXMF-rs/releases/download/v0.21.0/fabric_0.21.0_arm64.deb), [`fabric_0.21.0_arm64.rpm`](https://github.com/FreeTAKTeam/LXMF-rs/releases/download/v0.21.0/fabric_0.21.0_arm64.rpm) |
-| Linux armv7 (musleabihf) | [`fabric_0.21.0_linux-armv7.tar.gz`](https://github.com/FreeTAKTeam/LXMF-rs/releases/download/v0.21.0/fabric_0.21.0_linux-armv7.tar.gz) | [`fabric_0.21.0_armhf.deb`](https://github.com/FreeTAKTeam/LXMF-rs/releases/download/v0.21.0/fabric_0.21.0_armhf.deb), [`fabric_0.21.0_armhf.rpm`](https://github.com/FreeTAKTeam/LXMF-rs/releases/download/v0.21.0/fabric_0.21.0_armhf.rpm) |
-| Windows x86_64 | [`fabric_0.21.0_windows-x86_64.zip`](https://github.com/FreeTAKTeam/LXMF-rs/releases/download/v0.21.0/fabric_0.21.0_windows-x86_64.zip) | [`fabric_0.21.0_x64.msi`](https://github.com/FreeTAKTeam/LXMF-rs/releases/download/v0.21.0/fabric_0.21.0_x64.msi) |
-| macOS x86_64 | [`fabric_0.21.0_macos-x86_64.tar.gz`](https://github.com/FreeTAKTeam/LXMF-rs/releases/download/v0.21.0/fabric_0.21.0_macos-x86_64.tar.gz) | - |
-| macOS aarch64 | [`fabric_0.21.0_macos-aarch64.tar.gz`](https://github.com/FreeTAKTeam/LXMF-rs/releases/download/v0.21.0/fabric_0.21.0_macos-aarch64.tar.gz) | - |
-| macOS universal | [`fabric_0.21.0_macos-universal.tar.gz`](https://github.com/FreeTAKTeam/LXMF-rs/releases/download/v0.21.0/fabric_0.21.0_macos-universal.tar.gz) | - |
+| Linux x86_64 (musl) | [`fabric_0.23.0_linux-x86_64.tar.gz`](https://github.com/FreeTAKTeam/LXMF-rs/releases/download/v0.23.0/fabric_0.23.0_linux-x86_64.tar.gz) | [`fabric_0.23.0_amd64.deb`](https://github.com/FreeTAKTeam/LXMF-rs/releases/download/v0.23.0/fabric_0.23.0_amd64.deb), [`fabric_0.23.0_amd64.rpm`](https://github.com/FreeTAKTeam/LXMF-rs/releases/download/v0.23.0/fabric_0.23.0_amd64.rpm) |
+| Linux aarch64 (musl) | [`fabric_0.23.0_linux-aarch64.tar.gz`](https://github.com/FreeTAKTeam/LXMF-rs/releases/download/v0.23.0/fabric_0.23.0_linux-aarch64.tar.gz) | [`fabric_0.23.0_arm64.deb`](https://github.com/FreeTAKTeam/LXMF-rs/releases/download/v0.23.0/fabric_0.23.0_arm64.deb), [`fabric_0.23.0_arm64.rpm`](https://github.com/FreeTAKTeam/LXMF-rs/releases/download/v0.23.0/fabric_0.23.0_arm64.rpm) |
+| Linux armv7 (musleabihf) | [`fabric_0.23.0_linux-armv7.tar.gz`](https://github.com/FreeTAKTeam/LXMF-rs/releases/download/v0.23.0/fabric_0.23.0_linux-armv7.tar.gz) | [`fabric_0.23.0_armhf.deb`](https://github.com/FreeTAKTeam/LXMF-rs/releases/download/v0.23.0/fabric_0.23.0_armhf.deb), [`fabric_0.23.0_armhf.rpm`](https://github.com/FreeTAKTeam/LXMF-rs/releases/download/v0.23.0/fabric_0.23.0_armhf.rpm) |
+| Windows x86_64 | [`fabric_0.23.0_windows-x86_64.zip`](https://github.com/FreeTAKTeam/LXMF-rs/releases/download/v0.23.0/fabric_0.23.0_windows-x86_64.zip) | [`fabric_0.23.0_x64.msi`](https://github.com/FreeTAKTeam/LXMF-rs/releases/download/v0.23.0/fabric_0.23.0_x64.msi) |
+| macOS x86_64 | [`fabric_0.23.0_macos-x86_64.tar.gz`](https://github.com/FreeTAKTeam/LXMF-rs/releases/download/v0.23.0/fabric_0.23.0_macos-x86_64.tar.gz) | - |
+| macOS aarch64 | [`fabric_0.23.0_macos-aarch64.tar.gz`](https://github.com/FreeTAKTeam/LXMF-rs/releases/download/v0.23.0/fabric_0.23.0_macos-aarch64.tar.gz) | - |
+| macOS universal | [`fabric_0.23.0_macos-universal.tar.gz`](https://github.com/FreeTAKTeam/LXMF-rs/releases/download/v0.23.0/fabric_0.23.0_macos-universal.tar.gz) | - |
 
 On Linux x86-64:
 
 ```bash
-curl -fLO https://github.com/FreeTAKTeam/LXMF-rs/releases/download/v0.21.0/fabric_0.21.0_linux-x86_64.tar.gz
-curl -fLO https://github.com/FreeTAKTeam/LXMF-rs/releases/download/v0.21.0/SHA256SUMS.txt
+curl -fLO https://github.com/FreeTAKTeam/LXMF-rs/releases/download/v0.23.0/fabric_0.23.0_linux-x86_64.tar.gz
+curl -fLO https://github.com/FreeTAKTeam/LXMF-rs/releases/download/v0.23.0/SHA256SUMS.txt
 sha256sum --check --ignore-missing SHA256SUMS.txt
-mkdir fabric && tar -xzf fabric_0.21.0_linux-x86_64.tar.gz -C fabric && cd fabric
+mkdir fabric && tar -xzf fabric_0.23.0_linux-x86_64.tar.gz -C fabric && cd fabric
 ./bin/reticulumd --help
 ```
 
-The macOS archives are built by a separate workflow and can appear on the release page later than the other assets. On macOS, compare the archive's line in `SHA256SUMS-macos.txt` with `shasum -a 256 <archive>`. Release claims and evidence boundaries are in the [v0.21.0 release notes](release-notes-v0.21.0.md). The [latest release page](https://github.com/FreeTAKTeam/LXMF-rs/releases/latest) always points at the newest stable release.
+The macOS archives are built by a separate workflow and can appear on the release page later than the other assets. On macOS, compare the archive's line in `SHA256SUMS-macos.txt` with `shasum -a 256 <archive>`. Release claims and evidence boundaries are in the [v0.23.0 release notes](release-notes-v0.23.0.md). The [latest release page](https://github.com/FreeTAKTeam/LXMF-rs/releases/latest) always points at the newest stable release.
 <!-- release:install:end -->
 
 ## Build from source
@@ -68,7 +68,7 @@ cargo build --locked --release -p lxmf-cli -p reticulumd -p rns-tools
 
 <!-- release:source-pin:start -->
 <!-- Generated from docs/releases/release-record.toml by tools/scripts/release_docs.py; edit the record, not this section. -->
-The commands above build the current checkout. To reproduce v0.21.0, run `git switch --detach v0.21.0` in a clean checkout before building. Do not replace a checkout containing local work without preserving that work first.
+The commands above build the current checkout. To reproduce v0.23.0, run `git switch --detach v0.23.0` in a clean checkout before building. Do not replace a checkout containing local work without preserving that work first.
 <!-- release:source-pin:end -->
 
 ## Run locally
@@ -137,19 +137,19 @@ The umbrella crates provide the simplest dependency surface:
 
 ```toml
 [dependencies]
-lxmf = "0.21.0"
-reticulum-rs = "0.21.0"
+lxmf = "0.23.0"
+reticulum-rs = "0.23.0"
 ```
 
 Applications that need narrower features can depend on component crates:
 
 ```toml
 [dependencies]
-lxmf-sdk = "0.21.0"
-lxmf-wire = "0.21.0"
-reticulum-rs-core = "0.21.0"
-reticulum-rs-transport = "0.21.0"
-reticulum-rs-rpc = "0.21.0"
+lxmf-sdk = "0.23.0"
+lxmf-wire = "0.23.0"
+reticulum-rs-core = "0.23.0"
+reticulum-rs-transport = "0.23.0"
+reticulum-rs-rpc = "0.23.0"
 ```
 <!-- release:dependencies:end -->
 

@@ -85,6 +85,15 @@ impl Wire {
             .await
             .expect("native peer ingress");
     }
+    /// Drops the interface as a lost TCP connection does, and attaches the next one.
+    pub async fn replace_interface(&mut self) {
+        self.sending = self
+            .sender
+            .iface_manager()
+            .lock()
+            .await
+            .new_channel_with_role(4096, IfaceRole::Unicast);
+    }
     pub async fn set_path(&mut self, known: bool) {
         if known {
             let announce =

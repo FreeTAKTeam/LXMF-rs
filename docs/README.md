@@ -7,7 +7,7 @@ documents.
 
 <!-- release:docs-map:start -->
 <!-- Generated from docs/releases/release-record.toml by tools/scripts/release_docs.py; edit the record, not this section. -->
-The latest release is [v0.21.0](release-notes-v0.21.0.md), published 2026-12-26, with Rust 1.89 as its minimum. [Getting started](getting-started.md) has the installation path.
+The latest release is [v0.23.0](release-notes-v0.23.0.md), published 2026-12-29, with Rust 1.89 as its minimum. [Getting started](getting-started.md) has the installation path.
 <!-- release:docs-map:end -->
 
 Guides describe the maintained source; versioned release notes and evidence
@@ -126,6 +126,8 @@ Update these documents when their corresponding behavior changes:
 - [Release process](RELEASING.md)
 - [crates.io publication plan](runbooks/crates-io-publish-plan.md)
 - [Independent implementation evidence](interop/README.md)
+- [Mutation testing](runbooks/mutation-testing.md): weekly check of what the
+  protocol tests notice
 - [Checked-in performance methodology and v0.10.1 results](performance.md)
 - [Latest public performance dashboard](https://github.com/FreeTAKTeam/LXMF-rs/releases/latest/download/lxmf-rs-performance.html)
 - [Historical performance snapshot](PerformancesComparison.html)

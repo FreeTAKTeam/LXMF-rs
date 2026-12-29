@@ -134,7 +134,8 @@ pub struct PropagationNodeConfig {
     #[serde(default)]
     pub sync_limit_kb: Option<u32>,
     /// Propagation stamp target (LXMF `propagation_stamp_cost_target`).
-    /// Fractional, like LXMF 1.3.2's default 22.5; raised to 13.0.
+    /// May be fractional; 0, the default, asks senders for no work. LXMF's
+    /// own default is 22.5 and its minimum 13.0.
     #[serde(default)]
     pub stamp_cost: Option<lxmf_propagation::PropagationCost>,
     #[serde(default)]

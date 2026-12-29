@@ -1,0 +1,42 @@
+name: Bug report
+description: Something crashes, regresses or behaves differently from Python Reticulum or LXMF
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Fabric version or commit
+      placeholder: v0.23.0
+    validations:
+      required: true
+  - type: input
+    id: component
+    attributes:
+      label: Component
+      description: The binary or crate, if you know it
+      placeholder: reticulumd, lxmd, rnx, lxmf-sdk, reticulum-rs-transport
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How to reproduce it
+      description: Exact commands, configuration or a failing test. Remove keys and private addresses.
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Expected and actual behavior
+      description: Include the log around the failure, from a run with RUST_LOG=debug if you can.
+    validations:
+      required: true
+  - type: input
+    id: python
+    attributes:
+      label: What Python does
+      description: If it differs from Python, the RNS or LXMF version you compared, and a link to its code if you have one
+      placeholder: RNS 1.6.2 accepts the packet
+  - type: input
+    id: environment
+    attributes:
+      label: Operating system and interface
+      placeholder: Ubuntu 24.04, RNode over USB

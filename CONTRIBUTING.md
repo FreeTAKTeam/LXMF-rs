@@ -158,11 +158,36 @@ Before opening a PR, run the narrowest validation that proves your change.
 For contract, schema, or contributor-workflow changes, prefer `cargo xtask ci`
 or the specific `xtask` check that covers the affected area.
 
+Every change to `main` goes through a PR, the maintainers' own included. To
+merge, the branch has to be up to date and `CI required`, `HIL PR level` and
+`evidence (rns-rs)` have to pass; the
+[CI runbook](docs/runbooks/automatic-ci-and-protection.md) explains them. No
+approval is required. Reviews from anyone are welcome and are advice.
+
+GitHub holds the checks of a first-time contributor's PR until a maintainer
+starts them. You do not need to do anything.
+
+What makes a PR quick to accept:
+
+- One topic. Split a large change where its parts work on their own, and say in
+  the summary when it cannot be split. There is no size limit.
+- The issue it closes or relates to. A small fix does not need its own issue.
+- For a bug fix, a test that fails without it, or the reason there is none.
+- For protocol behavior, how it compares with Python Reticulum or LXMF, with
+  the version you compared. Say so when a difference is intended.
+- A title like `fix(rns-transport): handle zero-length packets`. PRs are
+  normally squashed, so the title becomes the commit message.
+
 If you touch docs:
 
 - remove or update stale links
 - keep docs consistent with the actual workspace layout
 - call out any intentionally retained historical docs in the PR summary
+
+## Issues
+
+Use the bug or feature form when it fits; a blank issue is fine otherwise. The
+most useful part of a bug report is a way to reproduce it.
 
 ## Security
 

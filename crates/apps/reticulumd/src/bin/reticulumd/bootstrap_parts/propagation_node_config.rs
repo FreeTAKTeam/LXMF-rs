@@ -17,20 +17,7 @@ pub(super) struct ResolvedPropagationNodeConfig {
     pub(super) storage_maintenance_interval_secs: u64,
 }
 
-/// `LXMRouter` raises a propagation stamp target below
-/// `PROPAGATION_COST_MIN` (13.0) to it, and so does this daemon.
-fn raise_to_min_target(cost: PropagationCost) -> PropagationCost {
-    if cost < PropagationCost::MIN_TARGET {
-        log::warn!(
-            "[daemon] propagation_node.stamp_cost {cost} is below the LXMF minimum of {}; using {}",
-            PropagationCost::MIN_TARGET,
-            PropagationCost::MIN_TARGET
-        );
-    }
-    cost.at_least(PropagationCost::MIN_TARGET)
-}
-
-fn resolve_propagation_node_config(
+pub(super) fn resolve_propagation_node_config(
     daemon_config: Option<&DaemonConfig>,
 ) -> ResolvedPropagationNodeConfig {
     let toml = daemon_config.and_then(|config| config.propagation_node.as_ref());
@@ -91,7 +78,6 @@ fn resolve_propagation_node_config(
                 .unwrap_or(defaults.sync_limit_kb),
             stamp_cost: toml
                 .and_then(|config| config.stamp_cost)
-                .map(raise_to_min_target)
                 .unwrap_or(defaults.stamp_cost),
             stamp_cost_flexibility: toml
                 .and_then(|config| config.stamp_cost_flexibility)
