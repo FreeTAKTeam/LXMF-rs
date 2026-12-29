@@ -1,22 +1,13 @@
-## Summary
+<!-- See CONTRIBUTING.md, "Pull Requests". CI runs the format, lint, test and security checks. -->
 
-Contributor guide: `CONTRIBUTING.md`
+## What and why
 
-## Type
-- [ ] breaking
-- [ ] refactor
-- [ ] reliability
-- [ ] chore/governance
+<!-- What changes, for whom, and the issue: "Closes #123" or "Related: #123". -->
 
-## Validation
-- [ ] `cargo fmt --all -- --check`
-- [ ] `cargo clippy --workspace --all-targets --all-features -- -D warnings`
-- [ ] `make test`
-- [ ] `make test-all` (optional compatibility pass)
-- [ ] `make test-full-targets` (optional full-target parity check)
-- [ ] `cargo doc --workspace --no-deps`
-- [ ] `cargo deny check`
-- [ ] `cargo audit`
+## How it was tested
+
+<!-- For a bug fix, name the test that fails without the change. Name what you could not test. -->
 
 ## Compatibility
-- [ ] Updated compatibility matrix / contract docs (if needed)
+
+<!-- Breaking changes and how to migrate; how it compares with Python Reticulum or LXMF. "None" is fine. -->
