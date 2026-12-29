@@ -1,0 +1,8 @@
+# Seeded target for `ci_mutation.py --self-test`; not a member of the Fabric workspace.
+[package]
+name = "fabric-mutation-fixture"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[workspace]
