@@ -2,25 +2,14 @@
 
 mod common;
 
+use std::sync::Arc;
+
 use common::*;
 use rdo_core::lookup::{announce_app_data, object_destination};
-use rdo_core::{OpResult, Owner, Policy, PublicIdentity, RdoError, Request, Revision, Status};
-use serde_json::Value as Json;
-
-/// "Both identified principals may read. Only editor may propose."
-struct FixturePolicy {
-    reader: PublicIdentity,
-    editor: PublicIdentity,
-}
-
-impl Policy for FixturePolicy {
-    fn may_read(&self, who: &PublicIdentity) -> bool {
-        *who == self.reader || *who == self.editor
-    }
-    fn may_propose(&self, who: &PublicIdentity) -> bool {
-        *who == self.editor
-    }
-}
+use rdo_core::{
+    Destination, OpResult, Owner, OwnerStore, Policy, PublicIdentity, RdoError, Request, Revision,
+    Status,
+};
 
 #[test]
 fn every_binding_reconstructs_its_destination_and_app_data() {
@@ -76,66 +65,25 @@ fn invalid_revision_is_refused() {
     assert_eq!(error, RdoError::InvalidSignature);
 }
 
-fn history(fixtures: &Json, head: &[u8]) -> Vec<Revision> {
-    let owner = owner(fixtures).public();
-    let mut chain = Vec::new();
-    for name in ["property_genesis", "property_successor"] {
-        let bytes = hex(&fixtures["revisions"][name]["cbor_hex"]);
-        chain.push(Revision::verify(&bytes, &owner).expect(name));
-        if chain.last().expect("pushed").id.as_slice() == head {
-            return chain;
-        }
-    }
-    panic!("initial head is not in the fixture chain");
-}
-
 #[test]
 fn owner_operations_match_every_case() {
-    let fixtures = fixtures();
-    let now = fixtures["fixture_time"].as_u64().expect("fixture time");
-    let policy = FixturePolicy {
-        reader: public(&fixtures, "reader_public_hex"),
-        editor: public(&fixtures, "editor_public_hex"),
-    };
-    let operations = fixtures["operations"].as_array().expect("operations");
-    let find = |name: &str| operations.iter().find(|op| op["case"] == name).expect("case");
-    let bindings = fixtures["bindings"].as_array().expect("bindings");
-    let property = bindings.iter().find(|b| b["label"] == "Property").expect("Property binding");
-    let link: [u8; 16] = fixed(hex(&property["destination_hex"]));
-    for case in operations {
-        let name = case["case"].as_str().expect("case name");
-        let principal = public(
-            &fixtures,
-            &format!("{}_public_hex", case["principal"].as_str().expect("principal")),
-        );
-        let mut start = hex(&case["initial_head_hex"]);
-        if let Some(prior) = case["prior_request"].as_str() {
-            start = hex(&find(prior)["initial_head_hex"]);
-        }
-        let mut owner = Owner::new(owner(&fixtures), history(&fixtures, &start)).expect(name);
-        assert_eq!(owner.object(), link, "{name}: operations target the Property object");
-        if let Some(prior) = case["prior_request"].as_str() {
-            let request = hex(&find(prior)["request"]["cbor_hex"]);
-            owner.handle(Some(&principal), &link, &request, now, &policy).expect("prior result");
-        }
-        let commits_before = owner.history().len();
-        let request = hex(&case["request"]["cbor_hex"]);
-        assert_eq!(Request::decode(&request).expect(name).encode(), request, "{name}: request");
-        let result = owner.handle(Some(&principal), &link, &request, now, &policy).expect(name);
-        assert_eq!(result, hex(&case["result"]["cbor_hex"]), "{name}: result bytes");
-        let expected_commits = case["new_commits"].as_u64().unwrap_or(0) as usize;
-        assert_eq!(owner.history().len() - commits_before, expected_commits, "{name}: commits");
-        assert_eq!(owner.head().id.to_vec(), head_after(case), "{name}: head");
-    }
+    operations_match_every_case(in_memory);
 }
 
-/// The head after this case: the new revision, or the named initial head.
-fn head_after(case: &Json) -> Vec<u8> {
-    let result = OpResult::decode(&hex(&case["result"]["cbor_hex"])).expect("result");
-    match (result.status, case["new_commits"].as_u64()) {
-        (Status::Applied, Some(1)) => result.version.expect("new head").to_vec(),
-        _ => hex(&case["initial_head_hex"]),
-    }
+#[cfg(feature = "sqlite")]
+#[test]
+fn owner_operations_match_every_case_in_sqlite() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    operations_match_every_case(in_sqlite(dir.path()));
+}
+
+fn operations_match_every_case(new_store: impl Fn(&str) -> Arc<dyn OwnerStore>) {
+    let fixtures = fixtures();
+    let create = |history, store| Owner::create(owner(&fixtures), history, store).expect("create");
+    let link: Destination = fixed(hex(&binding(&fixtures, "Property")["destination_hex"]));
+    let open = |store| Owner::open(owner(&fixtures), &link, store).expect("open");
+    let key = owner(&fixtures).public();
+    assert_eq!(check_operations(&fixtures, &key, new_store, create, open), 6);
 }
 
 #[test]
@@ -145,7 +93,9 @@ fn unidentified_undecodable_and_expired_requests() {
     let editor = public(&fixtures, "editor_public_hex");
     let policy = FixturePolicy { reader: editor, editor };
     let genesis = hex(&fixtures["revisions"]["property_genesis"]["revision_hash_hex"]);
-    let mut owner = Owner::new(owner(&fixtures), history(&fixtures, &genesis)).expect("owner");
+    let mut owner =
+        Owner::new(owner(&fixtures), history(&fixtures, &owner(&fixtures).public(), &genesis))
+            .expect("owner");
     let link = owner.object();
     let read = Request::read([7; 16], link, now + 60).encode();
     assert!(owner.handle(None, &link, &read, now, &policy).is_none(), "unidentified is dropped");
@@ -166,4 +116,49 @@ fn unidentified_undecodable_and_expired_requests() {
         OpResult::decode(&wrong_link.expect("result")).expect("result").status,
         Status::Rejected
     );
+}
+
+/// Per-object grants: each principal may read and change only the listed
+/// objects.
+struct Grants(Vec<(PublicIdentity, Destination)>);
+
+impl Policy for Grants {
+    fn may_read(&self, who: &PublicIdentity, object: &Destination) -> bool {
+        self.0.contains(&(*who, *object))
+    }
+    fn may_propose(&self, who: &PublicIdentity, object: &Destination) -> bool {
+        self.may_read(who, object)
+    }
+}
+
+#[test]
+fn policy_decides_for_the_object_the_link_reaches() {
+    let fixtures = fixtures();
+    let now = fixtures["fixture_time"].as_u64().expect("fixture time");
+    let editor = public(&fixtures, "editor_public_hex");
+    let reader = public(&fixtures, "reader_public_hex");
+    let genesis = hex(&fixtures["revisions"]["property_genesis"]["revision_hash_hex"]);
+    let mut owner =
+        Owner::new(owner(&fixtures), history(&fixtures, &owner(&fixtures).public(), &genesis))
+            .expect("owner");
+    let (object, other) = (owner.object(), [9; 16]);
+    let policy = Grants(vec![(editor, object), (reader, other)]);
+    let body = owner.head().body.clone().expect("body");
+    let mut status = |who: &PublicIdentity, request: Request| {
+        let result = owner.handle(Some(who), &object, &request.encode(), now, &policy);
+        let result = OpResult::decode(&result.expect("result")).expect("decodes");
+        assert_eq!(result.status == Status::Applied, result.value.is_some());
+        result.status
+    };
+    let expected = fixed(genesis);
+    assert_eq!(status(&editor, Request::read([1; 16], object, now + 60)), Status::Applied);
+    // The reader holds a grant, but for another object.
+    let read = Request::read([2; 16], object, now + 60);
+    assert_eq!(status(&reader, read), Status::NotAuthorized);
+    let propose = Request::propose([3; 16], object, expected, body, now + 60);
+    assert_eq!(status(&reader, propose), Status::NotAuthorized);
+    // Naming that other object on this Link neither works nor reveals the grant.
+    let named = Request::read([4; 16], other, now + 60);
+    assert_eq!(status(&reader, named), Status::NotAuthorized);
+    assert_eq!(status(&editor, Request::read([5; 16], other, now + 60)), Status::Rejected);
 }

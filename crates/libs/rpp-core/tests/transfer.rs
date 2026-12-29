@@ -4,7 +4,9 @@
 mod common;
 
 use common::*;
-use rpp_core::control::{Body, Control, OfferDecision, ReceiptStatus, RppResult, Status};
+use rpp_core::control::{
+    Body, Control, OfferDecision, ReceiptStatus, RppResult, Status, MAX_CLOCK_SKEW_SECS,
+};
 use rpp_core::identity::sha256;
 use rpp_core::inbox::answer_offer;
 use rpp_core::publication::Publication;
@@ -597,4 +599,59 @@ fn expired_unaccepted_plan_frees_the_window() {
     later.header.expires = NOW + 300;
     let served = publisher.handle(link, destination, Some(&me), &later.encode(), NOW + 200);
     assert_eq!(status(served), Status::Applied, "expired plan no longer blocks the Link");
+}
+
+/// A phone's clock is rarely exactly the publisher's.
+#[test]
+fn a_requester_clock_that_is_ahead_is_tolerated_up_to_the_limit() {
+    let setup = resume_setup();
+    let me = setup.recipient.public();
+    let mut publisher = publisher(&setup.manifest, MemorySource(setup.chunks.clone()));
+    let destination = setup.manifest.manifest.package_destination;
+    let mut ask = |ahead: u64| {
+        let dir = tempfile::tempdir().expect("test step");
+        let mut pull = pull(&setup, &me, dir.path(), 32);
+        let theirs = NOW + ahead;
+        let request = pull.next_requests(theirs).expect("test step").remove(0);
+        let served = publisher.handle([13; 16], destination, Some(&me), &request, NOW);
+        publisher.resource_concluded([13; 16]);
+        pull.on_response(&served.expect("served").response, theirs)
+    };
+    assert_eq!(ask(2), Ok(Vec::new()));
+    assert_eq!(ask(MAX_CLOCK_SKEW_SECS), Ok(Vec::new()));
+    assert_eq!(ask(MAX_CLOCK_SKEW_SECS + 1), Err(RppError::Rejected));
+}
+
+/// An early request stays recorded until it expires, so a copy of it only gets the first answer.
+#[test]
+fn an_early_request_runs_once_and_a_late_clock_waits_out_a_restart() {
+    let setup = resume_setup();
+    let me = setup.recipient.public();
+    let mut publisher = publisher(&setup.manifest, MemorySource(setup.chunks.clone()));
+    let destination = setup.manifest.manifest.package_destination;
+    let dir = tempfile::tempdir().expect("test step");
+    let mut pull = pull(&setup, &me, dir.path(), 32);
+    let mut request = |issued| pull.next_requests(issued).expect("test step").remove(0);
+    let mut serve = |request: &[u8], now| {
+        let served = publisher.handle([14; 16], destination, Some(&me), request, now);
+        served.expect("served")
+    };
+
+    let early = request(NOW + MAX_CLOCK_SKEW_SECS);
+    let first = serve(&early, NOW);
+    assert!(first.outbound.is_some());
+    let expires = Control::decode(&early).expect("control").header.expires;
+    let copy = serve(&early, expires - 1);
+    assert_eq!((copy.response, copy.outbound), (first.response, None));
+
+    // The publisher started at NOW and can't tell whether an older request already ran.
+    let status =
+        |served: rpp_core::Served| RppResult::decode(&served.response).expect("result").status;
+    let mut late = Control::decode(&early).expect("control");
+    late.header.request_id = [0x41; 16];
+    late.header.issued = NOW - 1;
+    late.header.expires = NOW + 119;
+    assert_eq!(status(serve(&late.encode(), NOW + 4)), Status::Rejected);
+    late.header.issued = NOW;
+    assert_eq!(status(serve(&late.encode(), NOW + 5)), Status::Applied);
 }

@@ -2,12 +2,24 @@
 
 <!-- release:status:start -->
 <!-- Generated from docs/releases/release-record.toml by tools/scripts/release_docs.py; edit the record, not this section. -->
-The latest release is Fabric v0.20.0, published 2026-12-23; all 22 public packages are published on crates.io at `0.20.0`. It requires Rust 1.89 or newer. It adds the network stamps of RNS 1.6.2 and the stamp and cost rules of LXMF 1.3.2 in the daemon, the Rust tools and the embedded mini node, without claiming full parity with those versions. See the [v0.20.0 release notes](../release-notes-v0.20.0.md) and the [release page](https://github.com/FreeTAKTeam/LXMF-rs/releases/tag/v0.20.0) for downloads and qualification limits.
+The latest release is Fabric v0.23.0, published 2026-12-29; all 22 public packages are published on crates.io at `0.23.0`. It requires Rust 1.89 or newer. It accepts RPP requests from a clock that is up to 60 seconds ahead and reports a refused download as refused, without claiming full parity with RNS 1.6.2 or LXMF 1.3.2. See the [v0.23.0 release notes](../release-notes-v0.23.0.md) and the [release page](https://github.com/FreeTAKTeam/LXMF-rs/releases/tag/v0.23.0) for downloads and qualification limits.
 
-`main` carries changes merged after v0.20.0; they are unreleased until the next version. Source builds of `main` require Rust 1.89 or newer; use the `v0.20.0` tag to reproduce published artifacts.
+`main` carries changes merged after v0.23.0; they are unreleased until the next version. Source builds of `main` require Rust 1.89 or newer; use the `v0.23.0` tag to reproduce published artifacts.
 
 The canonical release reference remains Python Reticulum 1.5.2 at `ea98db4f53dcf0defc0e71a16e60d28b1229c4e6`, with Python LXMF 0.9.6 at `727830cefda83d9c6e3982b48675425f3f988f9c`. `main` also runs against Python Reticulum 1.6.2 at `88bbf939a8e2a3b61f2504d011cfd685c9de290c` and Python LXMF 1.3.2 at `15ca16fc37e7992cbc6c18cc936479befebad91c` for stamp and tunnel-synthesis cases (#818); this does not claim full parity with those versions.
 <!-- release:status:end -->
+
+The 2026-12-28 Fabric v0.22.0 release sends a refused message again on the next
+Link and sets the default stamp cost of a `reticulumd` propagation node to 0;
+see the [v0.22.0 release notes](../release-notes-v0.22.0.md).
+
+The 2026-12-26 Fabric v0.21.0 release fixes a security problem on closed Links
+and makes relays find destinations faster; see the
+[v0.21.0 release notes](../release-notes-v0.21.0.md).
+
+The 2026-12-23 Fabric v0.20.0 release adds the network stamps of RNS 1.6.2 and
+the stamp and cost rules of LXMF 1.3.2; see the
+[v0.20.0 release notes](../release-notes-v0.20.0.md).
 
 The 2026-12-21 Fabric v0.19.0 release adds RNS 1.6.1 network stamps (#768 WP1);
 see the [v0.19.0 release notes](../release-notes-v0.19.0.md).
@@ -3848,9 +3860,20 @@ and its `rns` feature resolves an object from only its Destination and serves
 `/rdo/1/op` over identified Links. The network gate passes Rust owner/Python
 client and Python owner/Rust client against Python RNS 1.3.8, with
 byte-identical owner signatures. Rust path responses for registered objects
-now carry the signed app data. Stamp enforcement (#768) and durable owner
-state remain open; see [rdo-core](../rpp/rdo-core.md). No Python parity row
-changes.
+now carry the signed app data. Owner commits can be durable since 2026-12-24
+(#862): feature `sqlite` stores revisions, heads and replay records in one
+SQLite transaction before a result leaves the owner. Object private keys are
+not stored. Stamp enforcement (#768) remains open; see
+[rdo-core](../rpp/rdo-core.md). No Python parity row changes.
+
+Since 2026-12-24 binding v1 is the legacy form, kept for `rpp-core`. `rdo-core`
+also implements the candidate binding v2, which gives every object its own
+Identity, with signed records and batch reads over one Link. Relationships have
+optional roles, an owner can withdraw an object for good, and a record can carry
+a statement of which twin owns it. A node answers which Relationships and
+Properties name an object, its own and those that other twins offered to it. It
+reproduces every `owner-v2` and `relationships-v2` vector. Both bindings pass the network gate in both directions against Python
+RNS 1.6.2 with stamps enforced, at a lowered announce cost.
 
 ## RPP 0.3 RC1 engine and Resource contract (#766, #767; 2026-11-19)
 
@@ -4094,6 +4117,20 @@ until the queue described under the next heading.
 One interface may have at most 1,024 unanswered lookups waiting, and a stamped
 RNS 1.6 path request (64 bytes) no longer counts as a protocol violation.
 
+## Announces to TCP clients (2026-12-26)
+
+A client accepted by a TCP server interface now gets each relayed announce once.
+Like Python (`PATHFINDER_R`), the transport repeats an announce after about five
+seconds unless it hears a neighbour pass it on. End devices never do, so they
+got every announce twice: on a public hub, 47 of the 126 announces a phone
+received each minute were repeats. A client that connects after the first copy
+still gets the second; recovery after a relay restart depends on it. The first
+copy travels on the client's own TCP stream, so otherwise the repeat only
+helped a client whose send queue was full. Such a client now waits for the
+destination's next announce or requests a path. This differs from the
+reference and has no setting. Outgoing TCP connections, radio and other
+interfaces, and local shared-instance clients keep the repeat.
+
 ## Links without a session (2026-12-24)
 
 A Link has a session key from its handshake until it closes. Without one,
@@ -4139,6 +4176,25 @@ handed to a shared instance, whose distance is unknown, still waits 600 seconds.
 
 Known limit, as upstream: each destination has a path of its own, so the first
 Link to each destination of a restarted node can still time out.
+
+## Path answers sent when they are due (2026-12-26)
+
+A relay that knows the path to a destination waits 400 ms before it answers a
+path request, and 1.9 seconds for a requester on a roaming interface, so that
+better placed nodes can answer first. Those waits are Python's
+`PATH_REQUEST_GRACE` and `PATH_REQUEST_RG` and have not changed. The answer then
+waited for the next announce tick, which comes once a second. RNS 1.6.2 checks
+once a second too. A worker now sends each answer when its wait ends, so an
+answer takes 400 ms instead of up to 1.4 seconds.
+
+An announce that a save has moved to disk is read back right after the request,
+in batches of 32. It was read at the announce tick, at most 32 a second, so a
+burst of requests after a restart could wait much longer. Ordinary announces keep
+their schedule.
+
+Known limit: a stock Python relay still answers at its next check. Python also
+skips the wait for a requester or a destination that is a local client of the
+relay; Rust waits 400 ms for them as well.
 
 ## TCP_NODELAY on plain TCP (#861, 2026-12-23)
 
@@ -4193,3 +4249,23 @@ went from 49 to 67 MiB/s. With compression it stays at 8 to 10 MiB/s, bounded by
 one bz2 stream per transfer. Mixed-peer Resource tests pass
 locally against Python RNS 1.6.2 with its stamp enforcement switched off, and
 split `rncp` transfers in both directions with it on.
+
+## Link requests held for a restarted destination (#889, 2026-12-26)
+
+A relay that gets a Link request addressed to it, but has no path or one that
+ends at a closed connection, now holds the request for up to 6 seconds and asks
+for a new path, again every 2 seconds. It sends the request on as soon as the
+path is there. Before, the request was lost, and other relays dropped its
+repeats as duplicates, so the client waited about 30 seconds for its Link to
+time out, once for every destination of the node that restarted.
+
+Python drops such a request, so this goes further than the reference. The wire
+format is unchanged. A relay holds at most 1,024 requests, searches only for
+interfaces whose path requests it would relay too, and stays within the announce
+budget. It can't help while the old connection still looks open, or behind a
+stock relay next to the destination: the old timeouts apply there.
+
+In the RDO network test on loopback, with Fabric relays, all 400 objects of a
+restarted node are found again in 1.1 to 1.7 seconds (34 before), also with 50 ms
+of round trip or default stamps. The first is found within 2.6 seconds, also when
+the node is still starting.

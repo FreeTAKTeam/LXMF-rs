@@ -21,7 +21,8 @@ impl Default for PropagationNodeAnnounceConfig {
             timebase: 0,
             transfer_limit_kb: 256,
             sync_limit_kb: 10240,
-            stamp_cost: PropagationCost::DEFAULT_TARGET,
+            // No proof of work unless the operator configures one; LXMF asks for 22.5.
+            stamp_cost: PropagationCost::ZERO,
             stamp_cost_flexibility: PropagationCost::DEFAULT_FLEXIBILITY,
             peering_cost: PropagationCost::DEFAULT_PEERING,
         }

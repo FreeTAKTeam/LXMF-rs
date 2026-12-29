@@ -17,10 +17,22 @@ from pathlib import Path
 from typing import Any, Callable
 
 
+_picked_ports: set[int] = set()
+
+
 def free_port() -> int:
-    with socket.socket() as listener:
-        listener.bind(("127.0.0.1", 0))
-        return int(listener.getsockname()[1])
+    """Pick a free local port that this process has not picked before.
+
+    The system may offer a port again once it is closed. Two nodes of one
+    topology would then get the same port, and the second could not start.
+    """
+    while True:
+        with socket.socket() as listener:
+            listener.bind(("127.0.0.1", 0))
+            port = int(listener.getsockname()[1])
+        if port not in _picked_ports:
+            _picked_ports.add(port)
+            return port
 
 
 def b64(data: bytes) -> str:

@@ -1,8 +1,10 @@
-"""Python Reticulum side of the RDO owner binding v1 network gate.
+"""Python Reticulum side of the RDO network gate, binding v1 (legacy) and v2.
 
 Usage (RNS importable via PYTHONPATH):
   rdo_python.py owner  CONFIG_DIR OWNER_PRIVATE_HEX TOKEN_HEX GENESIS_HEX EDITOR_HASH_HEX
-  rdo_python.py client CONFIG_DIR CLIENT_PRIVATE_HEX DESTINATION_HEX OWNER_PUBLIC_HEX SUCCESSOR_BODY_HEX
+  rdo_python.py client CONFIG_DIR CLIENT_PRIVATE_HEX DESTINATION_HEX KEY_PUBLIC_HEX SUCCESSOR_BODY_HEX v1|v2
+
+TOKEN_HEX is `-` for binding v2, whose Destination has no token.
 
 The client starts with only the Destination. It prints one JSON line per
 step; the owner serves until killed.
@@ -17,6 +19,7 @@ import time
 import RNS
 
 PATH = "/rdo/1/op"
+BATCH_PATH = "/rdo/1/batch"
 
 
 # --- deterministic CBOR subset (uint, bytes, text, array, uint-key map, null)
@@ -103,9 +106,11 @@ def start(config_dir):
 def run_owner(config_dir, private_hex, token_hex, genesis_hex, editor_hash_hex):
     start(config_dir)
     identity = RNS.Identity.from_bytes(bytes.fromhex(private_hex))
-    token = bytes.fromhex(token_hex)
+    token = None if token_hex == "-" else bytes.fromhex(token_hex)
+    aspects = ["object"] if token is None else ["object", token.hex()]
+    app_data = None if token is None else enc([1, token])
     destination = RNS.Destination(
-        identity, RNS.Destination.IN, RNS.Destination.SINGLE, "rdo", "object", token.hex()
+        identity, RNS.Destination.IN, RNS.Destination.SINGLE, "rdo", *aspects
     )
     history = [bytes.fromhex(genesis_hex)]
     retained = {}
@@ -151,15 +156,28 @@ def run_owner(config_dir, private_hex, token_hex, genesis_hex, editor_hash_hex):
         retained[key] = (raw, out)
         return out
 
+    # A path response has to carry the v1 token as well.
+    destination.set_default_app_data(app_data)
+    def batch_handler(path, data, request_id, link_id, remote_identity, requested_at):
+        if remote_identity is None:
+            return None
+        version, objects = dec(bytes(data))
+        assert version == 1 and 0 < len(objects) == len(set(objects)) <= 1024
+        held = {destination.hash: enc([1, identity.get_public_key(), history[-1]])}
+        allowed = remote_identity.hash == editor
+        return enc([1, [held.get(obj) if allowed else None for obj in objects]])
+
     destination.register_request_handler(PATH, handler, RNS.Destination.ALLOW_ALL)
+    if token is None:
+        destination.register_request_handler(BATCH_PATH, batch_handler, RNS.Destination.ALLOW_ALL)
     emit(step="owner_ready", destination=destination.hash.hex())
     while True:
-        destination.announce(app_data=enc([1, token]))
+        destination.announce(app_data=app_data)
         time.sleep(1)
 
 
 # --- client ---------------------------------------------------------------
-def run_client(config_dir, private_hex, destination_hex, owner_public_hex, body_hex):
+def run_client(config_dir, private_hex, destination_hex, key_public_hex, body_hex, binding):
     start(config_dir)
     me = RNS.Identity.from_bytes(bytes.fromhex(private_hex))
     wanted = bytes.fromhex(destination_hex)
@@ -172,11 +190,16 @@ def run_client(config_dir, private_hex, destination_hex, owner_public_hex, body_
         time.sleep(0.2)
     owner = RNS.Identity.recall(wanted)
     app_data = RNS.Identity.recall_app_data(wanted)
-    version, token = dec(app_data)
-    assert version == 1 and len(token) == 16
-    out = RNS.Destination(owner, RNS.Destination.OUT, RNS.Destination.SINGLE, "rdo", "object", token.hex())
-    bound = out.hash == wanted and owner.get_public_key().hex() == owner_public_hex
-    emit(step="resolved", bound=bound, token=token.hex())
+    aspects = ["object"]
+    if binding == "v1":
+        version, token = dec(app_data)
+        assert version == 1 and len(token) == 16
+        aspects.append(token.hex())
+    else:
+        assert not app_data, "a v2 owner publishes no application payload"
+    out = RNS.Destination(owner, RNS.Destination.OUT, RNS.Destination.SINGLE, "rdo", *aspects)
+    bound = out.hash == wanted and owner.get_public_key().hex() == key_public_hex
+    emit(step="resolved", bound=bound)
     if not bound:
         return 1
 
@@ -189,8 +212,8 @@ def run_client(config_dir, private_hex, destination_hex, owner_public_hex, body_
     link.identify(me)
     time.sleep(0.5)
 
-    def call(request):
-        receipt = link.request(PATH, data=enc(request), timeout=10)
+    def call(request, path=PATH):
+        receipt = link.request(path, data=enc(request), timeout=10)
         while receipt.get_status() not in (RNS.RequestReceipt.READY, RNS.RequestReceipt.FAILED):
             time.sleep(0.05)
         if receipt.get_status() != RNS.RequestReceipt.READY:
@@ -213,6 +236,23 @@ def run_client(config_dir, private_hex, destination_hex, owner_public_hex, body_
     emit(step="retry", same=retry == applied)
     stale = call([1, os.urandom(16), wanted, 1, head_id, body, expires])
     emit(step="stale", status=stale[2], version=stale[3].hex() if stale[3] else None)
+    # Larger than the Link MDU, so RNS sends it as a Resource.
+    large = call([1, os.urandom(16), wanted, 1, applied[3], {0: os.urandom(40_000)}, expires])
+    emit(step="large", status=large[2], packet=link.mdu > 40_000)
+    if binding == "v2":
+        # 900 objects make a request Resource. The owner holds the last one.
+        objects = [os.urandom(16) for _ in range(899)] + [wanted]
+        version, records = call([1, objects], BATCH_PATH)
+        _, key, revision = dec(records[-1])
+        _, obj, parent, kind, body, signature = dec(revision)
+        name_hash = hashlib.sha256(b"rdo.object").digest()[:10]
+        identity_hash = hashlib.sha256(key).digest()[:16]
+        signer = RNS.Identity(create_keys=False)
+        signer.load_public_key(key)
+        emit(step="batch", answered=len(records), nulls=records.count(None),
+             derived=hashlib.sha256(name_hash + identity_hash).digest()[:16] == wanted == obj,
+             verified=signer.validate(signature, enc(["rdo.revision.v1", 1, obj, parent, kind, body])),
+             head=hashlib.sha256(revision).hexdigest())
     link.teardown()
     return 0
 

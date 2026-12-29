@@ -1,25 +1,53 @@
 //! RNS adapter (feature `rns`): resolve an object from its Destination alone,
 //! and serve or call owner operations on `/rdo/1/op` over identified Links.
+//!
+//! [`object`] registers, resolves and opens binding v2 objects, and
+//! [`records`] serves and fetches many of them over one Link. [`references`]
+//! finds what names an object, and [`offers`] tells other nodes about it.
+//! [`register_object`] and [`resolve_object`] are for the legacy binding v1.
+//! Service and calls are the same for both.
 
-use std::collections::HashMap;
-use std::io::Cursor;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, Mutex as StdMutex, MutexGuard};
 use std::time::Duration;
 
-use rns_transport::destination::link::{unpack_response_envelope, Link, LinkEvent, LinkStatus};
+use rns_transport::destination::link::{Link, LinkEvent, LinkStatus};
 use rns_transport::destination::{
     DestinationAnnounce, DestinationDesc, DestinationName, SingleInputDestination,
 };
-use rns_transport::hash::{address_hash, AddressHash};
+use rns_transport::hash::AddressHash;
 use rns_transport::identity::{Identity, PrivateIdentity};
-use rns_transport::packet::PacketContext;
 use rns_transport::transport::{SendPacketOutcome, Transport};
-use tokio::sync::{broadcast, Mutex};
+use tokio::sync::{broadcast, Mutex, Notify, Semaphore};
 
 use crate::error::{RdoError, Result};
 use crate::identity::{Destination, PublicIdentity};
 use crate::lookup::{self, ObjectBinding, Token};
-use crate::owner::{OpResult, Owner, Policy, Request, REQUEST_PATH};
+use crate::owner::{OpResult, Owner, Policy, Request, MAX_MESSAGE, REQUEST_PATH};
+
+/// `[time, path_hash, data]` around a `MAX_MESSAGE` byte string: array header,
+/// float64, bin8 path hash, bin32 header.
+const REQUEST_ENVELOPE: usize = 1 + 9 + (2 + 16) + 5;
+/// Transfer size of a full `/rdo/1/op` request Resource, the size the transport
+/// checks before it accepts one: a 4-byte random prefix, padded to the next
+/// 16-byte AES block, plus the Link token's IV and HMAC. A sender compresses
+/// only when that is smaller, so no valid request is larger.
+const MAX_REQUEST_TRANSFER: usize = ((4 + REQUEST_ENVELOPE + MAX_MESSAGE) / 16 + 1) * 16 + 16 + 32;
+
+/// Pause between the path requests of one lookup.
+const PATH_RETRY: Duration = Duration::from_secs(2);
+
+pub mod object;
+pub mod offers;
+pub mod records;
+pub mod references;
+mod requests;
+
+use requests::{exchange, link_ends, request_data, respond, Inbound};
+
+/// Requests in progress at once, each on one blocking thread. Further requests
+/// wait in the transport's event queue.
+const MAX_IN_PROGRESS: usize = 32;
 
 /// Clock in UTC Unix seconds.
 pub type Clock = fn() -> u64;
@@ -30,7 +58,7 @@ pub fn system_clock() -> u64 {
         .map_or(0, |elapsed| elapsed.as_secs())
 }
 
-/// `rdo` / `object.<hex token>`, the name an owner registers.
+/// `rdo` / `object.<hex token>`, the name a legacy v1 owner registers.
 pub fn object_name(token: &Token) -> DestinationName {
     DestinationName::new(lookup::APP_NAME, &lookup::object_aspect(token))
 }
@@ -51,31 +79,57 @@ fn destination_bytes(hash: &AddressHash) -> Destination {
 }
 
 fn lock<T>(mutex: &StdMutex<T>) -> MutexGuard<'_, T> {
-    // Owner state is only replaced whole; a poisoned guard holds valid state.
+    // An owner accepts a revision only after its store has it; a poisoned guard
+    // holds valid state.
     mutex.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-/// Registers an owned object on the transport, so path responses carry the
+/// Registers an owned legacy v1 object on the transport, so path responses carry the
 /// signed `CBOR([1, token])` app data. Announce the returned Destination with
-/// [`lookup::announce_app_data`] as well.
+/// [`lookup::announce_app_data`] as well. Requests advertised above the
+/// 64 KiB message limit are refused before they are received.
 pub async fn register_object(
     transport: &Transport,
     owner: &PrivateIdentity,
     token: &Token,
 ) -> Arc<Mutex<SingleInputDestination>> {
-    let destination = transport.add_destination(owner.clone(), object_name(token)).await;
+    let destination = register(transport, owner, object_name(token)).await;
     transport
         .set_destination_announce_app_data(&destination, Some(lookup::announce_app_data(token)))
         .await;
     destination
 }
 
-/// Serves `/rdo/1/op` for every registered owned object.
+/// Registers a Destination that refuses oversized requests on arrival.
+async fn register(
+    transport: &Transport,
+    identity: &PrivateIdentity,
+    name: DestinationName,
+) -> Arc<Mutex<SingleInputDestination>> {
+    let mut destination = SingleInputDestination::new(identity.clone(), name);
+    if let Err(error) = destination.set_max_request_size(MAX_REQUEST_TRANSFER) {
+        log::error!("rdo: no request size limit on {}: {error:?}", destination.desc.address_hash);
+    }
+    transport.register_destination(destination).await
+}
+
+/// Serves `/rdo/1/op` for every registered owned object. Requests for one
+/// object run one at a time; different objects only share their store.
 pub struct OwnerService {
     transport: Arc<Transport>,
-    owners: Arc<StdMutex<HashMap<Destination, Owner>>>,
+    owners: StdMutex<HashMap<Destination, Arc<StdMutex<Owner>>>>,
+    in_progress: Arc<Semaphore>,
+    changed: Arc<Changed>,
     policy: Arc<dyn Policy + Send + Sync>,
     clock: Clock,
+}
+
+/// Objects with a new head since an [`offers::Outbox`] last looked. At most one
+/// entry per owned object, also if nothing ever takes them.
+#[derive(Default)]
+struct Changed {
+    objects: StdMutex<BTreeSet<Destination>>,
+    added: Notify,
 }
 
 impl OwnerService {
@@ -84,110 +138,118 @@ impl OwnerService {
         policy: Arc<dyn Policy + Send + Sync>,
         clock: Clock,
     ) -> Self {
-        Self { transport, owners: Arc::default(), policy, clock }
+        let in_progress = Arc::new(Semaphore::new(MAX_IN_PROGRESS));
+        let (owners, changed) = (StdMutex::default(), Arc::default());
+        Self { transport, owners, in_progress, changed, policy, clock }
     }
 
     pub fn add(&self, owner: Owner) {
-        lock(&self.owners).insert(owner.object(), owner);
+        lock(&self.owners).insert(owner.object(), Arc::new(StdMutex::new(owner)));
     }
 
-    /// Shared owner state, e.g. to inspect committed history.
-    pub fn owners(&self) -> Arc<StdMutex<HashMap<Destination, Owner>>> {
-        self.owners.clone()
+    /// The owner of `object`, e.g. to inspect its committed history. It stays
+    /// locked while a request on that object waits for the disk.
+    pub fn owner(&self, object: &Destination) -> Option<Arc<StdMutex<Owner>>> {
+        lock(&self.owners).get(object).cloned()
     }
 
-    /// Runs until the transport's data events close.
+    /// Waits until a request has changed an object since the last
+    /// [`offers::Outbox::deliver`].
+    pub async fn changed(&self) {
+        while lock(&self.changed.objects).is_empty() {
+            self.changed.added.notified().await;
+        }
+    }
+
+    fn take_changed(&self) -> BTreeSet<Destination> {
+        std::mem::take(&mut lock(&self.changed.objects))
+    }
+
+    /// Runs until the transport's event channels close. A request up to the
+    /// Link MDU arrives as a packet, a larger one as a Resource.
     pub async fn run(&self) -> Result<()> {
-        let mut data = self.transport.received_data_events();
+        let mut inbound = Inbound::subscribe(&self.transport);
         loop {
-            match data.recv().await {
-                Ok(event) if event.context == Some(PacketContext::Request) => {
-                    if let Some(id) = event.request_id {
-                        self.handle(event.destination, id.to_vec(), event.data.as_slice()).await;
-                    }
-                }
-                Ok(_) => {}
-                Err(broadcast::error::RecvError::Lagged(missed)) => {
-                    log::warn!("rdo: data events lagged by {missed}; clients will retry");
-                }
-                Err(broadcast::error::RecvError::Closed) => {
-                    return Err(RdoError::Transport("data events closed".into()));
-                }
-            }
+            let request = inbound.next().await?;
+            self.handle(request.link_id, request.request_id, &request.packed).await;
         }
     }
 
     async fn handle(&self, link_id: AddressHash, request_id: Vec<u8>, packed: &[u8]) {
-        let Some(request) = request_data(packed) else { return };
-        let Some(link) = self.transport.find_in_link(&link_id).await else { return };
-        let (destination, peer) = {
-            let guard = link.lock().await;
-            let destination = destination_bytes(&guard.destination().address_hash);
-            (destination, guard.identified_peer_identity().map(public_identity))
-        };
-        let result = {
-            let mut owners = lock(&self.owners);
-            let Some(owner) = owners.get_mut(&destination) else { return };
-            owner.handle(peer.as_ref(), &destination, &request, (self.clock)(), &*self.policy)
-        };
-        let Some(result) = result else { return };
-        let envelope = rmpv::Value::Array(vec![
-            rmpv::Value::Binary(request_id.clone()),
-            rmpv::Value::Binary(result),
-        ]);
-        let mut encoded = Vec::new();
-        if let Err(error) = rmpv::encode::write_value(&mut encoded, &envelope) {
-            log::warn!("rdo: response envelope on link {link_id} failed: {error}");
-            return;
-        }
-        if let Err(error) = self.transport.send_response(&link_id, request_id, encoded, None).await
-        {
-            log::warn!("rdo: response on link {link_id} failed: {error:?}");
-        }
-    }
-}
-
-/// Unpacks `[time, path_hash, data]` and returns `data` for `/rdo/1/op` only.
-fn request_data(packed: &[u8]) -> Option<Vec<u8>> {
-    let mut cursor = Cursor::new(packed);
-    let value = rmpv::decode::read_value(&mut cursor).ok()?;
-    if cursor.position() != packed.len() as u64 {
-        return None;
-    }
-    match value.as_array()?.as_slice() {
-        [_, path, rmpv::Value::Binary(data)]
-            if path.as_slice() == Some(address_hash(REQUEST_PATH.as_bytes()).as_slice()) =>
-        {
-            Some(data.clone())
-        }
-        _ => None,
+        let Some(request) = request_data(packed, REQUEST_PATH) else { return };
+        let Some((destination, peer)) = link_ends(&self.transport, &link_id).await else { return };
+        let Some(owner) = self.owner(&destination) else { return };
+        let Ok(permit) = self.in_progress.clone().acquire_owned().await else { return };
+        let (policy, clock) = (self.policy.clone(), self.clock);
+        let (transport, changed) = (self.transport.clone(), self.changed.clone());
+        tokio::spawn(async move {
+            let _permit = permit;
+            // Signing and the store's disk I/O block; keep them off the runtime.
+            let handled = tokio::task::spawn_blocking(move || {
+                let mut owner = lock(&owner);
+                let head = owner.head().id;
+                let result = owner.handle(peer.as_ref(), &destination, &request, clock(), &*policy);
+                if owner.head().id != head {
+                    lock(&changed.objects).insert(destination);
+                    changed.added.notify_one();
+                }
+                result
+            });
+            match handled.await {
+                Ok(Some(result)) => respond(&transport, link_id, request_id, result).await,
+                Ok(None) => {}
+                Err(error) => log::error!("rdo: request on link {link_id} failed: {error}"),
+            }
+        });
     }
 }
 
 /// Starting from only the wanted Destination: requests its path and binds
-/// the first signed announce for it whose token and Identity reconstruct it.
+/// the first signed announce for it whose token and Identity reconstruct it
+/// under the legacy binding v1.
 pub async fn resolve_object(
     transport: &Transport,
     wanted: &Destination,
     timeout: Duration,
 ) -> Result<(ObjectBinding, DestinationDesc)> {
+    resolve(transport, wanted, timeout, |key, app_data| lookup::bind(key, wanted, app_data, wanted))
+        .await
+}
+
+/// `bind` decides whether an announce for `wanted`, already validated by RNS,
+/// satisfies the caller's binding. A binding known from an earlier announce is
+/// returned at once if there is a path, and otherwise if none is found in time.
+async fn resolve<B>(
+    transport: &Transport,
+    wanted: &Destination,
+    timeout: Duration,
+    bind: impl Fn(PublicIdentity, &[u8]) -> Result<B>,
+) -> Result<(B, DestinationDesc)> {
     let mut announces = transport.recv_announces().await;
     // `new_from_slice` hashes its input; the Destination is used as-is.
     let hash = AddressHash::new(*wanted);
     // The announce may have arrived before the caller learned the
     // Destination (it races the reply that names it); use it if cached.
+    let mut cached = None;
     if let Some(packet) = transport.cached_announce(&hash).await {
         if let Ok(info) = DestinationAnnounce::validate(&packet) {
             let desc = info.destination.desc;
-            match lookup::bind(public_identity(&desc.identity), wanted, info.app_data, wanted) {
-                Ok(binding) => return Ok((binding, desc)),
+            match bind(public_identity(&desc.identity), info.app_data) {
+                Ok(binding) => cached = Some((binding, desc)),
                 Err(error) => log::warn!("rdo: cached announce for {hash} refused: {error}"),
             }
         }
     }
-    tokio::time::timeout(timeout, async {
-        transport.request_path(&hash, None, None).await;
-        let mut retry = tokio::time::interval(Duration::from_secs(2));
+    // The cache outlives the path. Without one, a Link to the object could
+    // never open, and nothing else would ask for the path again.
+    if transport.has_path(&hash).await {
+        if let Some(found) = cached.take() {
+            return Ok(found);
+        }
+    }
+    let answered = tokio::time::timeout(timeout, async {
+        // The first tick fires at once and sends the first request.
+        let mut retry = tokio::time::interval(PATH_RETRY);
         loop {
             tokio::select! {
                 event = announces.recv() => {
@@ -202,20 +264,26 @@ pub async fn resolve_object(
                     if desc.address_hash != hash {
                         continue;
                     }
-                    let owner = public_identity(&desc.identity);
-                    match lookup::bind(owner, wanted, event.app_data.as_slice(), wanted) {
+                    match bind(public_identity(&desc.identity), event.app_data.as_slice()) {
                         Ok(binding) => return Ok((binding, desc)),
                         Err(error) => log::warn!("rdo: announce for {hash} refused: {error}"),
                     }
                 }
                 _ = retry.tick() => {
                     transport.request_path(&hash, None, None).await;
+                    // Mining a stamp can outlast the interval; pause after it.
+                    retry.reset();
                 }
             }
         }
     })
-    .await
-    .map_err(|_| RdoError::Transport("path or announce timed out".into()))?
+    .await;
+    match (answered, cached) {
+        (Ok(answer), _) => answer,
+        // Still a valid binding, for a caller that only needs the key.
+        (Err(_), Some(found)) => Ok(found),
+        (Err(_), None) => Err(RdoError::Transport("path or announce timed out".into())),
+    }
 }
 
 /// Opens a Link to a resolved object and identifies with `me`.
@@ -233,7 +301,13 @@ pub async fn open_object_link(
     };
     // `link` reuses an already active Link to the same Destination.
     if !active {
-        wait_active(&mut events, link_id, timeout).await?;
+        if let Err(error) = wait_active(&mut events, link_id, timeout).await {
+            // `link` would hand out this one again until its own timeout.
+            if let Err(error) = transport.teardown_link(&link).await {
+                log::debug!("rdo: unanswered link {link_id} dropped without notice: {error:?}");
+            }
+            return Err(error);
+        }
     }
     let identify = {
         let guard = link.lock().await;
@@ -277,21 +351,7 @@ pub async fn call(
     request: &Request,
     timeout: Duration,
 ) -> Result<OpResult> {
-    let payload = Link::request_payload(REQUEST_PATH, rmpv::Value::Binary(request.encode()))
-        .map_err(|e| transport_error("request payload", e))?;
-    let mut receipt = transport
-        .send_request_on_link(link, payload, timeout, None)
-        .await
-        .map_err(|e| transport_error("send request", e))?;
-    let response = tokio::time::timeout(timeout, receipt.wait())
-        .await
-        .map_err(|_| RdoError::Transport("response timed out".into()))?
-        .map_err(|e| transport_error("request", e))?;
-    let (_, value) =
-        unpack_response_envelope(&response.data).map_err(|e| transport_error("response", e))?;
-    let rmpv::Value::Binary(bytes) = value else {
-        return Err(RdoError::Malformed("response is not a byte string"));
-    };
+    let bytes = exchange(transport, link, REQUEST_PATH, request.encode(), timeout).await?;
     let result = OpResult::decode(&bytes)?;
     if result.id != request.id {
         return Err(RdoError::Malformed("result does not echo the request ID"));

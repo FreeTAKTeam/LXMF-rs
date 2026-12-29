@@ -302,7 +302,7 @@ impl<S: ChunkStore> Pull<S> {
             Status::NotAuthorized => RppError::NotAuthorized,
             Status::NotFound => RppError::NotFound,
             Status::Error => RppError::Storage("publisher error".into()),
-            _ => RppError::LimitExceeded,
+            _ => RppError::Rejected,
         };
         match pending {
             Pending::Manifest if result.status == Status::Applied => {

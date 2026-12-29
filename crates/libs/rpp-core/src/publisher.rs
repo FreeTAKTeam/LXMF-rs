@@ -4,8 +4,8 @@
 use std::collections::HashMap;
 
 use crate::control::{
-    AcceptDecision, Body, Control, ReceiptStatus, RequestId, RppResult, Status, MAX_PLAN_INDEXES,
-    MAX_WINDOW,
+    AcceptDecision, Body, Control, Header, ReceiptStatus, RequestId, RppResult, Status,
+    MAX_PLAN_INDEXES, MAX_WINDOW,
 };
 use crate::error::{Result, RppError};
 use crate::identity::ReceiveDestination;
@@ -162,7 +162,13 @@ impl<S: PackageSource> Publisher<S> {
             });
         let served = match served {
             Ok(served) => served,
-            Err(error) => return Some(refusal(request_id, &error)),
+            Err(error) => {
+                if error == RppError::Expired {
+                    let Header { issued, expires, .. } = control.header;
+                    log::warn!("rpp: {error}: issued {issued}, expires {expires}, now {now}");
+                }
+                return Some(refusal(request_id, &error));
+            }
         };
         if served.outbound.is_some() {
             *self.outstanding.entry(link).or_default() += 1;

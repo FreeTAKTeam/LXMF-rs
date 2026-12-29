@@ -17,6 +17,7 @@ pub(super) const PATH_RESPONSE_ROAMING_GRACE: Duration = Duration::from_millis(1
 mod cache;
 use cache::AnnounceCache;
 pub(crate) use cache::{load_disk_path_responses, CachedAnnounceSource};
+mod responses;
 
 #[derive(Clone)]
 pub struct AnnounceEntry {
@@ -26,6 +27,9 @@ pub struct AnnounceEntry {
     pub retries: u8,
     pub hops: u8,
     pub response_to_iface: Option<AddressHash>,
+    /// When this packet was first broadcast. `retries` cannot tell: a local
+    /// client's announce starts at the retry limit before its first send.
+    pub first_sent_at: Option<Instant>,
 }
 
 impl AnnounceEntry {
@@ -83,6 +87,7 @@ pub struct AnnounceTable {
     map: BTreeMap<AddressHash, AnnounceEntry>,
     responses: BTreeMap<AddressHash, AnnounceEntry>,
     disk_responses: BTreeMap<AddressHash, DiskPathResponse>,
+    response_queued: Arc<tokio::sync::Notify>,
     cache: AnnounceCache,
     /// Storage root whose `cache/announces` holds every `Disk` cache entry.
     storage_root: Option<PathBuf>,
@@ -95,6 +100,7 @@ impl AnnounceTable {
             map: BTreeMap::new(),
             responses: BTreeMap::new(),
             disk_responses: BTreeMap::new(),
+            response_queued: Arc::default(),
             cache: AnnounceCache::new(cache_capacity),
             storage_root: None,
             retry_limit,
@@ -112,6 +118,7 @@ impl AnnounceTable {
             retries: 0,
             hops,
             response_to_iface: None,
+            first_sent_at: None,
         };
 
         self.map.insert(destination, entry);
@@ -134,6 +141,7 @@ impl AnnounceTable {
             retries: self.retry_limit,
             hops: announce.header.hops,
             response_to_iface: None,
+            first_sent_at: None,
         };
 
         self.map.insert(destination, entry);
@@ -159,6 +167,7 @@ impl AnnounceTable {
             Arc::make_mut(&mut queued.packet).context = context;
             queued.hops = announce.header.hops;
             queued.received_from = received_from;
+            queued.first_sent_at = None;
             return;
         }
 
@@ -180,6 +189,7 @@ impl AnnounceTable {
         Arc::make_mut(&mut response.packet).context = PacketContext::PathResponse;
 
         self.responses.insert(destination, response);
+        self.response_queued.notify_one();
     }
 
     pub fn add_response(
@@ -212,16 +222,18 @@ impl AnnounceTable {
                     retries: 0,
                     hops,
                     response_to_iface: None,
+                    first_sent_at: None,
                 };
                 self.do_add_response(entry, destination, to_iface, hops, extra_grace);
                 true
             }
             Some(CachedAnnounceSource::Disk(packet_hash)) => {
-                // The retransmit tick reads the file outside the handler lock.
+                // The response worker reads the file outside the handler lock.
                 let timeout = Instant::now() + PATH_RESPONSE_GRACE + extra_grace;
                 let packet_hash = *packet_hash;
                 let response = DiskPathResponse { packet_hash, to_iface, hops, timeout };
                 self.disk_responses.insert(destination, response);
+                self.response_queued.notify_one();
                 true
             }
             None => false,
@@ -250,6 +262,7 @@ impl AnnounceTable {
             retries: self.retry_limit,
             hops: response.hops,
             response_to_iface: Some(response.to_iface),
+            first_sent_at: None,
         };
         // A response queued from memory while the file was read is newer.
         self.responses.entry(destination).or_insert(entry);
@@ -387,16 +400,19 @@ impl AnnounceTable {
     #[cfg(test)]
     pub(super) fn drain_retransmissions(&mut self, transport_id: &AddressHash) -> Vec<TxMessage> {
         self.drain_retransmissions_at(transport_id, Instant::now())
+            .into_iter()
+            .map(|(message, _)| message)
+            .collect()
     }
 
+    /// Due messages. A repeat comes with the time of its first broadcast.
     pub(super) fn drain_retransmissions_at(
         &mut self,
         transport_id: &AddressHash,
         now: Instant,
-    ) -> Vec<TxMessage> {
+    ) -> Vec<(TxMessage, Option<Instant>)> {
         let mut messages = vec![];
         let mut completed = vec![];
-        let mut completed_responses = vec![];
 
         for (destination, ref mut entry) in &mut self.map {
             if self.responses.contains_key(destination) {
@@ -413,7 +429,8 @@ impl AnnounceTable {
             }
 
             if let Some(message) = entry.retransmit_at(transport_id, now) {
-                messages.push(message);
+                messages.push((message, entry.first_sent_at));
+                entry.first_sent_at.get_or_insert(now);
                 if entry.retries > self.retry_limit {
                     completed.push(*destination);
                 }
@@ -422,22 +439,8 @@ impl AnnounceTable {
 
         let n_announces = messages.len();
 
-        for (destination, ref mut entry) in &mut self.responses {
-            if entry.retries > self.retry_limit {
-                completed_responses.push(*destination);
-                continue;
-            }
-            if now < entry.timeout {
-                continue;
-            }
-            if let Some(message) = entry.retransmit_at(transport_id, now) {
-                messages.push(message);
-                if entry.retries > self.retry_limit {
-                    completed_responses.push(*destination);
-                }
-            }
-        }
-
+        let responses = self.drain_due_responses_at(transport_id, now);
+        messages.extend(responses.into_iter().map(|message| (message, None)));
         let n_responses = messages.len() - n_announces;
 
         if !(messages.is_empty() && completed.is_empty()) {
@@ -453,10 +456,6 @@ impl AnnounceTable {
             if let Some(announce) = self.map.remove(&destination) {
                 self.cache.insert(destination, announce);
             }
-        }
-
-        for destination in completed_responses {
-            self.responses.remove(&destination);
         }
 
         messages

@@ -47,7 +47,7 @@ async fn relay_with_a_pending_link(configure: impl FnOnce(&mut TransportConfig))
         next_hop,
         *next.address(),
         &request,
-        handler.lock().await,
+        &mut handler.lock().await,
     )
     .await;
     let forwarded = next.tx_channel.try_recv().expect("the request is forwarded");

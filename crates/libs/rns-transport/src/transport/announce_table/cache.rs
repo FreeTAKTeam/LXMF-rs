@@ -16,9 +16,9 @@ use crate::transport::reticulum_announce_cache::{
     CachedAnnouncePacketRestore, ReticulumAnnounceCache,
 };
 
-// Each tick reads at most this many files, so a path-request flood cannot
-// hold up announce retransmission; the rest wait for later ticks.
-const DISK_PATH_RESPONSES_PER_TICK: usize = 32;
+// Files read before the answers that are due by then go out, so a path-request
+// flood cannot hold those up.
+const DISK_PATH_RESPONSES_PER_BATCH: usize = 32;
 
 #[derive(Clone)]
 pub(crate) enum CachedAnnounceSource {
@@ -248,7 +248,7 @@ pub(crate) async fn load_disk_path_responses(
             return;
         }
         let handler = &mut *guard;
-        let mut pending = handler.announce_table.take_disk_responses(DISK_PATH_RESPONSES_PER_TICK);
+        let mut pending = handler.announce_table.take_disk_responses(DISK_PATH_RESPONSES_PER_BATCH);
         for (destination, response) in &mut pending {
             response.packet_hash =
                 live_file_hash(&handler.path_table, destination, response.packet_hash);

@@ -15,8 +15,7 @@ fn response_metadata_preserves_default_policy_on_poll_and_node_query() {
         "node_announce_interval_secs": null,
         "transfer_limit_kb": 256,
         "sync_limit_kb": 10_240,
-        // LXMF 1.3.2 `LXMRouter` defaults.
-        "stamp_cost": 22.5,
+        "stamp_cost": 0,
         "stamp_cost_flexibility": 3,
         "peering_cost": 23.2,
         "control_allowed": [],
@@ -97,7 +96,7 @@ fn response_metadata_preserves_zero_peering_cost_and_observes_policy_changes() {
         state.control_allowed = vec!["first".into()];
     }
     let first = response_metadata_for_rpc(&daemon, "get_outbound_propagation_node", json!({}));
-    assert_eq!(first["propagation_node"]["stamp_cost"], 22.5);
+    assert_eq!(first["propagation_node"]["stamp_cost"], 0);
     assert_eq!(first["propagation_node"]["peering_cost"], 0);
     assert_eq!(first["propagation_node"]["peer_announce_interval_secs"], 0);
     assert_eq!(first["propagation_node"]["control_allowed"], json!(["first"]));

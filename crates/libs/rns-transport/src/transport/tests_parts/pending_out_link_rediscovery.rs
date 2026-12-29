@@ -258,7 +258,7 @@ async fn timed_out_routed_link_marks_one_hop_path_unresponsive_and_requests_redi
         next_hop,
         blocked_iface,
         &request,
-        handler.lock().await,
+        &mut handler.lock().await,
     )
     .await;
     let _forwarded = timeout(Duration::from_millis(200), blocked_channel.tx_channel.recv())
@@ -335,7 +335,7 @@ async fn timed_out_routed_link_expires_one_hop_path_for_non_transport_boundary_i
         next_hop,
         blocked_iface,
         &request,
-        handler.lock().await,
+        &mut handler.lock().await,
     )
     .await;
     let _forwarded = timeout(Duration::from_millis(200), blocked_channel.tx_channel.recv())
@@ -414,7 +414,7 @@ async fn timed_out_routed_links_dedupe_path_requests_by_destination_and_keep_blo
             next_hop,
             blocked_iface,
             request,
-            handler.lock().await,
+            &mut handler.lock().await,
         )
         .await;
         let _forwarded = timeout(Duration::from_millis(200), blocked_channel.tx_channel.recv())

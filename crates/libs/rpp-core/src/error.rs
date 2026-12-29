@@ -24,6 +24,9 @@ pub enum RppError {
     Expired,
     #[error("invalid chunk selection")]
     InvalidSelection,
+    /// The answer REJECTED. The wire gives no reason; an expired request is one.
+    #[error("the publisher rejected the request; check that both clocks are right")]
+    Rejected,
     #[error("size or count limit exceeded")]
     LimitExceeded,
     #[error("chunk or bundle digest mismatch")]
@@ -65,10 +68,11 @@ impl From<rdo_core::RdoError> for RppError {
             Rdo::LimitExceeded => Self::LimitExceeded,
             Rdo::UnsupportedVersion(version) => Self::UnsupportedVersion(version),
             Rdo::InvalidSignature => Self::InvalidSignature,
-            Rdo::InvalidRevision(reason) | Rdo::InvalidBinding(reason) => {
-                Self::InvalidPublication(reason)
-            }
+            Rdo::InvalidRevision(reason)
+            | Rdo::InvalidBinding(reason)
+            | Rdo::InvalidStatement(reason) => Self::InvalidPublication(reason),
             Rdo::Transport(reason) => Self::Transport(reason),
+            Rdo::Store(error) => Self::Storage(error.to_string()),
         }
     }
 }

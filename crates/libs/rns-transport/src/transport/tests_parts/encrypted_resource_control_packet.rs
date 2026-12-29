@@ -403,7 +403,7 @@ async fn routed_link_request_proof_requires_matching_iface_and_signature() {
         next_hop,
         next_hop_iface,
         &request,
-        handler.lock().await,
+        &mut handler.lock().await,
     )
     .await;
 
@@ -510,7 +510,7 @@ async fn routed_link_request_clamps_forwarded_mtu_signalling_to_next_hop_iface()
         next_hop,
         next_hop_iface,
         &request,
-        handler.lock().await,
+        &mut handler.lock().await,
     )
     .await;
 
@@ -595,7 +595,7 @@ async fn routed_link_request_preserves_python_default_mtu_signalling_when_ifaces
         next_hop,
         next_hop_iface,
         &request,
-        handler.lock().await,
+        &mut handler.lock().await,
     )
     .await;
 
@@ -672,7 +672,7 @@ async fn routed_link_request_without_mtu_signalling_forwards_without_appending_b
         next_hop,
         next_hop_iface,
         &request,
-        handler.lock().await,
+        &mut handler.lock().await,
     )
     .await;
 

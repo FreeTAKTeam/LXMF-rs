@@ -84,11 +84,7 @@ impl TransportBridge {
                     timebase: now_secs_i64(),
                     transfer_limit_kb: state.propagation_limit,
                     sync_limit_kb: state.sync_limit,
-                    stamp_cost: if state.target_cost.is_zero() {
-                        PropagationNodeAnnounceConfig::default().stamp_cost
-                    } else {
-                        state.target_cost
-                    },
+                    stamp_cost: state.target_cost,
                     stamp_cost_flexibility: state.stamp_cost_flexibility,
                     peering_cost: state
                         .peering_cost

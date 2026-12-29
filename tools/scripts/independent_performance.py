@@ -12,7 +12,7 @@ import subprocess
 import time
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any, Callable, Iterator
 
 from independent_interop import (
     ROOT,
@@ -34,6 +34,10 @@ from independent_interop_support import (
     wait_until,
 )
 from performance_variation import classify_relative_mad
+
+# One warm lookup is a single local HTTP read of about 0.4 ms, too short to time
+# once: scheduling alone can push five of them past the 20% stability limit.
+WARM_LOOKUPS_PER_SAMPLE = 100
 
 
 def parse_args() -> argparse.Namespace:
@@ -97,6 +101,16 @@ def resource_sample(
             "peak_rss_bytes"
         ],
     }
+
+
+def median_call_seconds(call: Callable[[], Any], calls: int) -> float:
+    """Median duration of one call, timed over `calls` consecutive calls."""
+    durations = []
+    for _ in range(calls):
+        started = time.monotonic()
+        call()
+        durations.append(time.monotonic() - started)
+    return statistics.median(durations)
 
 
 def aggregate_timing(samples: list[float]) -> dict[str, Any]:
@@ -275,11 +289,13 @@ def measure_control_plane(
                 ),
             )
             cold.append(time.monotonic() - started)
-            started = time.monotonic()
-            paths = rns.get(f"/api/paths?dest_hash={rust_destination}")["paths"]
-            if not any(row.get("hash") == rust_destination for row in paths):
-                raise AssertionError("warm path lookup did not return the cached path")
-            warm.append(time.monotonic() - started)
+
+            def warm_lookup() -> None:
+                paths = rns.get(f"/api/paths?dest_hash={rust_destination}")["paths"]
+                if not any(row.get("hash") == rust_destination for row in paths):
+                    raise AssertionError("warm path lookup did not return the cached path")
+
+            warm.append(median_call_seconds(warm_lookup, WARM_LOOKUPS_PER_SAMPLE))
             started = time.monotonic()
             created = rns.post("/api/link", {"dest_hash": rust_destination})
             rns_link(rns, created["link_id"])
@@ -598,6 +614,7 @@ def main() -> int:
             },
             "configuration": {
                 "samples": args.samples,
+                "warm_lookups_per_sample": WARM_LOOKUPS_PER_SAMPLE,
                 "topology": "two-node isolated loopback TCP",
                 "resource_payload": "seeded xorshift64 bytes prepared outside timed boundary",
                 "resource_boundary": "prepared send dispatch to receiver SHA-256 evidence",

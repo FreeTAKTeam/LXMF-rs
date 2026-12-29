@@ -37,8 +37,8 @@ fn in_memory(transport: &Transport, destination: &AddressHash) -> Option<bool> {
     Some(matches!(source, super::announce_table::CachedAnnounceSource::Memory(_)))
 }
 
-/// Ask for `destination` on a second interface, give the retransmit tick a
-/// chance to read the announce back, and return the scheduled response.
+/// Ask for `destination` on a second interface, let the response worker read the
+/// announce back, and return the scheduled response.
 async fn answered_path_request(transport: &Transport, destination: AddressHash) -> Option<Packet> {
     let handler = transport.get_handler();
     let requester = *transport.iface_manager().lock().await.new_channel(16).address();
@@ -49,9 +49,7 @@ async fn answered_path_request(transport: &Transport, destination: AddressHash) 
             .generate(&destination, Some(vec![0x78; crate::hash::ADDRESS_HASH_SIZE]));
         handle_path_request(&request, &mut guard, requester).await;
     }
-    announce_retransmit_tick(&handler, Instant::now()).await;
-    let guard = handler.lock().await;
-    let response = guard.announce_table.pending_response_for_destination(&destination)?;
+    let response = scheduled_path_response(&handler, &destination).await?;
     assert_eq!(response.response_to_iface, Some(requester));
     assert_eq!(response.packet.context, PacketContext::PathResponse);
     Some((*response.packet).clone())
@@ -239,9 +237,9 @@ async fn path_request_reads_the_live_row_file_after_an_expired_tunnel_file_is_cl
     assert_eq!(cached.data.as_slice(), announce.data.as_slice());
 }
 
-/// More pending disk responses than one tick reads: the rest wait, none are lost.
+/// More pending disk responses than one batch reads: the rest wait, none are lost.
 #[tokio::test]
-async fn path_request_flood_loads_in_bounded_ticks_and_answers_every_request() {
+async fn path_request_flood_loads_in_bounded_batches_and_answers_every_request() {
     const REQUESTS: usize = 40;
     let storage = tempfile::tempdir().expect("storage");
     let transport = transport_node();
@@ -253,6 +251,9 @@ async fn path_request_flood_loads_in_bounded_ticks_and_answers_every_request() {
     transport.save_reticulum_path_table(storage.path()).await.expect("save");
     let requester = *transport.iface_manager().lock().await.new_channel(16).address();
     let handler = transport.get_handler();
+    // Stop the response worker, which would load the batches by itself.
+    handler.lock().await.cancel.cancel();
+    tokio::time::sleep(Duration::from_millis(20)).await;
     for (index, destination) in destinations.iter().enumerate() {
         let mut guard = handler.lock().await;
         let tag = vec![index as u8; crate::hash::ADDRESS_HASH_SIZE];
@@ -269,7 +270,7 @@ async fn path_request_flood_loads_in_bounded_ticks_and_answers_every_request() {
     };
     super::announce_table::load_disk_path_responses(&handler).await;
     let first = answered(&*handler.lock().await);
-    assert!(first > 0 && first < REQUESTS, "one tick loads a bounded batch, got {first}");
+    assert!(first > 0 && first < REQUESTS, "one call loads a bounded batch, got {first}");
     super::announce_table::load_disk_path_responses(&handler).await;
     assert_eq!(answered(&*handler.lock().await), REQUESTS, "queued requests are answered later");
 }

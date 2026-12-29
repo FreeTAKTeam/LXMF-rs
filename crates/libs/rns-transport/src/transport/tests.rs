@@ -117,6 +117,10 @@ mod shared_child_destination_proof;
 #[path = "tests/shared_child_data_return.rs"]
 mod shared_child_data_return;
 
+#[path = "tests/held_link_requests.rs"]
+mod held_link_requests;
+#[path = "tests/path_answer_delay.rs"]
+mod path_answer_delay;
 #[path = "tests/recursive_prs.rs"]
 mod recursive_prs;
 #[path = "tests/routed_link_wait.rs"]
@@ -124,3 +128,6 @@ mod routed_link_wait;
 
 #[path = "tests/interface_stamp_costs.rs"]
 mod interface_stamp_costs;
+
+#[path = "tests/repeat_announces.rs"]
+mod repeat_announces;

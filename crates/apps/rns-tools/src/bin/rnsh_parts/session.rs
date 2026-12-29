@@ -375,11 +375,14 @@ async fn register_handlers(
     sender: &mpsc::Sender<IncomingMessage>,
     queue_overflowed: Arc<AtomicBool>,
 ) -> io::Result<()> {
+    // The peer's version message can already be here. A Link refuses channel
+    // messages, and the peer sends them again, only while it has no handler at
+    // all, so this handler has to be the first one.
     let tx = sender.clone();
     let overflow = queue_overflowed.clone();
     channel
-        .register_typed_handler::<NoopMessage, _>(move |message| {
-            enqueue_message(&tx, &overflow, IncomingMessage::Noop(message));
+        .register_typed_handler::<VersionInfoMessage, _>(move |message| {
+            enqueue_message(&tx, &overflow, IncomingMessage::Version(message));
             true
         })
         .await
@@ -387,8 +390,8 @@ async fn register_handlers(
     let tx = sender.clone();
     let overflow = queue_overflowed.clone();
     channel
-        .register_typed_handler::<VersionInfoMessage, _>(move |message| {
-            enqueue_message(&tx, &overflow, IncomingMessage::Version(message));
+        .register_typed_handler::<NoopMessage, _>(move |message| {
+            enqueue_message(&tx, &overflow, IncomingMessage::Noop(message));
             true
         })
         .await
