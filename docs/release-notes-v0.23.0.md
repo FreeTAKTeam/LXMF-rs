@@ -1,7 +1,8 @@
 # Fabric v0.23.0
 
 This release contains the changes merged since v0.22.0. The daemon, SDK and
-public package manifests are aligned at `0.23.0`.
+public package manifests are aligned at `0.23.0`, and all 22 public packages are
+on crates.io at `0.23.0`.
 
 The macOS archives are built by a separate workflow and are attached to this
 release after the other assets. Their checksums are in `SHA256SUMS-macos.txt`.
@@ -67,9 +68,16 @@ upgrading. No configuration key or wire format changes in this release.
 The canonical release reference remains Python Reticulum 1.5.2 with Python LXMF
 0.9.6. This release does not claim full parity with RNS 1.6.2 or LXMF 1.3.2.
 
-Compatibility with stamp-enforcing Python peers is not claimed for v0.23.0
-until *Fabric release qualification* has run on its published archive. The
-report will be linked here.
+Compatibility with stamp-enforcing Python peers: the *Fabric release
+qualification* run on the published archive `fabric_0.23.0_linux-x86_64.tar.gz`
+(SHA-256 `a461495b182a6198d5af7a45ff36c852a61a20aadfc15c7fa68ff5e495b56844`)
+gave the verdict **qualified**. All 12 daemon scenarios passed against Python
+RNS 1.6.2 and LXMF 1.3.2 with `enforce_stamps = yes`. The report is the release
+asset
+[`fabric-release-qualification.md`](https://github.com/FreeTAKTeam/LXMF-rs/releases/download/v0.23.0/fabric-release-qualification.md)
+([run](https://github.com/FreeTAKTeam/LXMF-rs/actions/runs/52575845778)). It
+covers the Linux x86-64 archive only, and it does not run the Rust tools or the
+embedded crates.
 
 The fix has automated tests. It was not tested with a real phone and hub before
 this release. Real networks, physical radios, production memory stability and
