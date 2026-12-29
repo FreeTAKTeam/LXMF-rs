@@ -199,6 +199,26 @@ async fn withdrawn(run: &Run, report: &mut Report) -> Res<()> {
     let what = "proposal on top of the withdrawal";
     report.equal("12", what, "Rejected", format!("{:?}", result?.status));
     run.remember_withdrawn(item, old);
+    missed(run, report).await
+}
+
+/// A node that never heard of a relationship gets its withdrawal, then an old
+/// copy. Only the objects that the withdrawal names tell it to keep that.
+async fn missed(run: &Run, report: &mut Report) -> Res<()> {
+    let key = PrivateIdentity::new_from_rand(OsRng);
+    let mut chain = vec![planted(run, &signer(&key))?];
+    let old = Owner::for_object(signer(&key), chain.clone())?.record()?;
+    chain.push(Revision::withdrawal(&signer(&key), &chain)?);
+    let withdrawn = Owner::for_object(signer(&key), chain)?.record()?;
+    let hub = run.manifest.hub;
+    let editor = run.caller(Persona::Editor);
+    let session = editor.connect(hub).await?;
+    let kept = session.offer(&[withdrawn]).await;
+    session.close().await;
+    let what = "withdrawal of a relationship that the node never had";
+    report.equal("12", what, "kept", if kept? == [true] { "kept" } else { "NOT KEPT" });
+    let what = "an old copy of it does not bring it back";
+    report.equal("12", what, true, stays_gone(run, hub, &old).await?);
     Ok(())
 }
 

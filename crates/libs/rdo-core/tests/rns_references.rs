@@ -340,13 +340,26 @@ async fn relationships_of_three_twins_are_found_changed_and_withdrawn() {
     tokio::time::timeout(TIMEOUT, node_c.owners.changed()).await.expect("reported");
     assert_eq!(node_c.deliver().await, 0);
 
-    // It is withdrawn while the node of Y is down.
+    // It is withdrawn while the node of Y is down. So is one that the node has
+    // never seen.
     node_b.stop().await;
+    let missed = relate(&mut c, reports_to(x, y, "report"), true);
+    let key = c.objects.last().expect("published");
+    let store = Arc::new(SqliteStore::open(&c.database).expect("store"));
+    node_c.owners.add(Owner::open_object(signer(key), store).expect("open"));
+    object::register(&node_c.transport, key).await;
+    node_c.outbox.add(&missed);
+    node_c.outbox.deliver(SHORT).await;
+    let old_copy = client.lookup(Query::new(x)).await.remove(&missed).expect("X has it");
+    let genesis = old_copy.revision().id;
+    let gone = client.ask(&missed, Request::withdraw([6; 16], missed, genesis, expires)).await;
+    assert_eq!(gone.status, Status::Applied);
     let head = changed.version.expect("new head");
     let withdrawn = client.ask(&by_c, Request::withdraw([2; 16], by_c, head, expires)).await;
     assert_eq!(withdrawn.status, Status::Applied);
     let deliveries = node_c.outbox.deliver(SHORT).await;
-    assert_eq!(deliveries.iter().filter(|delivery| delivery.kept == [by_c]).count(), 1);
+    let both = sorted([by_c, missed]);
+    assert_eq!(deliveries.iter().filter(|delivery| delivery.kept == both).count(), 1);
     assert_eq!(node_c.outbox.waiting().collect::<Vec<_>>(), [&y]);
     let rest = sorted([other_by_c, same_by_b, by_a]);
     assert_eq!(keys(&client.lookup(Query::new(x)).await), rest);
@@ -391,10 +404,11 @@ async fn relationships_of_three_twins_are_found_changed_and_withdrawn() {
         record(forged, None),
         record(good.clone(), Some(claimed)),
         known.encode(),
+        old_copy.encode(),
         record(good, None),
     ];
     let answers = offer_raw(&as_a, &y, offered).await;
-    assert_eq!(answers, [false, false, true, true], "a withdrawn one counts as held, not shown");
+    assert_eq!(answers, [false, false, true, true, true], "withdrawn ones are held, not shown");
     let found = client.lookup(Query::new(y)).await;
     assert_eq!(keys(&found), sorted([other_by_c, same_by_b, by_a, id(&key)]));
     assert_eq!(found[&id(&key)].statement(), None);
