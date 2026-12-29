@@ -1,0 +1,15 @@
+name: Feature request
+description: A new capability, SDK surface or missing part of Reticulum or LXMF
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What you need, and what for
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Suggested behavior
+      description: For something that Python already has, link its code or documentation.
