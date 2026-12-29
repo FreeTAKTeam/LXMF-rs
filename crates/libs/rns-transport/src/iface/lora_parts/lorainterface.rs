@@ -302,15 +302,17 @@ impl LoraInterface {
     }
 
     /// The signal reported ahead of the data frame just decoded, taken so the next frame starts clean.
+    /// The status keeps the last quality, but a packet only gets one derived from its own SNR.
     pub fn take_packet_signal(&mut self) -> Option<PacketSignal> {
         let status = &mut self.radio_status;
         if status.rssi_dbm.is_none() && status.snr_db.is_none() {
             return None;
         }
+        let snr = status.snr_db.take();
         Some(PacketSignal {
             rssi: status.rssi_dbm.take().map(f64::from),
-            snr: status.snr_db.take(),
-            q: status.signal_quality_percent,
+            snr,
+            q: snr.and(status.signal_quality_percent),
         })
     }
 

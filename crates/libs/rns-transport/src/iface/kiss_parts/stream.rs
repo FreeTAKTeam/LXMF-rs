@@ -191,6 +191,10 @@ pub async fn run_kiss_stream_with_ifac<IO>(
                                                     status.data_frames_rx =
                                                         status.data_frames_rx.saturating_add(1);
                                                 });
+                                                // Taken even if this frame is rejected, so the next one cannot get its signal.
+                                                let signal = options.rnode_signal.as_ref().and_then(|rnode| {
+                                                    rnode.radio.lock().expect("lora interface mutex poisoned").take_packet_signal()
+                                                });
                                                 let Some(payload) = options.payload_adapter.inbound(&payload) else {
                                                     update_kiss_status(&options, |status| {
                                                         status.ax25_drops =
@@ -202,11 +206,8 @@ pub async fn run_kiss_stream_with_ifac<IO>(
                                                 };
                                                 match decode_packet_ifac(&ifac_state, &payload) {
                                                     Ok(packet) => {
-                                                    if let Some(rnode) = &options.rnode_signal {
-                                                        let signal = rnode.radio.lock().expect("lora interface mutex poisoned").take_packet_signal();
-                                                        if let Some(signal) = signal {
-                                                            rnode.cache.record(packet.hash(), signal);
-                                                        }
+                                                    if let (Some(rnode), Some(signal)) = (&options.rnode_signal, signal) {
+                                                        rnode.cache.record(packet.hash(), signal);
                                                     }
                                                     match rx_channel
                                                         .send(RxMessage {
