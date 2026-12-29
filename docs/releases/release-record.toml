@@ -14,14 +14,14 @@ schema_version = 1
 # Latest published stable release. Installation instructions, dependency
 # snippets and "current release" statements are generated from this table.
 [published]
-version = "0.21.0"
-date = "2026-12-26"
+version = "0.22.0"
+date = "2026-12-28"
 # Release asset file-name prefix (`<prefix>_<version>_<platform>`).
 asset_prefix = "fabric"
-release_notes = "docs/release-notes-v0.21.0.md"
+release_notes = "docs/release-notes-v0.22.0.md"
 # Minimum Rust version of the tagged release (`rust-version` at the tag).
 minimum_rust = "1.89"
-summary = "It fixes a security problem on closed Links, makes relays find destinations faster and sends TCP server clients each relayed announce once, without claiming full parity with RNS 1.6.2 or LXMF 1.3.2."
+summary = "It sends a refused message again on the next Link and sets the default stamp cost of a `reticulumd` propagation node to 0, without claiming full parity with RNS 1.6.2 or LXMF 1.3.2."
 # crates.io state of the public packages published by
 # .github/workflows/crates-io-publish.yml: "complete", "partial" (list the
 # missing packages) or "none".
@@ -31,7 +31,7 @@ crates_io_missing = []
 # Optional: a GitHub prerelease newer than [published]. Remove the table when
 # none is newer. Prereleases are not published to crates.io.
 # [prerelease]
-# version = "0.22.0-rc.1"
+# version = "0.23.0-rc.1"
 # date = "2027-01-10"
 
 # Python reference pins. Each revision must equal the named env value in

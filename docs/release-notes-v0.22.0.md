@@ -1,7 +1,8 @@
 # Fabric v0.22.0
 
 This release contains the changes merged since v0.21.0. The daemon, SDK and
-public package manifests are aligned at `0.22.0`.
+public package manifests are aligned at `0.22.0`, and all 22 public packages are
+on crates.io at `0.22.0`.
 
 The macOS archives are built by a separate workflow and are attached to this
 release after the other assets. Their checksums are in `SHA256SUMS-macos.txt`.
