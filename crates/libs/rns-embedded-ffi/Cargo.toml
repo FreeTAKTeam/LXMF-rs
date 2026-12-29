@@ -12,18 +12,23 @@ description = "FFI bindings and static library surface for embedded Reticulum ru
 crate-type = ["rlib", "staticlib", "cdylib"]
 
 [dependencies]
-critical-section = { version = "1.2", optional = true }
-embedded-alloc = { version = "0.6", default-features = false, features = ["llff"], optional = true }
+# Every build without `std` needs these; Cargo cannot make a dependency conditional on a missing feature.
+critical-section = "1.2"
+embedded-alloc = { version = "0.6", default-features = false, features = ["llff"] }
 rns-embedded-core = { path = "../rns-embedded-core", version = "0.21.0", default-features = false, features = ["alloc"] }
 rns-embedded-runtime = { path = "../rns-embedded-runtime", version = "0.21.0", default-features = false, features = ["alloc"] }
 
 [features]
 default = ["std"]
 std = ["rns-embedded-core/std", "rns-embedded-runtime/std"]
-alloc = ["dep:critical-section", "dep:embedded-alloc", "rns-embedded-core/alloc", "rns-embedded-runtime/alloc"]
+alloc = ["rns-embedded-core/alloc", "rns-embedded-runtime/alloc"]
 
 [dev-dependencies]
 serde_json.workspace = true
+
+[package.metadata.cargo-udeps.ignore]
+# Used only without `std`, which the default-feature udeps run does not build.
+normal = ["critical-section", "embedded-alloc"]
 
 [lints.rust]
 unsafe_code = "allow"

@@ -31,13 +31,20 @@ fn v1_node_config(config: &RnsEmbeddedV1NodeConfig) -> Result<NodeConfig, NodeEr
             max_outbound_frames: config.ble_max_outbound_frames,
             ordered_delivery: config.ble_ordered_delivery,
         }),
+        #[cfg(feature = "std")]
         RnsEmbeddedNodeMode::TcpClient => NodeBackendConfig::TcpClient(TcpClientConfig {
             host: parse_c_string_bytes(&config.tcp_host)?,
             port: config.tcp_port,
             reconnect_backoff_ms: alloc::vec![250, 500, 1_000, 2_000],
         }),
+        #[cfg(feature = "std")]
         RnsEmbeddedNodeMode::TcpServer => {
             NodeBackendConfig::TcpServer(TcpServerConfig { listen_port: config.tcp_listen_port })
+        }
+        // The runtime's TCP backends exist only with `std`.
+        #[cfg(not(feature = "std"))]
+        RnsEmbeddedNodeMode::TcpClient | RnsEmbeddedNodeMode::TcpServer => {
+            return Err(NodeError::InvalidConfig);
         }
     };
     Ok(NodeConfig {
@@ -58,6 +65,7 @@ fn v1_node_config(config: &RnsEmbeddedV1NodeConfig) -> Result<NodeConfig, NodeEr
     })
 }
 
+#[cfg(feature = "std")]
 fn parse_c_string_bytes(bytes: &[u8]) -> Result<String, NodeError> {
     let end = bytes.iter().position(|byte| *byte == 0).unwrap_or(bytes.len());
     if end == 0 {
@@ -265,6 +273,7 @@ where
 
     #[cfg(not(feature = "std"))]
     {
+        let _ = out_node_error;
         f()
     }
 }

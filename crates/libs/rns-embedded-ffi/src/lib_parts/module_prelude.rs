@@ -1,4 +1,4 @@
-use alloc::{boxed::Box, string::String};
+use alloc::boxed::Box;
 
 use rns_embedded_core::{store::JournaledEmbeddedStore, transport::LinkState, EmbeddedError};
 
@@ -7,8 +7,11 @@ use rns_embedded_runtime::{
     node::{CaptureDefaults, NodeLifecycleState, NodeTransportMode},
     BleNodeBackendConfig, BroadcastOptions, EmbeddedNode, EmbeddedNodeRuntime, EventSubscription,
     NodeBackendConfig, NodeConfig, NodeError, NodeEvent, NodeEventKind, NodeLogLevel, NodeRunState,
-    NodeStatus, PollResult, RuntimeConfig, SendOptions, TcpClientConfig, TcpServerConfig,
+    NodeStatus, PollResult, RuntimeConfig, SendOptions,
 };
+
+#[cfg(feature = "std")]
+use rns_embedded_runtime::{TcpClientConfig, TcpServerConfig};
 
 #[cfg(not(feature = "std"))]
 use core::panic::PanicInfo;
@@ -27,7 +30,10 @@ use embedded_alloc::LlffHeap;
 static RNS_ALLOCATOR: LlffHeap = LlffHeap::empty();
 
 #[cfg(not(feature = "std"))]
-static mut RNS_ALLOCATOR_HEAP: [u8; 48 * 1024] = [0; 48 * 1024];
+const RNS_ALLOCATOR_HEAP_LEN: usize = 48 * 1024;
+
+#[cfg(not(feature = "std"))]
+static mut RNS_ALLOCATOR_HEAP: [u8; RNS_ALLOCATOR_HEAP_LEN] = [0; RNS_ALLOCATOR_HEAP_LEN];
 
 #[cfg(not(feature = "std"))]
 static mut RNS_ALLOCATOR_READY: bool = false;
