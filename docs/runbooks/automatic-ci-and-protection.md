@@ -19,11 +19,12 @@ Four libtest threads bound independent fixtures sharing the process-wide ZeroMQ
 connection budget; workloads inside tests and production limits are unchanged.
 Labels can widen selection but are never necessary for correctness.
 
-Every CI job is a dependency of `CI required`. The gate verifies the selection
-schema and requires successful selected jobs, including security. Only explicitly
-inapplicable jobs may skip. Missing, failed, cancelled or unexpectedly skipped
-required work cannot pass. A cancelled whole workflow or invalid workflow that
-never produces the context remains blocked by native protection.
+Every CI job except the advisory macOS one is a dependency of `CI required`.
+The gate verifies the selection schema and requires successful selected jobs,
+including security. Only explicitly inapplicable jobs may skip. Missing,
+failed, cancelled or unexpectedly skipped required work cannot pass. A
+cancelled whole workflow or invalid workflow that never produces the context
+remains blocked by native protection.
 
 GitHub cancels a hosted job that gets no runner within about 15 minutes, which
 fails `CI required` with nothing tested. `Retry jobs without a runner`
