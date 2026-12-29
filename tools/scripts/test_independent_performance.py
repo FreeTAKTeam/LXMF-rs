@@ -4,8 +4,9 @@
 from __future__ import annotations
 
 import unittest
+from unittest import mock
 
-from independent_performance import aggregate_resources, public_cells
+from independent_performance import aggregate_resources, median_call_seconds, public_cells
 
 
 class IndependentPerformanceTests(unittest.TestCase):
@@ -30,6 +31,17 @@ class IndependentPerformanceTests(unittest.TestCase):
         self.assertAlmostEqual(result["throughput_mib_per_second"], 5.0)
         self.assertAlmostEqual(result["cpu_ms_per_mib"], 50.0)
         self.assertAlmostEqual(result["peak_rss_mib"], 20.0)
+
+    def test_median_call_ignores_one_descheduled_lookup(self) -> None:
+        calls = mock.Mock()
+        # Start and end of each call: 1 s, 1 s, 50 s, 1 s, 1 s.
+        clock = [0, 1, 1, 2, 2, 52, 52, 53, 53, 54]
+
+        with mock.patch("independent_performance.time.monotonic", side_effect=clock):
+            seconds = median_call_seconds(calls, 5)
+
+        self.assertEqual(seconds, 1)
+        self.assertEqual(calls.call_count, 5)
 
     def test_public_cells_do_not_invent_isolated_peer_microbenchmarks(self) -> None:
         timing = {
