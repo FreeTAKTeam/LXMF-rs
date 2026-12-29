@@ -126,6 +126,8 @@ Update these documents when their corresponding behavior changes:
 - [Release process](RELEASING.md)
 - [crates.io publication plan](runbooks/crates-io-publish-plan.md)
 - [Independent implementation evidence](interop/README.md)
+- [Mutation testing](runbooks/mutation-testing.md): weekly check of what the
+  protocol tests notice
 - [Checked-in performance methodology and v0.10.1 results](performance.md)
 - [Latest public performance dashboard](https://github.com/FreeTAKTeam/LXMF-rs/releases/latest/download/lxmf-rs-performance.html)
 - [Historical performance snapshot](PerformancesComparison.html)

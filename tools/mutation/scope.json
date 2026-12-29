@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "cargo_mutants": "27.1.0",
+  "targets": [
+    {
+      "package": "reticulum-rs-core",
+      "covers": "packet decoding, identity and hash validation, network stamps, ratchets",
+      "files": [
+        "crates/libs/rns-core/src/packet.rs",
+        "crates/libs/rns-core/src/hash.rs",
+        "crates/libs/rns-core/src/identity.rs",
+        "crates/libs/rns-core/src/destination/*.rs",
+        "crates/libs/rns-core/src/stamp/*.rs"
+      ],
+      "sample": 80,
+      "budget_seconds": 300,
+      "minimum_test_timeout": 20,
+      "test_args": ["--locked", "--lib", "--tests"]
+    },
+    {
+      "package": "reticulum-rs-transport",
+      "covers": "packet header decoding, announce limits, path and Link tables, path request and Resource wire checks",
+      "files": [
+        "crates/libs/rns-transport/src/packet_flags.rs",
+        "crates/libs/rns-transport/src/serde.rs",
+        "crates/libs/rns-transport/src/transport/announce_limits.rs",
+        "crates/libs/rns-transport/src/transport/link_table.rs",
+        "crates/libs/rns-transport/src/transport/path_table.rs",
+        "crates/libs/rns-transport/src/transport/path_request_wire.rs",
+        "crates/libs/rns-transport/src/transport/resource_wire.rs"
+      ],
+      "sample": 8,
+      "budget_seconds": 600,
+      "minimum_test_timeout": 60,
+      "test_args": ["--locked", "--lib", "--", "transport::", "packet", "serde::"]
+    }
+  ]
+}
