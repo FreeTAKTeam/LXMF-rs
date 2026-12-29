@@ -1267,12 +1267,29 @@ if [[ "${COMPAT_CASE}" == *_rust_to_python || "${COMPAT_CASE}" == "resource_tran
   RUST_ON_INBOUND_LINE="# on_inbound disabled for rust_to_python compatibility lanes"
 fi
 
+# Performance runs time matched work: the pinned Python reference (RNS 1.5.2)
+# announces no Link cost and stamps no Link request. Rust would otherwise search
+# for a 12.5 key before every Link (#820), a random wait longer than the Link
+# setup being timed.
+RUST_RNSCONFIG_LINE=""
+if [[ "${PERFORMANCE_MODE}" == "1" ]]; then
+  cat > "${RUST_DIR}/reticulumd-performance.toml" <<EOF
+[reticulum]
+enable_transport = false
+
+[stamps]
+always_stamp_lrs = false
+EOF
+  RUST_RNSCONFIG_LINE="rnsconfig = \"${RUST_DIR}/reticulumd-performance.toml\""
+fi
+
 cat > "${RUST_DIR}/launcher.toml" <<EOF
 [lxmd]
 rpc = "${RUST_RPC_ADDR}"
 transport = "${RUST_TRANSPORT_ADDR}"
 propagation_node = true
 service = true
+${RUST_RNSCONFIG_LINE}
 EOF
 
 cat > "${RUST_DIR}/config" <<EOF
