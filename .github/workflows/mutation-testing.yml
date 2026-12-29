@@ -1,0 +1,44 @@
+name: Mutation testing
+
+# Advisory and weekly: shows which protocol code the tests do not check. Never a
+# merge check. See docs/runbooks/mutation-testing.md.
+on:
+  schedule:
+    - cron: "23 5 * * 3"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mutation-testing
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: never
+
+jobs:
+  mutation:
+    name: Weekly mutation sample
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-targets: true
+          cache-on-failure: false
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-mutants@27.1.0
+      - name: Mutate this week's sample
+        run: python3 tools/scripts/ci_mutation.py --in-place
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mutation-testing-${{ github.run_id }}-${{ github.run_attempt }}
+          path: target/mutation/
+          if-no-files-found: error

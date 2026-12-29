@@ -1,4 +1,4 @@
-.PHONY: bootstrap fmt clippy test test-all test-full-targets doc deny audit udeps boundaries ci release-check package-daemon-bundle api-diff licenses migration-checks forbidden-deps python-impl-bench python-impl-bench-report public-benchmark test-performance-dashboard python-lxmd-smoke check-bin run-bin sccache-show-stats sccache-zero-stats
+.PHONY: bootstrap fmt clippy test test-all test-full-targets doc deny audit udeps boundaries ci release-check package-daemon-bundle api-diff licenses migration-checks forbidden-deps python-impl-bench python-impl-bench-report public-benchmark test-performance-dashboard python-lxmd-smoke mutation-check check-bin run-bin sccache-show-stats sccache-zero-stats
 
 bootstrap:
 	./tools/scripts/bootstrap-dev.sh
@@ -48,6 +48,9 @@ udeps:
 
 boundaries:
 	./tools/scripts/check-boundaries.sh
+
+mutation-check:
+	python3 tools/scripts/ci_mutation.py
 
 no-std-core:
 	tools/scripts/check-no-std-core.sh
