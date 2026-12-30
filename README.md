@@ -45,7 +45,7 @@ It runs over ordinary Reticulum Links and does not change the network protocol.
 - **Relationships are objects too.** Each has a type, optional roles for its two
   ends, and an owner, who need not own either end. Two objects can have
   several. A node can be asked which relationships name an object.
-- **Ready to build on.** The Rust library includes batch reads, safe retries,
+- **A library to build on.** `rdo-core` includes batch reads, safe retries,
   signed withdrawals, and storage in memory or SQLite.
 
 **Status: draft.** The [RDO specification](https://github.com/FreeTAKTeam/ReticulumDistributedObject)
