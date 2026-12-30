@@ -11,8 +11,8 @@ use std::time::{Duration, Instant};
 use rdo_core::cbor::Value;
 use rdo_core::revision::ONTOLOGY;
 use rdo_core::{
-    object_destination, Destination, MemoryStore, OpResult, Owner, OwnerStore, Policy,
-    PublicIdentity, Request, Revision, SigningIdentity, SqliteStore, Status,
+    Destination, MemoryStore, ObjectIdentity, OpResult, Owner, OwnerStore, Policy, PublicIdentity,
+    Request, Revision, SigningIdentity, SqliteStore, Status,
 };
 
 const RUN: Duration = Duration::from_secs(5);
@@ -44,10 +44,10 @@ fn key(number: u32) -> SigningIdentity {
 
 fn create(number: u32, size: usize, store: Arc<dyn OwnerStore>) -> Outcome<Owner> {
     let identity = key(number);
-    let object = object_destination(&identity.public(), &[0; 16]);
+    let object = ObjectIdentity::new(identity.public()).destination();
     let genesis =
         Revision::sign(&identity, object, None, &format!("{ONTOLOGY}Object"), body(0, size))?;
-    Ok(Owner::create(identity, vec![genesis], store)?)
+    Ok(Owner::create_object(identity, vec![genesis], store)?)
 }
 
 /// Sends requests until `RUN` has passed and returns each one's latency. The
@@ -142,9 +142,8 @@ fn main() -> Outcome<()> {
     let path = dir.path().join("objects.db");
     let store = Arc::new(SqliteStore::open(&path)?);
     let start = Instant::now();
-    let mut objects = Vec::new();
     for number in 0..OBJECTS {
-        objects.push(create(number, 64, store.clone())?.object());
+        create(number, 64, store.clone())?;
     }
     println!(
         "{:<34} {:>7.0}/s",
@@ -152,8 +151,8 @@ fn main() -> Outcome<()> {
         f64::from(OBJECTS) / start.elapsed().as_secs_f64()
     );
     let start = Instant::now();
-    for (number, object) in (0..).zip(&objects) {
-        Owner::open(key(number), object, store.clone())?;
+    for number in 0..OBJECTS {
+        Owner::open_object(key(number), store.clone())?;
     }
     println!(
         "{:<34} {:>7.0}/s",

@@ -244,9 +244,9 @@ About 1.3 KB per registered object, and 2.0 KB more for its owner state and one
 ## Repeat it
 
 ```sh
-cargo run --release --locked -p rdo-core --features rns --example two_relay_lookup          # a selection, about a minute
-cargo run --release --locked -p rdo-core --features rns --example two_relay_lookup -- full  # every table here, about 25 minutes
-cargo run --release --locked -p rdo-core --features rns --example two_relay_lookup -- limit=590  # one case, as JSON
+cargo run --release --locked -p rdo-core --features rns,binding-v1 --example two_relay_lookup          # a selection, about a minute
+cargo run --release --locked -p rdo-core --features rns,binding-v1 --example two_relay_lookup -- full  # every table here, about 25 minutes
+cargo run --release --locked -p rdo-core --features rns,binding-v1 --example two_relay_lookup -- limit=590  # one case, as JSON
 ```
 
 `tests/rns_multi_hop_lookup.rs` keeps the fast regression with four objects.
