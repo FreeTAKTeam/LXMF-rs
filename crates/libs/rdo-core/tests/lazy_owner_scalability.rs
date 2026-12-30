@@ -430,6 +430,14 @@ async fn hard_cap_eviction_and_out_of_window_replay() {
     assert!(service.memory_stats().owner_evictions > 0);
 
     // Out-of-window replay for revision #1 on object 0 (now evicted and 9 revisions behind head).
+    // Closed Links keep their slot until the next sweep, and a Link request is not repeated.
+    tokio::time::timeout(TIMEOUT, async {
+        while transport.lazy_destination_stats().live_destination_leases >= 8 {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .expect("a free slot");
     let link0 =
         object::open_link(&client, &client_id, &resolved0, TIMEOUT).await.expect("reopen 0");
     let replay_res = call(&client, &link0, first_prop_req.as_ref().unwrap(), TIMEOUT)

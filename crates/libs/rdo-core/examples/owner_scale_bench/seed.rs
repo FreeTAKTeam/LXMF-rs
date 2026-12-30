@@ -108,7 +108,7 @@ pub fn run_seed(args: &Args) -> Res<()> {
         }
     }
 
-    // Initialize schema v4 canonically via SqliteStore::open.
+    // Create the tables via SqliteStore::open.
     let store = SqliteStore::open(&owner_db_path)?;
     drop(store);
 
