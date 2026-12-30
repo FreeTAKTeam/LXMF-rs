@@ -469,27 +469,6 @@ fn a_legacy_v1_object_is_not_listed() {
     assert_eq!(store.record(&object), Ok(None));
 }
 
-#[cfg(feature = "sqlite")]
-#[test]
-fn an_upgraded_database_lists_an_object_once_its_owner_opens_it() {
-    let dir = tempfile::tempdir().expect("tempdir");
-    let path = dir.path().join("rdo.db");
-    let open = || Arc::new(rdo_core::SqliteStore::open(&path).expect("store"));
-    let genesis = vec![chain(&key(1))[0].clone()];
-    Owner::create_object(key(1), genesis, open()).expect("owner");
-    rusqlite::Connection::open(&path)
-        .expect("raw")
-        .execute_batch(
-            "DROP TABLE rdo_replicas; DROP TABLE rdo_references; DROP TABLE rdo_replica_usage;
-             ALTER TABLE rdo_objects DROP COLUMN key; PRAGMA user_version = 2;",
-        )
-        .expect("downgrade");
-    assert_eq!(open().referring(&Query::new(X), 9), Ok(vec![]));
-    Owner::open_object(key(1), open()).expect("open");
-    assert_eq!(open().referring(&Query::new(X), 9), Ok(vec![id(&key(1))]));
-    Owner::open_object(key(1), open()).expect("open again");
-}
-
 const WITHHELD_BELOW: u8 = 8;
 
 /// Reads only what was offered about an object it may read.

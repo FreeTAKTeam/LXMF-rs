@@ -59,10 +59,6 @@ impl OwnerStore for CrashStore {
         self.inner.create(object, key, chain)
     }
 
-    fn set_key(&self, object: &Destination, key: &PublicIdentity) -> StoreResult<()> {
-        self.inner.set_key(object, key)
-    }
-
     fn set_statement(&self, object: &Destination, statement: Option<&[u8]>) -> StoreResult<()> {
         self.inner.set_statement(object, statement)
     }

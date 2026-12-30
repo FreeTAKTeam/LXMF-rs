@@ -1,6 +1,6 @@
 //! Bounded-history owner windowing, out-of-window replay, head-consistent
-//! withdrawal parity, two-connection CAS contention, pagination, and SQLite
-//! schema v4 migration tests (LXMF-rs #912 Step 2).
+//! withdrawal parity, two-connection CAS contention and pagination
+//! (LXMF-rs #912).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -101,9 +101,6 @@ impl OwnerStore for OverrideWindowStore {
     }
     fn load(&self, object: &Destination) -> StoreResult<rdo_core::store::Chain> {
         self.inner.load(object)
-    }
-    fn set_key(&self, object: &Destination, key: &PublicIdentity) -> StoreResult<()> {
-        self.inner.set_key(object, key)
     }
     fn set_statement(&self, object: &Destination, statement: Option<&[u8]>) -> StoreResult<()> {
         self.inner.set_statement(object, statement)
@@ -653,119 +650,18 @@ fn check_paging(store: Arc<dyn BoundedOwnerStore>) {
 
 #[cfg(feature = "sqlite")]
 #[test]
-fn schema_v4_migration_from_v3_resume_and_corrupt_rejection() {
+fn sqlite_refuses_a_revision_without_its_id_or_stored_twice() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let v3_path = dir.path().join("v3.db");
+    let path = dir.path().join("rdo.db");
     let g = obj_genesis(1);
-    let r1 = g.successor(&key(1), obj_body(1)).expect("r1");
-    let r2 = r1.successor(&key(1), obj_body(2)).expect("r2");
-    let req = Request::propose(req_id(1), g.object, g.id, obj_body(1), NOW + 60).encode();
-
-    // Create a fresh DB, commit a revision with replay record, then downgrade to genuine schema v3
-    // (no `revision_id` column and no `idx_rdo_revisions_object_id` index).
-    let applied = {
-        let store = Arc::new(rdo_core::SqliteStore::open(&v3_path).expect("open"));
-        let mut owner =
-            Owner::create_object(key(1), vec![g.clone()], store.clone()).expect("create");
-        let applied = send(&mut owner, &EDITOR, &req);
-        assert_eq!(applied.status, Status::Applied);
-        let r2_req = Request::propose(req_id(2), g.object, r1.id, obj_body(2), NOW + 60).encode();
-        assert_eq!(send(&mut owner, &EDITOR, &r2_req).status, Status::Applied);
-        applied
-    };
-
-    let downgrade_to_v3 = |path: &std::path::Path| {
-        let conn = rusqlite::Connection::open(path).expect("raw");
-        conn.execute_batch(
-            "CREATE TABLE rdo_revisions_v3 (
-                object BLOB NOT NULL, seq INTEGER NOT NULL, bytes BLOB NOT NULL,
-                PRIMARY KEY(object, seq)
-             );
-             INSERT INTO rdo_revisions_v3(object, seq, bytes)
-                SELECT object, seq, bytes FROM rdo_revisions;
-             DROP TABLE rdo_revisions;
-             ALTER TABLE rdo_revisions_v3 RENAME TO rdo_revisions;
-             PRAGMA user_version = 3;",
-        )
-        .expect("downgrade to v3");
-    };
-    downgrade_to_v3(&v3_path);
-
-    // Reopen migrates v3 -> v4 cleanly.
-    {
-        let store = Arc::new(rdo_core::SqliteStore::open(&v3_path).expect("migrate v3->v4"));
-        let conn = rusqlite::Connection::open(&v3_path).expect("raw");
-        let version: i64 =
-            conn.pragma_query_value(None, "user_version", |r| r.get(0)).expect("version");
-        assert_eq!(version, 4);
-
-        // NOT NULL enforced.
-        assert!(conn
-            .execute(
-                "INSERT INTO rdo_revisions(object, seq, bytes, revision_id) VALUES (?1, 99, ?2, NULL)",
-                rusqlite::params![g.object, g.bytes],
-            )
-            .is_err());
-        // UNIQUE (object, revision_id) enforced.
-        assert!(conn
-            .execute(
-                "INSERT INTO rdo_revisions(object, seq, bytes, revision_id) VALUES (?1, 99, ?2, ?3)",
-                rusqlite::params![g.object, g.bytes, g.id],
-            )
-            .is_err());
-
-        // Point lookups, replay, and windowing all work on migrated DB.
-        assert_eq!(store.load_revision(&g.object, &g.id).expect("load rev"), Some(g.bytes.clone()));
-        assert_eq!(
-            store.load_revision(&g.object, &r1.id).expect("load rev"),
-            Some(r1.bytes.clone())
+    let store = Arc::new(rdo_core::SqliteStore::open(&path).expect("open"));
+    Owner::create_object(key(1), vec![g.clone()], store).expect("create");
+    let conn = rusqlite::Connection::open(&path).expect("raw");
+    for id in [None, Some(g.id)] {
+        let added = conn.execute(
+            "INSERT INTO rdo_revisions(object, seq, bytes, revision_id) VALUES (?1, 99, ?2, ?3)",
+            rusqlite::params![g.object, g.bytes, id],
         );
-        assert_eq!(
-            store.load_revision(&g.object, &r2.id).expect("load rev"),
-            Some(r2.bytes.clone())
-        );
-        let mut owner = Owner::open_object_window(key(1), store.clone(), 2).expect("open win");
-        assert_eq!(
-            send(&mut owner, &EDITOR, &req),
-            applied,
-            "replay preserved across v4 migration"
-        );
+        assert!(added.is_err(), "{id:?}");
     }
-
-    // Resume test: simulate an interrupted partial backfill (`revision_id` column exists,
-    // seq 0 filled, seq 1..2 still NULL, user_version = 3).
-    let resume_path = dir.path().join("resume.db");
-    std::fs::copy(&v3_path, &resume_path).expect("copy");
-    downgrade_to_v3(&resume_path);
-    {
-        let conn = rusqlite::Connection::open(&resume_path).expect("raw");
-        conn.execute_batch("ALTER TABLE rdo_revisions ADD COLUMN revision_id BLOB;")
-            .expect("add col");
-        conn.execute(
-            "UPDATE rdo_revisions SET revision_id = ?1 WHERE object = ?2 AND seq = 0",
-            rusqlite::params![g.id, g.object],
-        )
-        .expect("partial fill");
-    }
-    {
-        let store = Arc::new(rdo_core::SqliteStore::open(&resume_path).expect("resume migrate"));
-        let conn = rusqlite::Connection::open(&resume_path).expect("raw");
-        let version: i64 =
-            conn.pragma_query_value(None, "user_version", |r| r.get(0)).expect("version");
-        assert_eq!(version, 4);
-        assert_eq!(store.load_revision(&g.object, &r1.id).expect("r1"), Some(r1.bytes.clone()));
-        assert_eq!(store.load_revision(&g.object, &r2.id).expect("r2"), Some(r2.bytes.clone()));
-    }
-
-    // Corrupt row test: migration rejects unparseable revision bytes with StoreError::Corrupt.
-    let corrupt_path = dir.path().join("corrupt.db");
-    std::fs::copy(&v3_path, &corrupt_path).expect("copy");
-    downgrade_to_v3(&corrupt_path);
-    {
-        let conn = rusqlite::Connection::open(&corrupt_path).expect("raw");
-        conn.execute("UPDATE rdo_revisions SET bytes = x'deadbeef' WHERE seq = 1", [])
-            .expect("corrupt");
-    }
-    let err = rdo_core::SqliteStore::open(&corrupt_path).err().expect("must fail");
-    assert!(matches!(err, StoreError::Corrupt(_)), "expected Corrupt, got {err:?}");
 }

@@ -101,10 +101,6 @@ pub trait OwnerStore: Send + Sync {
     /// The object's chain; [`StoreError::UnknownObject`] if it was never created.
     fn load(&self, object: &Destination) -> StoreResult<Chain>;
 
-    /// Adds the key to an object that was stored without it, so that lookups
-    /// can return the object.
-    fn set_key(&self, object: &Destination, key: &PublicIdentity) -> StoreResult<()>;
-
     /// Replaces the object's owner statement.
     fn set_statement(&self, object: &Destination, statement: Option<&[u8]>) -> StoreResult<()>;
 
@@ -224,13 +220,6 @@ impl OwnerStore for MemoryStore {
 
     fn load(&self, object: &Destination) -> StoreResult<Chain> {
         lock(&self.state).chains.get(object).cloned().ok_or(StoreError::UnknownObject)
-    }
-
-    fn set_key(&self, object: &Destination, key: &PublicIdentity) -> StoreResult<()> {
-        let mut state = lock(&self.state);
-        let chain = state.chains.get_mut(object).ok_or(StoreError::UnknownObject)?;
-        chain.key = Some(*key);
-        state.list_head(object)
     }
 
     fn set_statement(&self, object: &Destination, statement: Option<&[u8]>) -> StoreResult<()> {

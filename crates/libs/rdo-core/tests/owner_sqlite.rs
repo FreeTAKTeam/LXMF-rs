@@ -167,9 +167,6 @@ impl<S: OwnerStore> OwnerStore for Faulty<S> {
     ) -> StoreResult<()> {
         self.inner.create(object, key, chain)
     }
-    fn set_key(&self, object: &Destination, key: &PublicIdentity) -> StoreResult<()> {
-        self.inner.set_key(object, key)
-    }
     fn load(&self, object: &Destination) -> StoreResult<Chain> {
         self.inner.load(object)
     }
@@ -351,8 +348,10 @@ fn opening_refuses_other_objects_keys_and_databases() {
     let again = Owner::create(key(1), vec![genesis(1)], sqlite(&path)).err();
     assert_eq!(again, Some(RdoError::Store(StoreError::ObjectExists)));
 
-    raw(&path).pragma_update(None, "user_version", 99).expect("version");
-    assert!(matches!(SqliteStore::open(&path), Err(StoreError::Failed(_))), "newer schema");
+    for version in [3, 5] {
+        raw(&path).pragma_update(None, "user_version", version).expect("version");
+        assert!(matches!(SqliteStore::open(&path), Err(StoreError::Failed(_))), "{version}");
+    }
     let foreign = dir.path().join("foreign.db");
     raw(&foreign).execute_batch("CREATE TABLE theirs(x)").expect("foreign");
     assert!(matches!(SqliteStore::open(&foreign), Err(StoreError::Failed(_))));
@@ -360,36 +359,6 @@ fn opening_refuses_other_objects_keys_and_databases() {
     std::fs::write(&garbage, [7u8; 8192]).expect("garbage");
     assert!(matches!(SqliteStore::open(&garbage), Err(StoreError::Corrupt(_))));
     assert!(SqliteStore::open(":memory:").is_err(), "a memory database is not durable");
-}
-
-/// The first schema had no owner statements.
-#[test]
-fn a_database_of_the_first_schema_is_upgraded() {
-    let (_dir, path) = database();
-    let request = propose(1, genesis(1).id, 7);
-    let applied = send(&mut open(&path), &request);
-    raw(&path)
-        .execute_batch(
-            "DROP TABLE rdo_replicas; DROP TABLE rdo_references; DROP TABLE rdo_replica_usage;
-             ALTER TABLE rdo_objects DROP COLUMN key;
-             ALTER TABLE rdo_objects DROP COLUMN statement;
-             PRAGMA user_version = 1;",
-        )
-        .expect("downgrade");
-    let mut owner = open(&path);
-    assert_eq!((owner.history().len(), owner.statement()), (2, None));
-    assert_eq!(send(&mut owner, &request), applied, "replay records are kept");
-    let version: i64 =
-        raw(&path).pragma_query_value(None, "user_version", |row| row.get(0)).expect("version");
-    assert_eq!(version, 4);
-    let has_index: bool = raw(&path)
-        .query_row(
-            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_rdo_revisions_object_id')",
-            [],
-            |row| row.get(0),
-        )
-        .expect("index");
-    assert!(has_index);
 }
 
 #[test]

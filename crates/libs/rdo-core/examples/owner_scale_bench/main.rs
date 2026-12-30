@@ -1,6 +1,6 @@
 //! Standalone scalability benchmark harness for RDO owner nodes (LXMF-rs #912).
 //!
-//! Seeds a canonical schema-v4 `SqliteStore` database (`owner.db`) alongside
+//! Seeds a `SqliteStore` database (`owner.db`) alongside
 //! `keys.db` and `manifest.json`, then measures startup time, resident memory,
 //! database file sizes, and real loopback RNS lookup/read/propose/replay
 //! latencies in a fresh process.

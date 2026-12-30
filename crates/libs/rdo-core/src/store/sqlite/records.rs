@@ -14,8 +14,7 @@ use crate::record::{self, Record};
 use crate::references::{references, Query, Reference};
 use crate::revision::Revision;
 
-/// Owned objects of an earlier schema get their key, and with it their index
-/// entries, when their owner opens them.
+/// The tables of the replicas and the index.
 pub(super) fn schema() -> String {
     let cost = |row: &str| {
         format!(
@@ -25,8 +24,7 @@ pub(super) fn schema() -> String {
     };
     let (new, old) = (cost("NEW"), cost("OLD"));
     format!(
-        "ALTER TABLE rdo_objects ADD COLUMN key BLOB;
-         CREATE TABLE rdo_replicas (
+        "CREATE TABLE rdo_replicas (
             object BLOB PRIMARY KEY CHECK(length(object)=16),
             key BLOB NOT NULL CHECK(length(key)=64),
             revision BLOB NOT NULL, statement BLOB, rival BLOB,

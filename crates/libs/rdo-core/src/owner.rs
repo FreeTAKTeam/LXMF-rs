@@ -401,9 +401,6 @@ fn load(
         return Err(StoreError::Corrupt("revisions do not end at the recorded head".into()).into());
     }
     let identity = ObjectIdentity::new(*owner);
-    if chain.key.is_none() && identity.destination() == *object {
-        store.set_key(object, owner)?;
-    }
     let statement =
         chain.statement.map(|bytes| OwnerStatement::accept(&bytes, &identity)).transpose()?;
     Ok((history, statement))
@@ -452,9 +449,6 @@ fn load_window(
     }
     if history.last().map(|head| head.id) != Some(loaded.head) {
         return Err(StoreError::Corrupt("revisions do not end at the recorded head".into()).into());
-    }
-    if loaded.key.is_none() {
-        store.set_key(object, owner)?;
     }
     let statement =
         loaded.statement.map(|bytes| OwnerStatement::accept(&bytes, &identity)).transpose()?;

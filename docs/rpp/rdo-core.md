@@ -315,11 +315,6 @@ let owners = Arc::new(OwnerService::with_lazy(transport, policy, system_clock, c
   them there, with the same results as a full history.
 - `OwnerService::add` and `rns::object::register` still work beside it, for
   objects that should always be in memory. Binding v1 objects need them.
-- An object from a database of before 0.21 has no key in the store. It is left out of
-  batch reads and offers until its first operation.
-- The first open after an upgrade adds an index of revision IDs to the database
-  (schema 4). It continues after an interruption. Earlier releases cannot open the
-  database afterwards.
 
 Measured on 2026-12-30 with `examples/owner_scale_bench`: a laptop (Core Ultra 7
 165H, ext4), one owner and one client over loopback TCP. 256-byte payloads, one
@@ -371,7 +366,7 @@ measures commits per second on a disk and database bytes per revision and object
 - `tests/reference_vectors.rs`: the 14 lookup cases with their pages, three dropped
   requests, nine offer cases and both index states, byte for byte and against
   both stores, the database reopened between steps. Also gaps in a chain, bounds,
-  competing owner statements, owned heads in the index, an upgraded database, one
+  competing owner statements, owned heads in the index, a database
   with withdrawals of the earlier form, and what a requester ignores.
 - `tests/rns_references.rs` (`--features rns,sqlite`): three twins and a client
   over a relay. Four Relationships of three owners between the same two objects
@@ -398,13 +393,12 @@ measures commits per second on a disk and database bytes per revision and object
   commits that fail before or after the disk has them, a transaction aborted at
   its last write, an owner process killed while committing, two owners on one
   database, missing and altered rows, replay expiry and bounds, and a database
-  of the first schema. Loss of power is
-  not tested.
+  of another schema version. Loss of power is not tested.
 - `tests/owner_window.rs` and `tests/lazy_owner_scalability.rs` (`--features rns,sqlite`):
   an owner with a short history answers retries and withdraws like one with all
   of it, on both stores; concurrent first requests load an object once and commit
-  once; eviction, restart, refused callers, keyless reads, a full change queue,
-  and the schema upgrade with an interruption.
+  once; eviction, restart, refused callers, keyless reads, and a full
+  change queue.
 - `rns-transport/tests/lazy_destination_resolver.rs`: a blocked lookup stops no
   other traffic; the bound with open Links; registration, removal and timeout
   during a lookup; unknown addresses evict nothing; transit goes on.
