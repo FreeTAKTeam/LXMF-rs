@@ -66,7 +66,8 @@ v0.10.1 train required this explicit dispatch as run
 Repository setup required before the first automated publish:
 
 - add a `CARGO_REGISTRY_TOKEN` repository secret with permission to publish the
-  project-owned crates
+  project-owned crates. A package that is published for the first time also needs
+  the token scope `publish-new`, without a crate pattern that leaves it out
 - optionally protect the `crates-io` GitHub Actions environment if releases
   should require manual approval before crates go live
 

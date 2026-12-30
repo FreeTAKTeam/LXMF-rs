@@ -84,6 +84,7 @@ jobs:
             "crates/apps/lxmf-cli/Cargo.toml"
             "crates/apps/reticulumd/Cargo.toml"
             "crates/apps/rns-tools/Cargo.toml"
+            "crates/libs/rdo-core/Cargo.toml"
           )
 
           crate_field() {
