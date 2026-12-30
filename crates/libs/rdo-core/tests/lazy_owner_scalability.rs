@@ -172,10 +172,21 @@ async fn start_lazy_server(
     max_active_owners: usize,
     history_window: usize,
 ) -> (u16, Arc<Transport>, Arc<OwnerService>, tokio::task::JoinHandle<()>) {
+    let mut cfg = LazyOwnerConfig::new(store, keys);
+    cfg.max_active_owners = max_active_owners;
+    cfg.history_window = history_window;
+    start_server(cfg, policy, max_active_destinations).await
+}
+
+async fn start_server(
+    cfg: LazyOwnerConfig,
+    policy: Arc<dyn Policy + Send + Sync>,
+    max_active_destinations: usize,
+) -> (u16, Arc<Transport>, Arc<OwnerService>, tokio::task::JoinHandle<()>) {
     let port = free_port();
     let node_id = PrivateIdentity::new_from_rand(OsRng);
     let transport = Arc::new(Transport::new(TransportConfig::new("lazy-owner", &node_id, false)));
-    let resolver = Arc::new(RdoDestinationResolver::new(store.clone(), keys.clone()));
+    let resolver = Arc::new(RdoDestinationResolver::new(cfg.store.clone(), cfg.keys.clone()));
     transport.set_destination_resolver(
         resolver,
         LazyDestinationConfig { max_active_destinations, ..LazyDestinationConfig::default() },
@@ -186,9 +197,6 @@ async fn start_lazy_server(
     manager.lock().await.spawn(server, TcpServer::spawn);
     started.await.expect("server start task").expect("server start");
 
-    let mut cfg = LazyOwnerConfig::new(store, keys);
-    cfg.max_active_owners = max_active_owners;
-    cfg.history_window = history_window;
     let service = Arc::new(OwnerService::with_lazy(transport.clone(), policy, system_clock, cfg));
     let runner = service.clone();
     let handle = tokio::spawn(async move {
@@ -696,4 +704,54 @@ async fn restart_durability_without_preregistration() {
 
     let _ = client2.teardown_link(&link2).await;
     task2.abort();
+}
+
+/// A change that did not fit the queue must still reach the objects it names.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn outbox_offers_changes_that_overflowed_the_queue() {
+    let dir = tempdir().expect("tempdir");
+    let store = Arc::new(SqliteStore::open(dir.path().join("owner.db")).expect("store"));
+    let keys = Arc::new(InstrumentedKeys::new());
+    let [source, before, after] =
+        [(); 3].map(|()| obj_dest(&PrivateIdentity::new_from_rand(OsRng)));
+    let tracks = |destination| {
+        Relationship {
+            source,
+            kind: "urn:example:tracks".into(),
+            destination,
+            source_role: None,
+            destination_role: None,
+        }
+        .into_body()
+    };
+    let key = PrivateIdentity::new_from_rand(OsRng);
+    let record = obj_dest(&key);
+    let genesis =
+        Revision::sign(&signer(&key), record, None, RELATIONSHIP, tracks(before)).expect("genesis");
+    let head = genesis.id;
+    Owner::create_object(signer(&key), vec![genesis], store.clone()).expect("create");
+    keys.insert(record, &key);
+
+    let mut cfg = LazyOwnerConfig::new(store, keys);
+    cfg.max_changed_queue = 0;
+    let (port, _transport, service, task) = start_server(cfg, Arc::new(AllowAll), 16).await;
+    let mut outbox = Outbox::new(service.clone(), PrivateIdentity::new_from_rand(OsRng));
+    outbox.add(&record);
+    assert!(!outbox.waiting().any(|object| *object == after));
+
+    let client_id = PrivateIdentity::new_from_rand(OsRng);
+    let client = start_client(port, &client_id).await;
+    let resolved = object::resolve(&client, &record, TIMEOUT).await.expect("resolve");
+    let link = object::open_link(&client, &client_id, &resolved, TIMEOUT).await.expect("link");
+    let change = Request::propose(req_id(1), record, head, tracks(after), system_clock() + 60);
+    let result = call(&client, &link, &change, TIMEOUT).await.expect("propose");
+    assert_eq!(result.status, Status::Applied);
+    tokio::time::timeout(TIMEOUT, service.changed()).await.expect("reported");
+    assert!(service.memory_stats().changed_overflowed);
+
+    // No node answers for these objects, so all of them keep waiting.
+    outbox.deliver(Duration::from_millis(200)).await;
+    assert!(outbox.waiting().any(|object| *object == after), "the change was lost");
+    assert!(!service.memory_stats().changed_overflowed);
+    task.abort();
 }

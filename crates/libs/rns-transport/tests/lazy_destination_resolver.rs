@@ -318,7 +318,7 @@ async fn hard_capacity_cap_leases_overload_drops_and_release_on_close() {
     assert_eq!(stats.lazy_active_destinations, 2);
     assert_eq!(stats.in_links_len, 2);
 
-    // Send 5 distinct cold requests; all must be dropped because both slots are leased.
+    // Send 5 distinct cold requests; none may activate because both slots are leased.
     for desc in &descs[2..7] {
         send_rx(&iface, make_path_request(desc.address_hash, &[0x44; 16])).await;
     }
@@ -557,21 +557,25 @@ async fn link_max_request_size_snapshot_enforces_limit_after_deregister() {
     assert_eq!(reject.packet.context, PacketContext::ResourceReceiverCancel);
 }
 
-#[tokio::test]
-async fn cold_path_request_miss_falls_through_on_transit_transport() {
+/// A transit node must still answer for a remote destination that it knows,
+/// whatever became of the local lookup.
+async fn assert_transit_answers(
+    resolver: Arc<dyn DestinationResolver>,
+    config: LazyDestinationConfig,
+    remote: &mut SingleInputDestination,
+) -> rns_transport::transport::LazyDestinationStats {
     let node_id = PrivateIdentity::new_from_rand(OsRng);
     let mut cfg = TransportConfig::new("lazy-transit", &node_id, false);
     cfg.set_retransmit(true);
     let transport = Transport::new(cfg);
     let mut iface =
         transport.iface_manager().lock().await.new_channel_with_role(32, IfaceRole::Unicast);
-    let mut other_iface =
+    let other_iface =
         transport.iface_manager().lock().await.new_channel_with_role(32, IfaceRole::Unicast);
 
-    // Announce a remote destination over `other_iface` so transit path table knows it.
-    let (_remote_id, _remote_name, mut remote_dest) = make_dest("remote");
-    let remote_addr = remote_dest.desc.address_hash;
-    let announce = remote_dest.announce(OsRng, Some(b"remote-app")).expect("announce");
+    // Announce the remote destination over `other_iface` so the path table knows it.
+    let remote_addr = remote.desc.address_hash;
+    let announce = remote.announce(OsRng, Some(b"remote-app")).expect("announce");
     send_rx(&other_iface, announce).await;
     let deadline = tokio::time::Instant::now() + Duration::from_secs(1);
     while !transport.has_path(&remote_addr).await {
@@ -579,20 +583,70 @@ async fn cold_path_request_miss_falls_through_on_transit_transport() {
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
 
-    // Configure resolver that misses on `remote_addr`.
-    let resolver = Arc::new(MapResolver::new());
-    transport.set_destination_resolver(resolver.clone(), LazyDestinationConfig::default());
-
+    transport.set_destination_resolver(resolver, config);
     send_rx(&iface, make_path_request(remote_addr, &[0xB1; 16])).await;
 
-    // On a transit node, the miss must fall through and emit a scheduled path response on `iface`.
     let resp = timeout(Duration::from_secs(3), iface.tx_channel.recv())
         .await
-        .expect("transit path response after resolver miss")
+        .expect("transit path response")
         .expect("tx open");
     assert_eq!(resp.packet.header.packet_type, PacketType::Announce);
     assert_eq!(resp.packet.destination, remote_addr);
-    let _ = other_iface.tx_channel.try_recv();
+    transport.lazy_destination_stats()
+}
+
+#[tokio::test]
+async fn transit_survives_a_miss_an_overload_and_a_timeout() {
+    let (id, name, mut remote) = make_dest("remote");
+
+    let resolver = Arc::new(MapResolver::new());
+    let config = LazyDestinationConfig::default();
+    assert_transit_answers(resolver.clone(), config, &mut remote).await;
+    assert_eq!(resolver.calls(), 1);
+
+    let config = LazyDestinationConfig { max_active_destinations: 0, ..Default::default() };
+    let stats = assert_transit_answers(resolver.clone(), config, &mut remote).await;
+    assert_eq!(stats.overload_drops, 1);
+    assert_eq!(resolver.calls(), 1, "no lookup without capacity");
+
+    let gated = GatedResolver::new(id, name, None);
+    let config =
+        LazyDestinationConfig { resolve_timeout: Duration::from_millis(50), ..Default::default() };
+    let stats = assert_transit_answers(gated.clone(), config, &mut remote).await;
+    gated.unblock();
+    assert_eq!(stats.cold_hits, 0);
+    assert_eq!(stats.pending_packets, 0);
+}
+
+#[tokio::test]
+async fn lookups_of_unknown_addresses_do_not_flush_the_active_set() {
+    let node_id = PrivateIdentity::new_from_rand(OsRng);
+    let transport = Transport::new(TransportConfig::new("lazy-flush", &node_id, false));
+    let mut iface =
+        transport.iface_manager().lock().await.new_channel_with_role(32, IfaceRole::Unicast);
+    let resolver = Arc::new(MapResolver::new());
+    let (id, name, _) = make_dest("resident");
+    let resident = resolver.insert(id, name, None);
+    transport.set_destination_resolver(
+        resolver.clone(),
+        LazyDestinationConfig { max_active_destinations: 1, ..Default::default() },
+    );
+
+    send_rx(&iface, make_path_request(resident, &[0xD0; 16])).await;
+    timeout(Duration::from_secs(1), iface.tx_channel.recv()).await.expect("resident answers");
+
+    for seed in 1..=5u8 {
+        send_rx(&iface, make_path_request(AddressHash::new_from_rand(OsRng), &[seed; 16])).await;
+        let calls = 1 + usize::from(seed);
+        wait_for_stats(&transport, "unknown address looked up", |s| {
+            resolver.calls() == calls && s.in_flight_resolutions == 0
+        })
+        .await;
+    }
+
+    let stats = transport.lazy_destination_stats();
+    assert_eq!(stats.evictions, 0);
+    assert_eq!(stats.lazy_active_destinations, 1);
 }
 
 struct BadResolver {

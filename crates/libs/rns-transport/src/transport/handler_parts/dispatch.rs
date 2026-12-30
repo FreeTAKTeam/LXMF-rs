@@ -72,7 +72,7 @@ impl TransportHandler {
         {
             let next_hop_iface = self.path_table.next_hop_iface(&packet.destination);
             let mut mgr = self.iface_manager.lock().await;
-            let local_destination = self.has_resident_destination(&packet.destination);
+            let local_destination = self.has_destination(&packet.destination);
             let policy =
                 AnnounceBroadcastPolicy::for_next_hop(&mgr, next_hop_iface, local_destination);
             let dispatch = if let Some(first_sent_at) = first_sent_at {

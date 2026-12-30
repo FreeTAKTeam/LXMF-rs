@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use rns_transport::destination::link::Link;
+use rns_transport::hash::AddressHash;
 use rns_transport::identity::PrivateIdentity;
 use rns_transport::transport::Transport;
 use tokio::sync::Mutex;
@@ -87,7 +88,14 @@ impl Outbox {
     /// to whoever may read the object it names. Do not add a record that must
     /// stay private.
     pub fn add(&mut self, record: &Destination) {
-        let Some(named) = self.owners.owned_recipients(record) else { return };
+        let named = match self.owners.owned_recipients(record) {
+            Ok(Some(named)) => named,
+            Ok(None) => return,
+            Err(error) => {
+                log::error!("rdo: {} not queued: {error}", AddressHash::new(*record));
+                return;
+            }
+        };
         self.added.insert(*record);
         for object in named {
             // Lookups on this node find its own records without an offer.
@@ -106,10 +114,13 @@ impl Outbox {
     /// Whatever fails keeps waiting for the next call. `timeout` is for each
     /// step: path, Link and answer.
     pub async fn deliver(&mut self, timeout: Duration) -> Vec<Delivery> {
-        for record in self.owners.take_changed() {
-            if self.added.contains(&record) {
-                self.add(&record);
-            }
+        let (mut changed, overflowed) = self.owners.take_changed();
+        if overflowed {
+            // Some changes went unrecorded; a repeated offer is harmless.
+            changed.clone_from(&self.added);
+        }
+        for record in changed.intersection(&self.added.clone()) {
+            self.add(record);
         }
         let mut todo = self.waiting.clone().into_iter();
         let mut contacts = JoinSet::new();

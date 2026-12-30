@@ -18,17 +18,13 @@ use rns_transport::destination::{
 use rns_transport::hash::AddressHash;
 use rns_transport::identity::{Identity, PrivateIdentity};
 use rns_transport::transport::{SendPacketOutcome, Transport};
-use tokio::sync::{broadcast, Mutex, Notify, Semaphore};
+use tokio::sync::{broadcast, Mutex, Semaphore};
 
 use crate::error::{RdoError, Result};
 use crate::identity::{Destination, PublicIdentity};
-use crate::object::ObjectIdentity;
 use crate::owner::{
     OpResult, Owner, Policy, Request, Status, MAX_LIFETIME, MAX_MESSAGE, REQUEST_PATH,
 };
-use crate::record::{self, Record};
-use crate::revision::Revision;
-use crate::store::StoreError;
 
 /// `[time, path_hash, data]` around a `MAX_MESSAGE` byte string: array header,
 /// float64, bin8 path hash, bin32 header.
@@ -42,9 +38,11 @@ const MAX_REQUEST_TRANSFER: usize = ((4 + REQUEST_ENVELOPE + MAX_MESSAGE) / 16 +
 /// Pause between the path requests of one lookup.
 const PATH_RETRY: Duration = Duration::from_secs(2);
 
+mod changed;
 mod lazy;
 pub mod object;
 pub mod offers;
+mod owned;
 pub mod records;
 pub mod references;
 mod requests;
@@ -54,6 +52,7 @@ mod v1;
 #[cfg(feature = "binding-v1")]
 pub use v1::{object_name, register_object, resolve_object};
 
+use changed::Changed;
 use lazy::{AcquireOutcome, LazyOwnerCache};
 pub use lazy::{
     KeyError, KeyProvider, LazyOwnerConfig, OwnerMemoryStats, RdoDestinationResolver,
@@ -119,64 +118,6 @@ pub struct OwnerService {
     changed: Arc<Changed>,
     policy: Arc<dyn Policy + Send + Sync>,
     clock: Clock,
-}
-
-/// Objects with a new head since an [`offers::Outbox`] last looked. Bounded by
-/// `max_len`; additional distinct changes set `overflowed = true`.
-struct ChangedInner {
-    objects: BTreeSet<Destination>,
-    overflowed: bool,
-    max_len: usize,
-}
-
-struct Changed {
-    inner: StdMutex<ChangedInner>,
-    added: Notify,
-}
-
-impl Changed {
-    fn new(max_len: usize) -> Self {
-        Self {
-            inner: StdMutex::new(ChangedInner {
-                objects: BTreeSet::new(),
-                overflowed: false,
-                max_len,
-            }),
-            added: Notify::new(),
-        }
-    }
-
-    fn record(&self, destination: Destination) {
-        let mut inner = lock(&self.inner);
-        if inner.objects.contains(&destination) {
-            return;
-        }
-        if inner.objects.len() >= inner.max_len {
-            inner.overflowed = true;
-            drop(inner);
-            self.added.notify_one();
-            return;
-        }
-        inner.objects.insert(destination);
-        drop(inner);
-        self.added.notify_one();
-    }
-
-    fn take(&self) -> BTreeSet<Destination> {
-        let mut inner = lock(&self.inner);
-        inner.overflowed = false;
-        std::mem::take(&mut inner.objects)
-    }
-
-    fn is_empty_and_not_overflowed(&self) -> bool {
-        let inner = lock(&self.inner);
-        inner.objects.is_empty() && !inner.overflowed
-    }
-
-    fn snapshot(&self) -> (usize, bool) {
-        let inner = lock(&self.inner);
-        (inner.objects.len(), inner.overflowed)
-    }
 }
 
 impl OwnerService {
@@ -259,136 +200,6 @@ impl OwnerService {
         }
     }
 
-    /// Keyless check whether `object` is a locally owned binding v2 object
-    /// (pinned or present with a key in the bounded owner store). Never consults
-    /// `KeyProvider` or replicas.
-    pub(super) fn admits_v2(&self, object: &Destination) -> bool {
-        if let Some(owner) = self.owner(object) {
-            return lock(&owner).is_object_identity();
-        }
-        let Some(lazy) = &self.lazy else { return false };
-        match lazy.store().exists(object) {
-            Ok(true) => {}
-            _ => return false,
-        }
-        matches!(lazy.store().load_window(object, 1), Ok(Some(window)) if window.key.is_some())
-    }
-
-    /// Keyless check whether `object` is locally owned (pinned or in `rdo_objects`).
-    pub(super) fn is_owned_local(&self, object: &Destination) -> bool {
-        if self.owner(object).is_some() {
-            return true;
-        }
-        self.lazy.as_ref().is_some_and(|lazy| matches!(lazy.store().exists(object), Ok(true)))
-    }
-
-    /// Keyless encoded head record for a locally owned binding v2 object in the
-    /// bounded store (`rdo_objects` only, never `rdo_replicas`).
-    pub(super) fn owned_head_record_encoded(
-        &self,
-        object: &Destination,
-    ) -> Result<Option<Vec<u8>>> {
-        let Some(lazy) = &self.lazy else { return Ok(None) };
-        if !lazy.store().exists(object)? {
-            return Ok(None);
-        }
-        let Some(window) = lazy.store().load_window(object, 1)? else {
-            return Ok(None);
-        };
-        let Some(key) = window.key else {
-            return Ok(None);
-        };
-        if ObjectIdentity::new(key).destination() != *object {
-            return Err(
-                StoreError::Corrupt("stored object key does not match destination".into()).into()
-            );
-        }
-        let Some(head_bytes) = window.revisions.last() else {
-            return Err(StoreError::Corrupt("window is empty".into()).into());
-        };
-        Ok(Some(record::encode(&key, head_bytes, window.statement.as_deref())))
-    }
-
-    /// Keyless head [`Record`] for a locally owned binding v2 object.
-    pub(super) fn owned_head_record(&self, object: &Destination) -> Result<Option<Record>> {
-        let Some(encoded) = self.owned_head_record_encoded(object)? else {
-            return Ok(None);
-        };
-        Record::accept(&encoded, object).map(Some)
-    }
-
-    /// Keyless metadata `(public_key, statement)` for a locally owned binding v2 object.
-    pub(super) fn owned_record_meta(
-        &self,
-        object: &Destination,
-    ) -> Result<Option<(PublicIdentity, Option<Vec<u8>>)>> {
-        let Some(lazy) = &self.lazy else { return Ok(None) };
-        if !lazy.store().exists(object)? {
-            return Ok(None);
-        }
-        let Some(window) = lazy.store().load_window(object, 1)? else {
-            return Ok(None);
-        };
-        let Some(key) = window.key else {
-            return Ok(None);
-        };
-        if ObjectIdentity::new(key).destination() != *object {
-            return Err(
-                StoreError::Corrupt("stored object key does not match destination".into()).into()
-            );
-        }
-        Ok(Some((key, window.statement)))
-    }
-
-    /// Keyless recipient calculation from the head (and predecessor) in the
-    /// bounded store, without invoking [`KeyProvider`] or hydrating an [`Owner`].
-    pub(super) fn owned_recipients(&self, object: &Destination) -> Option<BTreeSet<Destination>> {
-        if let Some(owner) = self.owner(object) {
-            let owner = lock(&owner);
-            if !owner.is_object_identity() {
-                return None;
-            }
-            return Some(crate::offers::recipients(owner.history()));
-        }
-        let lazy = self.lazy.as_ref()?;
-        if !matches!(lazy.store().exists(object), Ok(true)) {
-            return None;
-        }
-        let window = lazy.store().load_window(object, 2).ok()??;
-        let key = window.key?;
-        let identity = ObjectIdentity::new(key);
-        if identity.destination() != *object {
-            return None;
-        }
-        let revisions: Vec<Revision> = window
-            .revisions
-            .iter()
-            .map(|bytes| identity.verify_revision(bytes))
-            .collect::<Result<_>>()
-            .ok()?;
-        Some(crate::offers::recipients(&revisions))
-    }
-
-    /// Loads one page of records from the bounded store for lagging-replica catch-up.
-    pub(super) fn load_records_page(
-        &self,
-        object: &Destination,
-        key: &PublicIdentity,
-        statement: Option<&[u8]>,
-        from_seq: u64,
-        limit: usize,
-    ) -> Result<Vec<(u64, Record)>> {
-        let Some(lazy) = &self.lazy else { return Ok(Vec::new()) };
-        let rows = lazy.store().load_records_page(object, from_seq, limit)?;
-        rows.into_iter()
-            .map(|(seq, bytes)| {
-                let encoded = record::encode(key, &bytes, statement);
-                let rec = Record::accept(&encoded, object)?;
-                Ok((seq, rec))
-            })
-            .collect()
-    }
-
     /// Waits until a request has changed an object since the last
     /// [`offers::Outbox::deliver`].
     pub async fn changed(&self) {
@@ -397,7 +208,7 @@ impl OwnerService {
         }
     }
 
-    fn take_changed(&self) -> BTreeSet<Destination> {
+    fn take_changed(&self) -> (BTreeSet<Destination>, bool) {
         self.changed.take()
     }
 
@@ -472,7 +283,7 @@ impl OwnerService {
         }
 
         let Ok(permit) = self.in_progress.clone().acquire_owned().await else { return };
-        let policy = self.policy.clone();
+        let (policy, clock) = (self.policy.clone(), self.clock);
         let (transport, changed) = (self.transport.clone(), self.changed.clone());
         let req_id = decoded.id;
         tokio::spawn(async move {
@@ -484,7 +295,7 @@ impl OwnerService {
                         let mut owner = lock(lease.owner());
                         let head = owner.head().id;
                         let result =
-                            owner.handle(peer.as_ref(), &destination, &request, now, &*policy);
+                            owner.handle(peer.as_ref(), &destination, &request, clock(), &*policy);
                         (
                             result,
                             owner.resident_revisions(),

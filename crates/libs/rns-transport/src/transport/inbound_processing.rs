@@ -178,7 +178,7 @@ pub(super) async fn preprocess_inbound_message(
                 iface_manager.lock().await.unknown_path_search(&message.address).is_some();
             let handler = handler_arc.lock().await;
             handler.config.transport_enabled
-                && !handler.has_resident_destination(&request.destination)
+                && !handler.has_destination(&request.destination)
                 && handler.path_table.get(&request.destination).is_none()
                 && searches
         };
