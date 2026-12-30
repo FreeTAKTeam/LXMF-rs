@@ -18,8 +18,46 @@ a typed SDK, host daemons, command-line tools, and embedded/FFI surfaces.
 Existing crate names, binaries, protocols, public APIs, and releases are
 unchanged. See [Fabric's purpose, current scope, and boundaries](docs/fabric.md).
 
+On top of the network and messages, Fabric adds a layer of its own:
+**[Reticulum Distributed Objects (RDO)](#reticulum-distributed-objects-rdo)**,
+shared information in which every object has an address and one owner.
+
 A distinct, high-speed IP publish/subscribe capability is planned, but is not
 part of the currently shipped Reticulum/LXMF implementation.
+
+## Reticulum Distributed Objects (RDO)
+
+Reticulum moves packets and LXMF delivers messages. **RDO lets applications
+share objects**, such as a vehicle, a mission or a sensor, and the relationships
+between them, without a central server.
+
+**RDO is unique to Fabric.** Python Reticulum and LXMF have no such layer, and we
+found none in the other Reticulum implementations we checked in December 2026.
+It runs over ordinary Reticulum Links and does not change the network protocol.
+
+- **Every object has its own identity.** Each one has its own Reticulum Identity
+  and Destination. Its address is all another node needs to look it up.
+- **One owner, signed changes.** Only the owner can commit a change, and every
+  revision is signed. Other nodes can propose one, and the owner's policy decides.
+- **Copies you can check.** Anyone can verify a record against the object's
+  address, even if it came from another node while the owner is offline. That
+  proves who signed it, not that it is the latest revision.
+- **Relationships are objects too.** Each has a type, optional roles for its two
+  ends, and an owner, who need not own either end. Two objects can have
+  several. A node can be asked which relationships name an object.
+- **Ready to build on.** The Rust library includes batch reads, safe retries,
+  signed withdrawals, and storage in memory or SQLite.
+
+**Status: draft.** The [RDO specification](https://github.com/FreeTAKTeam/ReticulumDistributedObject)
+is at Draft 0.4. Its wire format can still change between releases, so update all
+nodes of an RDO network together. The implementation, `rdo-core`, is a library in
+this repository: it is not on crates.io, and `reticulumd` and the SDK do not
+expose it yet. Add it as a Git dependency on a release tag. Reads, changes and
+batch reads are tested against Python Reticulum 1.6.2; relationship lookup and
+withdrawal are tested between Fabric nodes only.
+
+Start with the [`rdo-core` guide](docs/rpp/rdo-core.md), or run a whole object
+graph on one machine with the [network test](docs/runbooks/rdo-graph-network-test.md).
 
 ## Install
 
@@ -165,6 +203,7 @@ These are matched-workload comparisons, not a claim of whole-system superiority.
 | See an encrypted delivery, receipt and offline recovery in five minutes, without a Rust toolchain | [Two-peer demo](examples/two-peer-demo/README.md) |
 | Install, build, or run the tools | [Getting started](docs/getting-started.md) |
 | Integrate the Rust SDK | [SDK guide](docs/sdk/README.md) and [quickstart](docs/sdk/quickstart.md) |
+| Share objects and relationships between nodes (draft) | [`rdo-core` guide](docs/rpp/rdo-core.md) and [RDO specification](https://github.com/FreeTAKTeam/ReticulumDistributedObject) |
 | Find the three main applications and their binaries | [Application and binary table](docs/project-layout.md#applications-and-binaries) |
 | Understand the crates and dependency boundaries | [Workspace and package guide](docs/project-layout.md) |
 | Deploy a daemon | [`lxmd` systemd guide](docs/runbooks/lxmd-systemd.md) or [`reticulumd` operations](docs/runbooks/reticulumd-operational-deployment.md) |
@@ -179,6 +218,7 @@ These are matched-workload comparisons, not a claim of whole-system superiority.
 | --- | --- | --- |
 | `lxmf`, `lxmf-sdk`, `lxmf-wire` | LXMF wire types and high-level client APIs | [crates.io](https://crates.io/crates/lxmf), [docs.rs](https://docs.rs/lxmf), [SDK guide](docs/sdk/README.md) |
 | `reticulum-rs`, `reticulum-rs-core`, `reticulum-rs-transport`, `reticulum-rs-rpc` | Reticulum primitives, transport, interfaces, resources, and RPC | [crates.io](https://crates.io/crates/reticulum-rs), [docs.rs](https://docs.rs/reticulum-rs), [API overview](docs/lxmf-rs-api.md) |
+| `rdo-core` | Reticulum Distributed Objects: owned, signed objects and relationships (draft, not on crates.io) | [Guide](docs/rpp/rdo-core.md), [specification](https://github.com/FreeTAKTeam/ReticulumDistributedObject) |
 | Main applications | `lxmf-cli` for LXMF client and daemon workflows; `reticulumd` for the Reticulum daemon and interchange service; `rns-tools` for Reticulum utilities | [Application and binary table](docs/project-layout.md#applications-and-binaries), [CLI reference](docs/lxmf-cli.md), [examples](docs/examples.md) |
 | `meshchat-api` | Opt-in local MeshChat HTTP/WebSocket adapter for the development POC | [Runbook](docs/runbooks/meshchat-api.md) |
 | Embedded crates | Constrained-device, managed-runtime, mini-node, and C ABI integration | [Package guide](docs/project-layout.md#embedded-libraries), [FFI guide](crates/libs/rns-embedded-ffi/README.md) |
