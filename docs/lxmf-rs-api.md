@@ -42,6 +42,9 @@ The hard-break public API is crate-based, not monolithic module fan-out.
   - shared transport/auth/event contract types used by app crates
 - `crates/libs/reticulum-rs`
   - umbrella crate re-exporting the supported Reticulum library entry points
+- `crates/libs/rdo-core`
+  - Reticulum Distributed Objects: owned, signed objects and relationships; a
+    draft whose API and wire format can change in any 0.x release
 - `crates/libs/lxmf-embedded-mini` and `crates/libs/rns-embedded-mininode`
   - constrained-device and minimal-node integration; capabilities remain
     crate-specific

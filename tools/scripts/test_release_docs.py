@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Release-record documentation generation, drift detection and publication checks."""
 
+import dataclasses
 import os
 from pathlib import Path
 import re
@@ -128,7 +129,26 @@ class ReleaseDocsTests(unittest.TestCase):
         self.assertIn('lxmf = { git = "https://github.com/FreeTAKTeam/LXMF-rs", tag = "v0.23.0" }', readme)
         self.assertIn('reticulum-rs = "0.23.0"', readme)
         self.assertIn("crates.io publication of 0.23.0 is partial: `lxmf` did not publish", readme)
-        self.assertIn("21 of 22 public packages are published", readme)
+        count = len(load_record(self.repo.root).public_crates)
+        self.assertIn(f"{count - 1} of {count} public packages are published", readme)
+
+    def test_crate_of_the_next_release_is_not_counted_as_published(self) -> None:
+        def edit(old: str, new: str) -> None:
+            path = self.repo.root / release_docs.RECORD
+            path.write_text(re.sub(rf"(?m)^crates_io_next_release = {old}$", f"crates_io_next_release = {new}",
+                                   path.read_text()))
+
+        listed = release_docs.public_crates(self.repo.root)
+        edit(r"\[.*\]", '["rdo-core"]')
+        self.repo.write_all()
+        self.assertNotIn("rdo-core", load_record(self.repo.root).public_crates)
+        self.assertIn(f"all {len(listed) - 1} public packages are published", self.repo.text("README.md"))
+        edit(r"\[.*\]", "[]")
+        self.repo.write_all()
+        self.assertIn(f"all {len(listed)} public packages are published", self.repo.text("README.md"))
+        edit(r"\[.*\]", '["no-such-crate"]')
+        with self.assertRaisesRegex(RecordError, "crates_io_next_release names unknown"):
+            load_record(self.repo.root)
 
     def test_partial_publication_requires_missing_crates(self) -> None:
         self.repo.edit(str(release_docs.RECORD), 'crates_io = "complete"', 'crates_io = "partial"')
@@ -243,8 +263,22 @@ class PublishedVerificationTests(unittest.TestCase):
         self.assertIn("as partial (missing: lxmf-sdk)", problems[0])
 
     def test_complete_crates_io_publication_passes(self) -> None:
+        record = dataclasses.replace(self.record, crates_io_next_release=())
         with mock.patch.object(release_docs_verify, "fetch", return_value=(200, b"{}")):
-            self.assertEqual(release_docs_verify.verify_crates(self.record), [])
+            self.assertEqual(release_docs_verify.verify_crates(record), [])
+
+    def test_crate_of_the_next_release_must_leave_the_list_once_published(self) -> None:
+        record = dataclasses.replace(self.record, crates_io_next_release=("new-crate",))
+
+        def fetch(url, **_):
+            return (404, b"") if "/new-crate/" in url else (200, b"{}")
+
+        with mock.patch.object(release_docs_verify, "fetch", side_effect=fetch):
+            self.assertEqual(release_docs_verify.verify_crates(record), [])
+        with mock.patch.object(release_docs_verify, "fetch", return_value=(200, b"{}")):
+            problems = release_docs_verify.verify_crates(record)
+        self.assertEqual(len(problems), 1)
+        self.assertIn(f"already has {record.published.version} of new-crate", problems[0])
 
 
 if __name__ == "__main__":
