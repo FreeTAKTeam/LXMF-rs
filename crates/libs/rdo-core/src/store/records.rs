@@ -2,10 +2,12 @@
 //! and an index from each object to the accepted records that name it. The
 //! node's own objects are in the same index.
 
+use std::collections::BTreeSet;
+
 use super::{StoreError, StoreResult};
 use crate::identity::{Destination, PublicIdentity};
 use crate::record::{Offered, Record};
-use crate::references::{references, Query};
+use crate::references::Query;
 use crate::revision::Revision;
 use crate::statement::OwnerStatement;
 
@@ -166,7 +168,7 @@ pub(super) fn decide(
     held: Option<Replica>,
     offered: &Record,
     terms: &Terms,
-    in_scope: impl FnOnce(&[Destination]) -> StoreResult<bool>,
+    in_scope: impl FnOnce(&BTreeSet<Destination>) -> StoreResult<bool>,
 ) -> StoreResult<Decision> {
     let revision = offered.revision();
     let from = Provenance { sender: terms.sender, received: terms.now };
@@ -178,10 +180,9 @@ pub(super) fn decide(
         from,
     };
     let Some(held) = held else {
-        // A withdrawal names nothing. Unless it was asked for, there is no
-        // telling whether it matters here.
-        let named: Vec<_> = references(revision).iter().map(|entry| entry.target).collect();
-        if !in_scope(&named)? {
+        // A withdrawal lists what the object named. It is kept like any other
+        // record, so that an older copy cannot bring the object back.
+        if !in_scope(&revision.named())? {
             return Ok(Decision::Leave(false));
         }
         return Ok(Decision::Store(Box::new(Change {

@@ -130,7 +130,7 @@ lookup per second (`check --only 1,2 --pace 1000 --parallel 4`).
 | 8 | The owner dies between the commit and the answer |
 | 9 | A Twin is down |
 | 10, 13 | From one object to all that names it, across owners, and who owns that |
-| 11, 12 | Offers to the nodes of both ends, withdrawal, also for a node that was away |
+| 11, 12 | Offers to the nodes of both ends, withdrawal, also for a node that was away or never had the relationship |
 | 14, 15 | Forged and unwanted records, private objects |
 
 Below the checks are times, then notes: failures with their cause, the
@@ -152,6 +152,13 @@ options and a line on the connection (Wi-Fi, LTE, VPN, distance).
 properties. RDO Draft 0.4 at `fb8e5d8`. The first run was the last one and had
 the machine to itself. The others shared it with up to three more runs, so their
 times are rough.
+
+### With withdrawals that name their objects
+
+29 December 2026, RDO-0004, the same kind of VM: 71 of 71, with two new checks for a
+withdrawal that reaches a node before the relationship does. With the Twins and the
+replica built from Fabric without RDO-0004 and a new client, everything but the
+withdrawal passes (`--quick`, 46 of 47): each side refuses the other's.
 
 ### With path answers sent on time
 
