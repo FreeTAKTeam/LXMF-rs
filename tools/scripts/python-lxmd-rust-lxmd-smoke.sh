@@ -1625,7 +1625,9 @@ assert keepalive is not None and keepalive >= 5, steady
 assert steady["no_data_for_seconds"] >= max(4.0, keepalive - 1.0), steady
 assert steady["inactive_for_seconds"] < keepalive + 3.0, steady
 assert steady["no_inbound_for_seconds"] < keepalive + 3.0, steady
-assert steady["no_outbound_for_seconds"] < keepalive + 3.0, steady
+# A Python responder skips its reply when it sent anything within the last
+# keepalive interval, so its outbound side may be quiet for up to two of them.
+assert steady["no_outbound_for_seconds"] < steady["stale_time_seconds"], steady
 if case_id == "link_liveness_rust_to_python":
     assert steady["initiator"] is False, steady
 else:
