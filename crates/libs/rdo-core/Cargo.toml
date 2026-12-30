@@ -82,6 +82,10 @@ required-features = ["rns", "sqlite"]
 name = "owner_sqlite"
 required-features = ["sqlite"]
 
+[[test]]
+name = "lazy_owner_scalability"
+required-features = ["rns", "sqlite"]
+
 [[example]]
 name = "owner_commits"
 required-features = ["sqlite"]
@@ -107,4 +111,8 @@ required-features = ["rns", "sqlite"]
 
 [[example]]
 name = "graph_network"
+required-features = ["rns", "sqlite"]
+
+[[example]]
+name = "owner_scale_bench"
 required-features = ["rns", "sqlite"]

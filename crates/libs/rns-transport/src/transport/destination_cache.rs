@@ -20,11 +20,16 @@ impl TransportHandler {
             }
         }
         let before = self.single_out_destinations.len();
+        let single_in_destinations = &self.single_in_destinations;
+        let lazy_destinations = self.lazy_destinations.lock().unwrap_or_else(|e| e.into_inner());
+        let path_table = &self.path_table;
         self.single_out_destinations.retain(|address, _| {
-            self.path_table.get(address).is_some()
-                || self.single_in_destinations.contains_key(address)
+            path_table.get(address).is_some()
+                || single_in_destinations.contains_key(address)
+                || lazy_destinations.contains_resident(address)
                 || referenced.contains(address)
         });
+        drop(lazy_destinations);
         let cached = &self.single_out_destinations;
         self.announced_link_costs.retain(|address, _| cached.contains_key(address));
         self.single_out_destinations_removed_total +=
@@ -37,9 +42,12 @@ impl Transport {
     /// A busy handler returns `None`; callers must retain the entry and retry.
     pub fn destination_is_cached_now(&self, destination: &AddressHash) -> Option<bool> {
         let handler = self.handler.try_lock().ok()?;
+        let lazy_resident =
+            handler.lazy_destinations.try_lock().ok()?.contains_resident(destination);
         Some(
             handler.single_out_destinations.contains_key(destination)
-                || handler.single_in_destinations.contains_key(destination),
+                || handler.single_in_destinations.contains_key(destination)
+                || lazy_resident,
         )
     }
 }

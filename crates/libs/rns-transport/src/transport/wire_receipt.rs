@@ -94,9 +94,7 @@ pub(super) async fn validated_receipt_hash(
                     return Ok(Some(hash.to_bytes()));
                 }
             }
-            if let Some(destination) =
-                handler.single_in_destinations.get(&proved_destination).cloned()
-            {
+            if let Some(destination) = handler.resident_in_destination_no_hit(&proved_destination) {
                 destination_checked = true;
                 let destination = destination.lock().await;
                 if let Ok(hash) = validate_destination_receipt_signature(
@@ -140,7 +138,7 @@ pub(super) async fn validated_receipt_hash(
                     }
                 }
                 if let Some(destination) =
-                    handler.single_in_destinations.get(&proved_destination).cloned()
+                    handler.resident_in_destination_no_hit(&proved_destination)
                 {
                     destination_checked = true;
                     let destination = destination.lock().await;

@@ -10,7 +10,7 @@ use crate::identity::{destination_hash, Destination, PublicIdentity, SigningIden
 use crate::lookup::APP_NAME;
 use crate::owner::Owner;
 use crate::revision::Revision;
-use crate::store::{MemoryStore, OwnerStore};
+use crate::store::{BoundedOwnerStore, MemoryStore, OwnerStore};
 
 /// The only aspect after the app name [`APP_NAME`].
 pub const OBJECT_ASPECT: &str = "object";
@@ -100,5 +100,16 @@ impl Owner {
     pub fn open_object(identity: SigningIdentity, store: Arc<dyn OwnerStore>) -> Result<Self> {
         let object = ObjectIdentity::new(identity.public()).destination();
         Self::open(identity, &object, store)
+    }
+
+    /// Reopens a binding v2 object keeping only the last `window` revisions
+    /// resident (`window >= 1`; see [`crate::owner::DEFAULT_HISTORY_WINDOW`]).
+    /// Out-of-window replay and withdrawal scans use `store` directly.
+    pub fn open_object_window(
+        identity: SigningIdentity,
+        store: Arc<dyn BoundedOwnerStore>,
+        window: usize,
+    ) -> Result<Self> {
+        Self::from_window(identity, store, window)
     }
 }

@@ -59,7 +59,7 @@ impl Transport {
             return false;
         }
         let handler = self.handler.lock().await;
-        let Some(destination) = handler.single_in_destinations.get(&proof.destination) else {
+        let Some(destination) = handler.resident_in_destination_no_hit(&proof.destination) else {
             return false;
         };
         let signature = {
@@ -102,7 +102,7 @@ impl TransportHandler {
         {
             return false;
         }
-        match self.single_in_destinations.get(&packet.destination) {
+        match self.resident_in_destination_no_hit(&packet.destination) {
             Some(destination) => destination.lock().await.deferred_proofs,
             None => false,
         }

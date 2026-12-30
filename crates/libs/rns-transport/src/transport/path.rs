@@ -174,41 +174,88 @@ pub(super) async fn handle_path_request<'a>(
     }
 }
 
+pub(super) async fn handle_decoded_path_request_local<'a>(
+    dest: Arc<Mutex<SingleInputDestination>>,
+    app_data: Option<Vec<u8>>,
+    request: PathRequest,
+    handler: &mut MutexGuard<'a, TransportHandler>,
+    iface: AddressHash,
+) {
+    if !handler.path_requests.allow_local_response(
+        &request.destination,
+        request.requesting_transport,
+        &request.tag_bytes,
+        iface,
+    ) {
+        log::trace!(
+            "tp({}): suppressing repeated local path response for {} on {}",
+            handler.config.name,
+            request.destination,
+            iface
+        );
+        return;
+    }
+
+    let response = dest
+        .lock()
+        .await
+        .path_response_with_tag(OsRng, app_data.as_deref(), Some(request.tag_bytes.as_slice()))
+        .expect("valid path response");
+
+    handler.send(TxMessage { tx_type: TxMessageType::Direct(iface), packet: response }).await;
+
+    log::trace!("tp({}): send direct path response over {}", handler.config.name, iface);
+}
+
 pub(super) async fn handle_decoded_path_request<'a>(
     request: PathRequest,
     handler: &mut MutexGuard<'a, TransportHandler>,
     iface: AddressHash,
 ) {
-    if let Some(dest) = handler.single_in_destinations.get(&request.destination).cloned() {
-        let app_data = handler.single_in_destination_app_data.get(&request.destination).cloned();
-        if !handler.path_requests.allow_local_response(
-            &request.destination,
-            request.requesting_transport,
-            &request.tag_bytes,
-            iface,
-        ) {
-            log::trace!(
-                "tp({}): suppressing repeated local path response for {} on {}",
-                handler.config.name,
-                request.destination,
-                iface
-            );
-            return;
-        }
-
-        let response = dest
-            .lock()
-            .await
-            .path_response_with_tag(OsRng, app_data.as_deref(), Some(request.tag_bytes.as_slice()))
-            .expect("valid path response");
-
-        handler.send(TxMessage { tx_type: TxMessageType::Direct(iface), packet: response }).await;
-
-        log::trace!("tp({}): send direct path response over {}", handler.config.name, iface);
-
+    if let Some((dest, app_data)) =
+        handler.resident_in_destination_with_hit(&request.destination, true)
+    {
+        handle_decoded_path_request_local(dest, app_data, request, handler, iface).await;
         return;
     }
 
+    let dest_addr = request.destination;
+    let action = super::lazy_destinations::LazyDestinationState::begin_or_enqueue_cold(
+        &handler.lazy_destinations,
+        dest_addr,
+        super::lazy_destinations::PendingLazyPacket::PathRequest {
+            request: request.clone(),
+            iface,
+        },
+    );
+    match action {
+        super::lazy_destinations::ColdLookupAction::NoResolver
+        | super::lazy_destinations::ColdLookupAction::NegativeHit => {
+            handle_decoded_path_request_transit(request, handler, iface).await;
+        }
+        super::lazy_destinations::ColdLookupAction::Deferred => {}
+        spawn @ super::lazy_destinations::ColdLookupAction::Spawn { .. } => {
+            let state_arc = handler.lazy_destinations.clone();
+            let cancel = handler.cancel.clone();
+            let handler_arc = state_arc.lock().unwrap_or_else(|e| e.into_inner()).handler_arc();
+            if let Some(handler_arc) = handler_arc {
+                super::lazy_destinations::spawn_lazy_resolution(
+                    handler_arc,
+                    state_arc,
+                    cancel,
+                    dest_addr,
+                    spawn,
+                );
+            }
+        }
+    }
+}
+
+pub(super) async fn handle_decoded_path_request_transit<'a>(
+    request: PathRequest,
+    handler: &mut MutexGuard<'a, TransportHandler>,
+    iface: AddressHash,
+) {
     if handler.config.transport_enabled {
         if let Some(entry) = handler.path_table.get(&request.destination) {
             let next_hop = entry.received_from;
@@ -325,7 +372,7 @@ pub(super) async fn handle_link_request_as_destination<'a>(
     destination: Arc<Mutex<SingleInputDestination>>,
     packet: &Packet,
     iface: AddressHash,
-    mut handler: MutexGuard<'a, TransportHandler>,
+    handler: &mut MutexGuard<'a, TransportHandler>,
 ) {
     let mut destination = destination.lock().await;
     match destination.handle_packet(packet) {
@@ -351,6 +398,7 @@ pub(super) async fn handle_link_request_as_destination<'a>(
                 if let Ok(mut link) = link {
                     link.set_ingress_iface(iface);
                     link.follow_proof_policy(&destination.proof_policy);
+                    link.set_max_request_size(destination.max_request_size());
                     log::trace!(
                         "[tp] link_proof_tx dst={} link_id={}",
                         packet.destination,
@@ -365,14 +413,16 @@ pub(super) async fn handle_link_request_as_destination<'a>(
                         })
                         .await;
 
+                    let saved_link_id = *link.id();
+                    let dest_hash = link.destination().address_hash;
                     log::debug!(
                         "tp({}): save input link {} for destination {}",
                         handler.config.name,
-                        link.id(),
-                        link.destination().address_hash
+                        saved_link_id,
+                        dest_hash
                     );
 
-                    handler.in_links.insert(*link.id(), Arc::new(Mutex::new(link)));
+                    handler.insert_in_link(saved_link_id, Arc::new(Mutex::new(link)), dest_hash);
                 }
             }
         }
@@ -465,12 +515,51 @@ pub(super) async fn handle_link_request<'a>(
         packet.context as u8,
         packet.header.hops
     );
-    let from_local_client = handler.iface_manager.lock().await.is_local_client_interface(&iface);
-    if let Some(destination) = handler.single_in_destinations.get(&packet.destination).cloned() {
+    if let Some((destination, _)) =
+        handler.resident_in_destination_with_hit(&packet.destination, true)
+    {
         log::trace!("tp({}): handle link request for {}", handler.config.name, packet.destination);
 
-        handle_link_request_as_destination(destination, packet, iface, handler).await;
-    } else if !handler.config.transport_enabled && !from_local_client {
+        handle_link_request_as_destination(destination, packet, iface, &mut handler).await;
+        return;
+    }
+
+    let dest_addr = packet.destination;
+    let action = super::lazy_destinations::LazyDestinationState::begin_or_enqueue_cold(
+        &handler.lazy_destinations,
+        dest_addr,
+        super::lazy_destinations::PendingLazyPacket::LinkRequest { packet: packet.clone(), iface },
+    );
+    match action {
+        super::lazy_destinations::ColdLookupAction::NoResolver
+        | super::lazy_destinations::ColdLookupAction::NegativeHit => {
+            handle_link_request_non_local(packet, iface, &mut handler).await;
+        }
+        super::lazy_destinations::ColdLookupAction::Deferred => {}
+        spawn @ super::lazy_destinations::ColdLookupAction::Spawn { .. } => {
+            let state_arc = handler.lazy_destinations.clone();
+            let cancel = handler.cancel.clone();
+            let handler_arc = state_arc.lock().unwrap_or_else(|e| e.into_inner()).handler_arc();
+            if let Some(handler_arc) = handler_arc {
+                super::lazy_destinations::spawn_lazy_resolution(
+                    handler_arc,
+                    state_arc,
+                    cancel,
+                    dest_addr,
+                    spawn,
+                );
+            }
+        }
+    }
+}
+
+pub(super) async fn handle_link_request_non_local<'a>(
+    packet: &Packet,
+    iface: AddressHash,
+    handler: &mut MutexGuard<'a, TransportHandler>,
+) {
+    let from_local_client = handler.iface_manager.lock().await.is_local_client_interface(&iface);
+    if !handler.config.transport_enabled && !from_local_client {
         log::trace!(
             "tp({}): dropping transit link request to {} because transport forwarding is disabled",
             handler.config.name,
@@ -483,9 +572,8 @@ pub(super) async fn handle_link_request<'a>(
             packet.destination
         );
 
-        handle_link_request_as_intermediate(iface, next_hop, next_iface, packet, &mut handler)
-            .await;
-    } else if !handle_unknown_owner_local_link_request(packet, iface, &mut handler).await
+        handle_link_request_as_intermediate(iface, next_hop, next_iface, packet, handler).await;
+    } else if !handle_unknown_owner_local_link_request(packet, iface, handler).await
         && !handler.hold_link_request(packet, iface).await
     {
         log::trace!(

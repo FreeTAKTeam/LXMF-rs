@@ -203,8 +203,93 @@ impl TransportHandler {
         SendPacketTrace::with_packet_hash(outcome, packet_hash, None, true, dispatch)
     }
 
-    pub(super) fn has_destination(&self, address: &AddressHash) -> bool {
+    pub(super) fn has_resident_destination(&self, address: &AddressHash) -> bool {
         self.single_in_destinations.contains_key(address)
+            || self
+                .lazy_destinations
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .contains_resident(address)
+    }
+
+    pub(super) fn resident_in_destination_no_hit(
+        &self,
+        address: &AddressHash,
+    ) -> Option<Arc<Mutex<SingleInputDestination>>> {
+        if let Some(dest) = self.single_in_destinations.get(address) {
+            return Some(dest.clone());
+        }
+        self.lazy_destinations
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get_resident_no_hit(address)
+    }
+
+    pub(super) fn resident_in_destination_with_hit(
+        &self,
+        address: &AddressHash,
+        count_warm_hit: bool,
+    ) -> Option<super::lazy_destinations::ResidentDestination> {
+        if let Some(dest) = self.single_in_destinations.get(address) {
+            return Some((dest.clone(), self.single_in_destination_app_data.get(address).cloned()));
+        }
+        self.lazy_destinations
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get_resident_touch(address, count_warm_hit)
+    }
+
+    pub(super) fn insert_in_link(
+        &mut self,
+        link_id: LinkId,
+        link: Arc<Mutex<Link>>,
+        dest_hash: AddressHash,
+    ) {
+        self.in_links.insert(link_id, link);
+        let mut lazy = self.lazy_destinations.lock().unwrap_or_else(|e| e.into_inner());
+        lazy.acquire_link_lease(link_id, dest_hash);
+        lazy.set_in_links_len(self.in_links.len());
+    }
+
+    pub(super) fn remove_in_link(&mut self, link_id: &AddressHash) -> Option<Arc<Mutex<Link>>> {
+        let removed = self.in_links.remove(link_id);
+        let mut lazy = self.lazy_destinations.lock().unwrap_or_else(|e| e.into_inner());
+        if removed.is_some() {
+            lazy.release_link_lease(link_id);
+        }
+        lazy.set_in_links_len(self.in_links.len());
+        removed
+    }
+
+    pub(super) fn retain_in_links(
+        &mut self,
+        mut keep: impl FnMut(&AddressHash, &mut Arc<Mutex<Link>>) -> bool,
+    ) {
+        let mut removed = Vec::new();
+        self.in_links.retain(|link_id, link| {
+            if keep(link_id, link) {
+                true
+            } else {
+                removed.push(*link_id);
+                false
+            }
+        });
+        let mut lazy = self.lazy_destinations.lock().unwrap_or_else(|e| e.into_inner());
+        for link_id in removed {
+            lazy.release_link_lease(&link_id);
+        }
+        lazy.set_in_links_len(self.in_links.len());
+    }
+
+    pub(super) fn clear_in_links(&mut self) {
+        self.in_links.clear();
+        let mut lazy = self.lazy_destinations.lock().unwrap_or_else(|e| e.into_inner());
+        lazy.clear_all_link_leases();
+        lazy.set_in_links_len(0);
+    }
+
+    pub(super) fn has_destination(&self, address: &AddressHash) -> bool {
+        self.has_resident_destination(address)
     }
 
     pub(super) fn knows_destination(&self, address: &AddressHash) -> bool {
@@ -330,7 +415,7 @@ impl TransportHandler {
             }
             false
         } else {
-            self.single_in_destinations.contains_key(&packet.destination)
+            self.has_resident_destination(&packet.destination)
                 || self.config.transport_enabled
                     && self.path_table.next_hop_full(&packet.destination).is_some()
         }

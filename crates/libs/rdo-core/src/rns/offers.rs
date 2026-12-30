@@ -15,13 +15,15 @@ use super::requests::exchange;
 use super::{lock, object, OwnerService};
 use crate::error::{RdoError, Result};
 use crate::identity::Destination;
-use crate::offers::{check_result, encode_request, recipients, OFFER_PATH};
+use crate::offers::{check_result, encode_request, OFFER_PATH};
 use crate::record::Record;
 
 /// Nodes contacted at once.
 const MAX_CONTACTS: usize = 8;
 /// Heads loaded at a time for one node, about what one request holds.
 const LOAD_STEP: usize = 256;
+/// Records paged from the bounded store at a time during lagging-replica catch-up.
+const CATCHUP_PAGE: usize = 128;
 
 /// Offers any number of records on an identified Link, in as many requests as
 /// they need. An entry is true if the node holds that revision or a later one.
@@ -85,19 +87,11 @@ impl Outbox {
     /// to whoever may read the object it names. Do not add a record that must
     /// stay private.
     pub fn add(&mut self, record: &Destination) {
-        let Some(owner) = self.owners.owner(record) else { return };
-        let named = {
-            let owner = lock(&owner);
-            // A legacy v1 object has no record to offer.
-            if !owner.is_object_identity() {
-                return;
-            }
-            recipients(owner.history())
-        };
+        let Some(named) = self.owners.owned_recipients(record) else { return };
         self.added.insert(*record);
         for object in named {
             // Lookups on this node find its own records without an offer.
-            if self.owners.owner(&object).is_none() {
+            if !self.owners.is_owned_local(&object) {
                 self.waiting.entry(object).or_default().insert(*record);
             }
         }
@@ -181,36 +175,83 @@ async fn offer_heads(
 ) -> Result<()> {
     let transport = &owners.transport;
     for step in Vec::from_iter(records).chunks(LOAD_STEP) {
-        let heads =
-            load(owners, step.to_vec(), |owner| owner.record().map(|head| vec![head])).await?;
+        let heads = load_heads(owners, step.to_vec()).await?;
         for (head, kept) in heads.iter().zip(offer(transport, link, &heads, timeout).await?) {
             let record = head.object().destination();
             // The node may lack a revision in between. A withdrawal and a
             // genesis revision need none.
             let retry =
                 !kept && !head.revision().is_withdrawal() && head.revision().parent.is_some();
-            let kept = kept
-                || (retry && {
-                    let all = load(owners, vec![record], |owner| owner.records()).await?;
-                    offer(transport, link, &all, timeout).await?.last() == Some(&true)
-                });
+            let kept = kept || (retry && offer_catchup(owners, link, record, timeout).await?);
             if kept { &mut delivery.kept } else { &mut delivery.refused }.push(record);
         }
     }
     Ok(())
 }
 
-/// Reads owners on a blocking thread: one that waits for its disk is locked.
-async fn load(
+/// Offers the full history of `record` to catch up a lagging replica. Uses the
+/// pinned owner if present, or pages `load_records_page` from the bounded store
+/// without invoking [`super::KeyProvider`] or hydrating an [`Owner`](crate::Owner).
+async fn offer_catchup(
     owners: &Arc<OwnerService>,
-    objects: Vec<Destination>,
-    read: impl Fn(&crate::Owner) -> Result<Vec<Record>> + Send + 'static,
-) -> Result<Vec<Record>> {
+    link: &Arc<Mutex<Link>>,
+    record: Destination,
+    timeout: Duration,
+) -> Result<bool> {
+    let transport = &owners.transport;
+    if let Some(owner) = owners.owner(&record) {
+        let all = tokio::task::spawn_blocking(move || lock(&owner).records())
+            .await
+            .map_err(|error| RdoError::Transport(format!("offer task failed: {error}")))??;
+        return Ok(offer(transport, link, &all, timeout).await?.last() == Some(&true));
+    }
+
+    let owners_meta = owners.clone();
+    let meta = tokio::task::spawn_blocking(move || owners_meta.owned_record_meta(&record))
+        .await
+        .map_err(|error| RdoError::Transport(format!("offer task failed: {error}")))??;
+    let Some((key, statement)) = meta else {
+        return Ok(false);
+    };
+
+    let mut from_seq = 0u64;
+    let mut last_kept = None;
+    loop {
+        let owners_page = owners.clone();
+        let stmt = statement.clone();
+        let page = tokio::task::spawn_blocking(move || {
+            owners_page.load_records_page(&record, &key, stmt.as_deref(), from_seq, CATCHUP_PAGE)
+        })
+        .await
+        .map_err(|error| RdoError::Transport(format!("offer task failed: {error}")))??;
+        if page.is_empty() {
+            break;
+        }
+        let page_len = page.len();
+        let last_seq = page.last().map(|(seq, _)| *seq).unwrap_or(from_seq);
+        let page_records: Vec<Record> = page.into_iter().map(|(_, rec)| rec).collect();
+        let answers = offer(transport, link, &page_records, timeout).await?;
+        last_kept = answers.last().copied();
+        if page_len < CATCHUP_PAGE {
+            break;
+        }
+        from_seq = last_seq.saturating_add(1);
+    }
+    Ok(last_kept == Some(true))
+}
+
+/// Reads head records on a blocking thread: pinned owners lock while waiting on
+/// disk; non-pinned owned objects are read directly from the bounded store.
+async fn load_heads(owners: &Arc<OwnerService>, objects: Vec<Destination>) -> Result<Vec<Record>> {
     let owners = owners.clone();
     let load = move || -> Result<Vec<Record>> {
         let mut records = Vec::new();
-        for owner in objects.iter().filter_map(|object| owners.owner(object)) {
-            records.extend(read(&lock(&owner))?);
+        for object in objects {
+            if let Some(owner) = owners.owner(&object) {
+                records.push(lock(&owner).record()?);
+            } else if let Some(record) = owners.owned_head_record(&object)? {
+                records.push(record);
+            }
         }
         Ok(records)
     };

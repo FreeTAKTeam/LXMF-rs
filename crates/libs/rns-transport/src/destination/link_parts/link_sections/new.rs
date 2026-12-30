@@ -50,7 +50,18 @@ impl Link {
             data_signal: None,
             last_signal: None,
             proof_policy: ProofPolicy::default(),
+            max_request_size: None,
         }
+    }
+
+    /// Snapshotted maximum packed request size inherited from the accepting destination.
+    pub fn max_request_size(&self) -> Option<usize> {
+        self.max_request_size
+    }
+
+    /// Records the destination's maximum packed request size on this link.
+    pub fn set_max_request_size(&mut self, max_request_size: Option<usize>) {
+        self.max_request_size = max_request_size;
     }
 
     /// Uses `identity` for the next request, as a stamped Link request uses

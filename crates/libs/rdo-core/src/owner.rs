@@ -1,19 +1,23 @@
 //! Owner operations on Link request path `/rdo/1/op`: READ, PROPOSE and WITHDRAW
 //! with single-owner commits and duplicate-request replay.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use crate::cbor::{self, Value};
 use crate::error::{RdoError, Result};
 use crate::identity::{Destination, Digest, PublicIdentity, SigningIdentity};
 use crate::object::ObjectIdentity;
-use crate::revision::Revision;
+use crate::revision::{Revision, MAX_NAMED};
 use crate::statement::OwnerStatement;
-use crate::store::{Commit, MemoryStore, OwnerStore, Replay, ReplayKey, StoreError};
+use crate::store::{
+    BoundedOwnerStore, Commit, MemoryStore, OwnerStore, Replay, ReplayKey, StoreError, StoreResult,
+};
 
 /// Native RNS Link request path for owner operations.
 pub const REQUEST_PATH: &str = "/rdo/1/op";
+/// Default number of most-recent revisions kept resident in windowed mode.
+pub const DEFAULT_HISTORY_WINDOW: usize = 2;
 /// Whole request/result limit.
 pub const MAX_MESSAGE: usize = 64 * 1024;
 /// Longest accepted request lifetime, in seconds.
@@ -199,13 +203,27 @@ pub trait Policy {
     }
 }
 
+enum OwnerBackend {
+    Full(Arc<dyn OwnerStore>),
+    Window { store: Arc<dyn BoundedOwnerStore>, cap: usize },
+}
+
+impl OwnerBackend {
+    fn as_store(&self) -> &dyn OwnerStore {
+        match self {
+            Self::Full(store) => &**store,
+            Self::Window { store, .. } => &**store,
+        }
+    }
+}
+
 /// The single owner of one object: its accepted history, backed by a store
 /// that also keeps the replay records.
 pub struct Owner {
     identity: SigningIdentity,
     history: Vec<Revision>,
     statement: Option<OwnerStatement>,
-    store: Arc<dyn OwnerStore>,
+    store: OwnerBackend,
 }
 
 impl Owner {
@@ -232,7 +250,7 @@ impl Owner {
         let object = history[0].object;
         let is_v2 = ObjectIdentity::new(key).destination() == object;
         store.create(&object, is_v2.then_some(&key), &history)?;
-        Ok(Self { identity, history, statement: None, store })
+        Ok(Self { identity, history, statement: None, store: OwnerBackend::Full(store) })
     }
 
     /// Reopens an object from `store`, verifying its chain as [`Self::new`]
@@ -243,7 +261,22 @@ impl Owner {
         store: Arc<dyn OwnerStore>,
     ) -> Result<Self> {
         let (history, statement) = load(&*store, &identity.public(), object)?;
-        Ok(Self { identity, history, statement, store })
+        Ok(Self { identity, history, statement, store: OwnerBackend::Full(store) })
+    }
+
+    pub(crate) fn from_window(
+        identity: SigningIdentity,
+        store: Arc<dyn BoundedOwnerStore>,
+        window: usize,
+    ) -> Result<Self> {
+        let object = ObjectIdentity::new(identity.public()).destination();
+        let (history, statement) = load_window(&*store, &identity.public(), &object, window)?;
+        Ok(Self {
+            identity,
+            history,
+            statement,
+            store: OwnerBackend::Window { store, cap: window },
+        })
     }
 
     pub fn object(&self) -> Destination {
@@ -259,9 +292,25 @@ impl Owner {
         self.history.last().expect("history is never empty")
     }
 
-    /// Every accepted revision, oldest first. Old bytes are retained.
+    /// Accepted revisions currently kept in memory, oldest first. Full-history
+    /// owners retain every revision; windowed owners keep at most the last `window`.
     pub fn history(&self) -> &[Revision] {
         &self.history
+    }
+
+    /// Whether this owner keeps only a bounded suffix of its revision history.
+    pub fn is_windowed(&self) -> bool {
+        matches!(self.store, OwnerBackend::Window { .. })
+    }
+
+    /// Number of revisions currently held in memory.
+    pub fn resident_revisions(&self) -> usize {
+        self.history.len()
+    }
+
+    /// Total encoded byte length of revisions currently held in memory.
+    pub fn resident_revision_bytes(&self) -> usize {
+        self.history.iter().map(|revision| revision.bytes.len()).sum()
     }
 
     /// The owner statement that [`Owner::record`] carries.
@@ -277,6 +326,7 @@ impl Owner {
             return Err(RdoError::InvalidStatement("it is about another object"));
         }
         self.store
+            .as_store()
             .set_statement(&self.object(), statement.as_ref().map(OwnerStatement::as_bytes))?;
         self.statement = statement;
         Ok(())
@@ -336,13 +386,20 @@ impl Owner {
         now: u64,
     ) -> Result<OpResult> {
         for _ in 0..COMMIT_ATTEMPTS {
-            if let Some(replay) = self.store.replay(&key, now)? {
+            if let Some(replay) = self.store.as_store().replay(&key, now)? {
                 if replay.request != bytes {
                     return Ok(OpResult::bare(request.id, Status::Rejected));
                 }
                 return self.retained(request.id, &replay);
             }
-            let (result, successor) = self.decide(request);
+            let (result, successor) = match self.decide(request) {
+                Ok(decided) => decided,
+                Err(StoreError::Conflict) => {
+                    self.reload()?;
+                    continue;
+                }
+                Err(error) => return Err(error.into()),
+            };
             let replay = Replay {
                 request: bytes.to_vec(),
                 status: result.status,
@@ -355,9 +412,17 @@ impl Owner {
                 successor: successor.as_ref(),
                 replay: &replay,
             };
-            match self.store.commit(&commit, now) {
+            match self.store.as_store().commit(&commit, now) {
                 Ok(()) => {
-                    self.history.extend(successor);
+                    if let Some(next) = successor {
+                        self.history.push(next);
+                        if let OwnerBackend::Window { cap, .. } = self.store {
+                            if self.history.len() > cap {
+                                let excess = self.history.len() - cap;
+                                self.history.drain(..excess);
+                            }
+                        }
+                    }
                     return Ok(result);
                 }
                 // Another owner was first, or an earlier commit that failed
@@ -370,8 +435,16 @@ impl Owner {
     }
 
     fn reload(&mut self) -> Result<()> {
-        (self.history, self.statement) =
-            load(&*self.store, &self.identity.public(), &self.object())?;
+        match &self.store {
+            OwnerBackend::Full(store) => {
+                (self.history, self.statement) =
+                    load(&**store, &self.identity.public(), &self.object())?;
+            }
+            OwnerBackend::Window { store, cap } => {
+                (self.history, self.statement) =
+                    load_window(&**store, &self.identity.public(), &self.object(), *cap)?;
+            }
+        }
         Ok(())
     }
 
@@ -379,13 +452,37 @@ impl Owner {
         let (status, version) = (replay.status, replay.version);
         let value = match (status, version) {
             (Status::Applied, Some(version)) => {
-                // Another owner of the same store may have committed it.
-                if !self.history.iter().any(|revision| revision.id == version) {
-                    self.reload()?;
+                if let Some(applied) = self.history.iter().rfind(|revision| revision.id == version)
+                {
+                    Some(applied.bytes.clone())
+                } else {
+                    match &self.store {
+                        OwnerBackend::Full(_) => {
+                            // Another owner of the same store may have committed it.
+                            self.reload()?;
+                            let applied =
+                                self.history.iter().rfind(|revision| revision.id == version);
+                            let missing =
+                                || StoreError::Corrupt("retained result names no revision".into());
+                            Some(applied.ok_or_else(missing)?.bytes.clone())
+                        }
+                        OwnerBackend::Window { store, .. } => {
+                            let bytes = store.load_revision(&self.object(), &version)?.ok_or_else(
+                                || StoreError::Corrupt("retained result names no revision".into()),
+                            )?;
+                            let identity = ObjectIdentity::new(self.identity.public());
+                            let revision = identity.verify_revision(&bytes)?;
+                            if revision.id != version {
+                                return Err(StoreError::Corrupt(
+                                    "stored revision bytes do not match retained revision ID"
+                                        .into(),
+                                )
+                                .into());
+                            }
+                            Some(bytes)
+                        }
+                    }
                 }
-                let applied = self.history.iter().rfind(|revision| revision.id == version);
-                let missing = || StoreError::Corrupt("retained result names no revision".into());
-                Some(applied.ok_or_else(missing)?.bytes.clone())
             }
             (Status::Applied, None) => {
                 return Err(StoreError::Corrupt("APPLIED result without version".into()).into());
@@ -397,26 +494,39 @@ impl Owner {
 
     /// The result for an admitted request and, if it changes the object, the
     /// signed successor. Nothing is accepted before the store has both.
-    fn decide(&self, request: &Request) -> (OpResult, Option<Revision>) {
+    fn decide(&self, request: &Request) -> StoreResult<(OpResult, Option<Revision>)> {
         let head = self.head();
         let (expected, body) = match (request.op, request.expected, &request.args) {
-            (0, None, None) => return (OpResult::applied(request.id, head), None),
+            (0, None, None) => return Ok((OpResult::applied(request.id, head), None)),
             (1, Some(expected), Some(body)) => (expected, Some(body)),
             (2, Some(expected), None) if self.is_object_identity() => (expected, None),
-            _ => return (OpResult::bare(request.id, Status::Rejected), None),
+            _ => return Ok((OpResult::bare(request.id, Status::Rejected), None)),
         };
         if expected != head.id {
             let stale =
                 OpResult { version: Some(head.id), ..OpResult::bare(request.id, Status::Stale) };
-            return (stale, None);
+            return Ok((stale, None));
         }
         let next = match body {
             Some(body) => head.successor(&self.identity, body.clone()),
-            None => Revision::withdrawal(&self.identity, &self.history),
+            None => {
+                if head.is_withdrawal() {
+                    return Ok((OpResult::bare(request.id, Status::Rejected), None));
+                }
+                match &self.store {
+                    OwnerBackend::Full(_) => Revision::withdrawal(&self.identity, &self.history),
+                    OwnerBackend::Window { store, .. } => {
+                        let targets =
+                            store.withdrawal_targets(&self.object(), &head.id, MAX_NAMED)?;
+                        let named: BTreeSet<Destination> = targets.into_iter().collect();
+                        Revision::withdrawal_with_targets(&self.identity, head, named)
+                    }
+                }
+            }
         };
         match next {
-            Ok(next) => (OpResult::applied(request.id, &next), Some(next)),
-            Err(_) => (OpResult::bare(request.id, Status::Rejected), None),
+            Ok(next) => Ok((OpResult::applied(request.id, &next), Some(next))),
+            Err(_) => Ok((OpResult::bare(request.id, Status::Rejected), None)),
         }
     }
 }
@@ -452,5 +562,57 @@ fn load(
     }
     let statement =
         chain.statement.map(|bytes| OwnerStatement::accept(&bytes, &identity)).transpose()?;
+    Ok((history, statement))
+}
+
+fn load_window(
+    store: &dyn BoundedOwnerStore,
+    owner: &PublicIdentity,
+    object: &Destination,
+    window: usize,
+) -> Result<(Vec<Revision>, Option<OwnerStatement>)> {
+    if window == 0 {
+        return Err(StoreError::Failed("history window must be at least 1".into()).into());
+    }
+    let loaded = store.load_window(object, window)?.ok_or(StoreError::UnknownObject)?;
+    let len = loaded.revisions.len();
+    if len == 0 {
+        return Err(StoreError::Corrupt("window is empty".into()).into());
+    }
+    if len > window {
+        return Err(StoreError::Corrupt("window exceeds requested bound".into()).into());
+    }
+    let identity = ObjectIdentity::new(*owner);
+    let history =
+        loaded.revisions.iter().map(|b| identity.verify_revision(b)).collect::<Result<Vec<_>>>()?;
+    let min_head_seq = (len - 1) as u64;
+    if loaded.head_seq < min_head_seq {
+        return Err(
+            StoreError::Corrupt("window head_seq is smaller than window length".into()).into()
+        );
+    }
+    let reaches_genesis = loaded.head_seq == min_head_seq;
+    if len < window && !reaches_genesis {
+        return Err(StoreError::Corrupt("short window does not reach genesis".into()).into());
+    }
+    if reaches_genesis && history[0].parent.is_some() {
+        return Err(RdoError::InvalidRevision(
+            "window reaches genesis but first revision has a parent",
+        ));
+    }
+    if !reaches_genesis && history[0].parent.is_none() {
+        return Err(StoreError::Corrupt("genesis revision appears past seq 0".into()).into());
+    }
+    for pair in history.windows(2) {
+        pair[0].check_successor(&pair[1])?;
+    }
+    if history.last().map(|head| head.id) != Some(loaded.head) {
+        return Err(StoreError::Corrupt("revisions do not end at the recorded head".into()).into());
+    }
+    if loaded.key.is_none() {
+        store.set_key(object, owner)?;
+    }
+    let statement =
+        loaded.statement.map(|bytes| OwnerStatement::accept(&bytes, &identity)).transpose()?;
     Ok((history, statement))
 }

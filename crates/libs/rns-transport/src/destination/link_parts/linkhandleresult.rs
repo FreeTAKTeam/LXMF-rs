@@ -108,4 +108,5 @@ pub struct Link {
     data_signal: Option<(u8, tokio::sync::watch::Sender<bool>)>,
     last_signal: Option<PacketSignal>,
     proof_policy: ProofPolicy,
+    max_request_size: Option<usize>,
 }

@@ -435,7 +435,10 @@ fn a_stored_withdrawal_of_the_earlier_form() {
         assert_eq!(database.execute(sql, values), Ok(1), "{sql}");
     };
     let head = rdo_core::identity::sha256(&bytes);
-    execute("INSERT INTO rdo_revisions VALUES (?1, 1, ?2)", &[&withdrawn, &bytes]);
+    execute(
+        "INSERT INTO rdo_revisions(object, seq, bytes, revision_id) VALUES (?1, 1, ?2, ?3)",
+        &[&withdrawn, &bytes, &head],
+    );
     execute("UPDATE rdo_objects SET head = ?2 WHERE object = ?1", &[&withdrawn, &head]);
     execute("UPDATE rdo_replicas SET revision = ?1", &[&property]);
     database.execute("DELETE FROM rdo_references", []).expect("index");

@@ -60,6 +60,8 @@ impl Transport {
 
         let cancel = CancellationToken::new();
         let name = config.name.clone();
+        let lazy_destinations =
+            Arc::new(std::sync::Mutex::new(lazy_destinations::LazyDestinationState::new()));
         let handler = Arc::new(Mutex::new(TransportHandler {
             config,
             iface_manager: iface_manager.clone(),
@@ -71,6 +73,7 @@ impl Transport {
             path_table: PathTable::new(),
             single_in_destinations: HashMap::new(),
             single_in_destination_app_data: HashMap::new(),
+            lazy_destinations: lazy_destinations.clone(),
             single_out_destinations: HashMap::new(),
             announced_link_costs: HashMap::new(),
             single_out_destinations_removed_total: 0,
@@ -103,6 +106,10 @@ impl Transport {
             cancel: cancel.clone(),
             receipt_handler: None,
         }));
+        lazy_destinations
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .set_handler_weak(Arc::downgrade(&handler));
 
         {
             let handler = handler.clone();
@@ -179,9 +186,36 @@ impl Transport {
             iface_messages_tx,
             resource_events_tx,
             handler,
+            lazy_destinations,
             path_table_persistence: super::reticulum_path_store::PathTablePersistence::default(),
             cancel,
         }
+    }
+
+    /// Configures a bounded, non-blocking resolver for cold local destinations.
+    pub fn set_destination_resolver(
+        &self,
+        resolver: Arc<dyn DestinationResolver>,
+        config: LazyDestinationConfig,
+    ) {
+        self.lazy_destinations
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .set_resolver(resolver, config);
+    }
+
+    /// Returns a point-in-time snapshot of lazy destination residency and counters.
+    pub fn lazy_destination_stats(&self) -> LazyDestinationStats {
+        let (live_pinned, live_in_links) = match self.handler.try_lock() {
+            Ok(handler) => {
+                (Some(handler.single_in_destinations.len()), Some(handler.in_links.len()))
+            }
+            Err(_) => (None, None),
+        };
+        self.lazy_destinations
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .stats(live_pinned, live_in_links)
     }
 
     pub async fn outbound(&self, packet: &Packet) {

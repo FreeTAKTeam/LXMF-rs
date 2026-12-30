@@ -74,6 +74,10 @@ pub use packet_signal::{PacketSignal, PacketSignalCache};
 mod destination_cache;
 mod destination_proof;
 pub use destination_proof::{DestinationProof, ReceivedDataWithProof};
+mod lazy_destinations;
+pub use lazy_destinations::{
+    DestinationResolver, LazyDestinationConfig, LazyDestinationStats, ResolvedDestination,
+};
 mod packet_disk_cache;
 mod path_request_wire;
 mod path_requests;
@@ -261,6 +265,7 @@ pub(crate) struct TransportHandler {
     link_table: LinkTable,
     single_in_destinations: HashMap<AddressHash, Arc<Mutex<SingleInputDestination>>>,
     single_in_destination_app_data: HashMap<AddressHash, Vec<u8>>,
+    lazy_destinations: Arc<std::sync::Mutex<lazy_destinations::LazyDestinationState>>,
     single_out_destinations: HashMap<AddressHash, Arc<Mutex<SingleOutputDestination>>>,
     announced_link_costs: HashMap<AddressHash, rns_core::stamp::StampCost>,
     single_out_destinations_removed_total: u64,
@@ -350,6 +355,7 @@ pub struct Transport {
     iface_messages_tx: broadcast::Sender<RxMessage>,
     resource_events_tx: broadcast::Sender<ResourceEvent>,
     handler: Arc<Mutex<TransportHandler>>,
+    lazy_destinations: Arc<std::sync::Mutex<lazy_destinations::LazyDestinationState>>,
     iface_manager: Arc<Mutex<InterfaceManager>>,
     path_table_persistence: reticulum_path_store::PathTablePersistence,
     cancel: CancellationToken,

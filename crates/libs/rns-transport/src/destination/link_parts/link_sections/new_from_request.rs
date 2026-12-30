@@ -74,6 +74,7 @@ impl Link {
             data_signal: None,
             last_signal: None,
             proof_policy: ProofPolicy::default(),
+            max_request_size: None,
         };
 
         link.handshake(peer_identity);
