@@ -92,6 +92,9 @@ throughput in both directions, sender-plus-peer CPU, per-size peak RSS, payload
 SHA-256, environment/toolchain revisions, and the exact 1,000-Link workload.
 Each warm path sample is the median of 100 lookups in rns-rs's path table,
 because one lookup takes about 0.4 ms and is too short to time on its own.
+The rns-rs sender uses the peer's `send_resource_reader`, which builds each
+Resource segment as it is sent. Its `send_resource` builds all of them first,
+and on a slow runner that outlasts the peer's own 10-second Link stale time.
 If the pinned peer cannot complete exactly 1,000 live Links within the bounded
 window, that cell is `UNSUPPORTED`; a smaller substitute is never published as
 the requested workload. Dashboard cells are always `MEASURED`, `N/A`,
