@@ -3,11 +3,12 @@
 
 mod common;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use common::*;
 use rdo_core::relation::RELATIONSHIP;
+use rdo_core::revision::MAX_NAMED;
 use rdo_core::{
     batch, Destination, ObjectIdentity, Offered, OpResult, Owner, OwnerStatement, OwnerStore,
     Policy, PublicIdentity, RdoError, Record, Relation, Relationship, Request, Revision, Status,
@@ -29,7 +30,7 @@ fn sections() -> [Json; 2] {
 
 #[test]
 fn every_revision_verifies_and_resigns_byte_for_byte() {
-    for (fixtures, count) in sections().iter().zip([7, 13]) {
+    for (fixtures, count) in sections().iter().zip([7, 22]) {
         for binding in list(&fixtures["bindings"]) {
             let key = object_signer(fixtures, text(&binding["label"])).public();
             assert_eq!(key.0.to_vec(), hex(&binding["public_hex"]));
@@ -41,7 +42,7 @@ fn every_revision_verifies_and_resigns_byte_for_byte() {
         for (name, case) in revisions {
             let revision = named_revision(fixtures, name);
             assert_eq!(revision.id.to_vec(), hex(&case["revision_hash_hex"]), "{name}");
-            assert_eq!(revision.is_withdrawal(), name.ends_with("_withdrawn"), "{name}");
+            assert_eq!(revision.is_withdrawal(), name.contains("_withdrawn"), "{name}");
             // The typed view holds everything that the body does.
             let body = match revision.relation() {
                 Some(Relation::Relationship(relationship)) => Some(relationship.into_body()),
@@ -49,8 +50,15 @@ fn every_revision_verifies_and_resigns_byte_for_byte() {
                 None => revision.body.clone(),
             };
             let signer = object_signer(fixtures, text(&case["signer"]));
-            let resigned =
-                Revision::sign(&signer, revision.object, revision.parent, &revision.type_iri, body);
+            let (object, parent, kind) = (revision.object, revision.parent, &revision.type_iri);
+            let resigned = match body {
+                Some(body) => Revision::sign(&signer, object, parent, kind, body),
+                None => {
+                    let parent = parent.expect("a withdrawal has a parent");
+                    let named = revision.withdrawn_from.clone();
+                    Revision::sign_withdrawal(&signer, object, parent, kind, named)
+                }
+            };
             assert_eq!(resigned.expect("signs").bytes, revision.bytes, "{name}");
         }
     }
@@ -62,7 +70,7 @@ fn malformed_bodies_are_refused() {
     let [owners, relationships] = sections();
     let cases = [
         (&owners, list(&owners["invalid_structure"]), 4),
-        (&relationships, list(&relationships["invalid_revisions"]), 6),
+        (&relationships, list(&relationships["invalid_revisions"]), 14),
     ];
     for (fixtures, cases, count) in cases {
         assert_eq!(cases.len(), count);
@@ -93,10 +101,12 @@ fn roles_are_limited_in_bytes_and_a_withdrawal_ends_the_chain() {
     assert!(sign(&"é".repeat(65)).is_err(), "65 characters, but 130 bytes");
     assert!(sign("").is_err());
 
-    let withdrawn = genesis.successor(&signer, None).expect("withdraws");
+    let withdraw = |history: &[Revision]| Revision::withdrawal(&signer, history);
+    let withdrawn = withdraw(std::slice::from_ref(&genesis)).expect("withdraws");
     assert!(withdrawn.is_withdrawal() && withdrawn.relation().is_none());
-    assert!(withdrawn.successor(&signer, genesis.body.clone()).is_err());
-    assert!(withdrawn.successor(&signer, None).is_err());
+    assert!(withdrawn.successor(&signer, genesis.body.clone().expect("body")).is_err());
+    assert!(withdraw(&[genesis.clone(), withdrawn.clone()]).is_err());
+    assert!(withdraw(&[]).is_err());
     // Not even a well-signed revision that names it.
     let after = Revision::sign(
         &signer,
@@ -111,11 +121,63 @@ fn roles_are_limited_in_bytes_and_a_withdrawal_ends_the_chain() {
     assert!(Owner::for_object(signer, chain).is_err());
 }
 
+/// The owner builds the list from what it has retained, byte for byte.
+#[test]
+fn a_withdrawal_names_every_object_that_its_revisions_named() {
+    let fixtures = relationship_fixtures();
+    let cases = [
+        vec!["other_roles_by_a", "other_roles_by_a_changed", "other_roles_by_a_withdrawn"],
+        vec!["moved_by_c", "moved_by_c_changed", "moved_by_c_withdrawn"],
+        vec!["self_by_a", "self_by_a_withdrawn"],
+        vec!["name_property", "name_property_withdrawn"],
+        vec!["reference_property", "reference_property_withdrawn"],
+        vec!["third_object", "third_object_withdrawn"],
+    ];
+    for names in cases {
+        let mut history = chain(&fixtures, &names);
+        let expected = history.pop().expect("withdrawal");
+        let signer = object_signer(&fixtures, text(&fixtures["revisions"][names[0]]["signer"]));
+        assert_eq!(Revision::withdrawal(&signer, &history), Ok(expected), "{}", names[0]);
+    }
+}
+
+#[test]
+fn a_withdrawal_leaves_out_the_objects_named_first_if_not_all_fit() {
+    let key = rdo_core::SigningIdentity::from_private_bytes(&[1; 64]);
+    let object = ObjectIdentity::new(key.public()).destination();
+    let end = |number: usize| -> Destination {
+        let mut end = [0; 16];
+        end[8..].copy_from_slice(&(number as u64).to_be_bytes());
+        end
+    };
+    let body = |number| {
+        let relationship = Relationship {
+            source: end(0),
+            kind: "urn:example:dependsOn".into(),
+            destination: end(number),
+            source_role: None,
+            destination_role: None,
+        };
+        relationship.into_body()
+    };
+    let mut history =
+        vec![Revision::sign(&key, object, None, RELATIONSHIP, body(1)).expect("genesis")];
+    for number in 2..=MAX_NAMED {
+        let head = &history[history.len() - 1];
+        history.push(head.successor(&key, body(number)).expect("successor"));
+    }
+    let withdrawn = Revision::withdrawal(&key, &history).expect("fits the size limit");
+    let named: BTreeSet<Destination> =
+        (0..=MAX_NAMED).filter(|number| *number != 1).map(end).collect();
+    assert_eq!(withdrawn.withdrawn_from, named);
+    assert_eq!(Revision::verify(&withdrawn.bytes, &key.public()), Ok(withdrawn));
+}
+
 #[test]
 fn a_withdrawal_replaces_any_head_for_good() {
     let fixtures = relationship_fixtures();
     let cases = list(&fixtures["receive_order"]);
-    assert_eq!(cases.len(), 3);
+    assert_eq!(cases.len(), 4);
     for case in cases {
         let mut head: Option<Revision> = None;
         for (arrival, expected) in
@@ -133,8 +195,8 @@ fn a_withdrawal_replaces_any_head_for_good() {
     }
     let changed = named_revision(&fixtures, "other_roles_by_a_changed");
     let signer = object_signer(&fixtures, "OtherRolesByA");
-    let other_type =
-        Revision::sign(&signer, changed.object, Some([0; 32]), "urn:example:type", None);
+    let (object, kind) = (changed.object, "urn:example:type");
+    let other_type = Revision::sign_withdrawal(&signer, object, [0; 32], kind, BTreeSet::new());
     let compared = changed.compare_offer(&other_type.expect("signs"));
     assert_eq!(compared, Offered::Unconfirmed, "a successor keeps the type");
     let foreign = named_revision(&fixtures, "roles_by_c");

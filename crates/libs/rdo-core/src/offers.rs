@@ -10,7 +10,6 @@ use crate::error::{RdoError, Result};
 use crate::identity::{Destination, PublicIdentity};
 use crate::owner::{Policy, MAX_MESSAGE};
 use crate::record::Record;
-use crate::references::references;
 use crate::revision::Revision;
 use crate::store::{RecordStore, StoreResult, Terms};
 
@@ -101,12 +100,11 @@ pub fn check_result(count: usize, bytes: &[u8]) -> Result<Vec<bool>> {
 
 /// The objects whose nodes should hear of the head of this accepted chain. For
 /// a change these are the objects that the head and its predecessor name. A
-/// withdrawal names none itself, so it goes to every object ever named.
+/// withdrawal lists them itself.
 pub fn recipients(history: &[Revision]) -> BTreeSet<Destination> {
     let withdrawn = history.last().is_some_and(Revision::is_withdrawal);
-    let revisions = if withdrawn { history.len() } else { 2 };
-    let named = history.iter().rev().take(revisions).flat_map(references);
-    named.map(|entry| entry.target).collect()
+    let revisions = if withdrawn { 1 } else { 2 };
+    history.iter().rev().take(revisions).flat_map(Revision::named).collect()
 }
 
 fn encode(items: Vec<Value>) -> Vec<u8> {

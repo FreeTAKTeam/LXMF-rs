@@ -42,7 +42,7 @@ fn revisions_verify_and_resign_byte_for_byte() {
             revision.object,
             revision.parent,
             &revision.type_iri,
-            revision.body.clone(),
+            revision.body.clone().expect("body"),
         )
         .expect(name);
         assert_eq!(resigned.bytes, bytes, "{name}: deterministic signature");
