@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 use std::time::Duration;
 
-use common::net::free_port;
+use common::free_port;
 use rand_core::OsRng;
 use rdo_core::batch::Outcome;
 use rdo_core::cbor::Value;

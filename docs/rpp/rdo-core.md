@@ -11,7 +11,7 @@ depend on RPP or LXMF.
 | Destination | `rdo.object` | `rdo.object.<hex token>` |
 | Announce payload | Empty; ignored on receipt | `CBOR([1, token])` |
 | Records and batch reads | `/rdo/1/batch` | None |
-| Rust | `object`, `rns::object`, `Owner::for_object`, `record`, `batch`, `rns::records` | `lookup`, `rns::register_object`, `rns::resolve_object`, `Owner::new` |
+| Rust | `object`, `rns::object`, `Owner::for_object`, `record`, `batch`, `rns::records` | With feature `binding-v1`: `lookup`, `rns::register_object`, `rns::resolve_object`, `Owner::new`, `create` and `open` |
 | User | New objects | `rpp-core`, which pins v1 |
 
 The two share revisions, owner operations, `OwnerService` and `call`. An object
@@ -32,7 +32,7 @@ publication records are now verified by `rdo_core::Revision`.
 | Module | Responsibility |
 |---|---|
 | `object` | Binding v2. `ObjectIdentity` derives the Destination from the object's key. `bind` and, with feature `rns`, `verify_announce` require the announced key to rebuild both the advertised and the requested Destination. `ObjectIdentity::verify_revision` and `Owner::for_object` refuse a revision about any other object, so one Identity cannot own two. |
-| `lookup` | Legacy binding v1. `rdo.object.<hex token>` derivation, the 19-byte `CBOR([1, token])` announce payload, and `bind`: the signed token and public Identity must rebuild both the advertised and the requested Destination. With feature `rns`, `verify_announce` validates a raw RNS announce packet first. |
+| `lookup` (feature `binding-v1`) | Legacy binding v1. `rdo.object.<hex token>` derivation, the 19-byte `CBOR([1, token])` announce payload, and `bind`: the signed token and public Identity must rebuild both the advertised and the requested Destination. With feature `rns`, `verify_announce` validates a raw RNS announce packet first. |
 | `revision` | `[1, object, parent, type, body, signature]`: sign, verify, revision ID over the signed bytes, successor rule, withdrawal. |
 | `relation` | Typed Relationship and Property bodies, checked whenever a revision is signed or verified. See [Relationships](#relationships). |
 | `owner` | `/rdo/1/op` READ, PROPOSE and, for binding v2, WITHDRAW. NOT_AUTHORIZED before anything is disclosed, replay keyed by (initiator, object, request ID) with exact-byte retries, conflicting reuse REJECTED, 1–300 s freshness, STALE with the current head, only the owner signs successors. The caller supplies a `Policy`, which decides by (initiator, object, operation). `may_withdraw` answers no unless a policy defines it. The object is the one the Link reaches, never the one named in the request. |
@@ -43,7 +43,7 @@ publication records are now verified by `rdo_core::Revision`.
 | `references`, `offers` | Binding v2. The `/rdo/1/references` and `/rdo/1/offer` messages, the node's `answer` and the requester's `check_result` for each. |
 | `rns::references`, `rns::offers` (feature `rns`) | `ReferenceService` answers both paths, `ReferenceLookup` follows the pages of a lookup, and `Outbox` offers owned records. |
 | `rns::object` (feature `rns`) | Binding v2 on the network: `register`, `resolve` (starting from only the Destination) and `open_link` (identified Link to a resolved or cached object). |
-| `rns` (feature) | The parts both bindings use, and v1: `register_object` (also sets the path-response app data), `resolve_object` (starting from only the Destination: path request, signed announce, binding), `open_object_link` (identified Link), `call`, and `OwnerService` serving every registered object. |
+| `rns` (feature) | The parts both bindings use and, with feature `binding-v1`, v1: `register_object` (also sets the path-response app data), `resolve_object` (starting from only the Destination: path request, signed announce, binding), `open_object_link` (identified Link), `call`, and `OwnerService` serving every registered object. |
 
 ### Relationships
 
@@ -237,8 +237,9 @@ cargo run --release -p rdo-core --features rns --example record_fetch
 
 ## Owner state
 
-`Owner::new` keeps history and replay records in memory. `Owner::create`
-publishes a chain to an `OwnerStore`, and `Owner::open` loads it again:
+`Owner::for_object` keeps history and replay records in memory.
+`Owner::create_object` publishes a chain to an `OwnerStore`, and
+`Owner::open_object` loads it again:
 
 ```rust
 let store = Arc::new(SqliteStore::open("rdo.db")?); // many objects, one file
@@ -247,8 +248,7 @@ let owner = Owner::open_object(key_again, store)?;        // after every restart
 ```
 
 These are for binding v2 and refuse a revision about any object but the one the
-key derives. A legacy v1 owner uses `Owner::create` and `Owner::open`, and
-`Owner::for_object` is the in-memory form for v2.
+key derives. A legacy v1 owner uses `Owner::new`, `create` and `open`.
 
 **Object private keys are not stored.** The database holds signed revisions and
 replay records only. With one key per object, storing, encrypting and backing
@@ -320,22 +320,22 @@ measures commits per second on a disk and database bytes per revision and object
 - `tests/rns_records.rs`: an owner and a replica node over loopback TCP. The
   replica case uses the 500-byte RNS MTU and answers that stop at the size
   limit, refuses a record of another object, and continues on a new Link.
-- `tests/owner_vectors.rs`: the v1 vectors. Every binding Destination and
+- `tests/owner_vectors.rs` (`--features binding-v1`): the v1 vectors. Every binding Destination and
   announce payload; revisions verified and re-signed byte for byte; the invalid revision; all six
   operation cases (read, apply, foreign mutation, stale, identical and
   conflicting retry) reproduce the exact result bytes and commit counts. A
   grant for one object gives nothing on another, and naming that other object
   does not reveal the grant. The operation cases of both bindings run against
   both stores, with the owner reopened before each retry.
-- `tests/owner_sqlite.rs` (`--features sqlite`): lost response and restart,
+- `tests/owner_sqlite.rs` (`--features sqlite,binding-v1`): lost response and restart,
   commits that fail before or after the disk has them, a transaction aborted at
   its last write, an owner process killed while committing, two owners on one
   database, missing and altered rows, replay expiry and bounds, and a database
   of the first schema. Loss of power is
   not tested.
-- `tests/rns_owner_store.rs` (`--features rns`): while one object's commit waits
+- `tests/rns_owner_store.rs` (`--features rns,binding-v1`): while one object's commit waits
   for its disk, another object answers and the runtime keeps running.
-- `tests/lookup_vectors.rs` (`--features rns`): the seven raw v1 announce packets
+- `tests/lookup_vectors.rs` (`--features rns,binding-v1`): the seven raw v1 announce packets
   bind to their owner; the five negative lookups are refused.
 - `tests/rns_multi_hop_lookup.rs`: four unannounced objects looked up together
   across two relays over loopback TCP, with the default 2% announce cap.

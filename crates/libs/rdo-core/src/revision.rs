@@ -19,8 +19,10 @@ const NAMES_NOTHING: RdoError = RdoError::InvalidRevision(
     "the withdrawal of a Relationship or Property must list the objects it named",
 );
 
-/// A revision whose structure and owner signature have been checked.
+/// A revision whose structure and owner signature have been checked. It comes only
+/// from the functions that sign or verify one.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Revision {
     pub object: Destination,
     /// Revision ID of the exact predecessor, `None` for genesis.

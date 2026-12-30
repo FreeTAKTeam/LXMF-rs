@@ -3,7 +3,7 @@
 //! `docs/performance/rdo-two-relay-lookup.md`.
 //!
 //! ```sh
-//! cargo run --release --locked -p rdo-core --features rns --example two_relay_lookup
+//! cargo run --release --locked -p rdo-core --features rns,binding-v1 --example two_relay_lookup
 //! ```
 //!
 //! With no arguments it runs a selection in about a minute, each case in a
