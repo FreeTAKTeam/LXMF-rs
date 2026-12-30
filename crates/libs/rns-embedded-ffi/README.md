@@ -48,6 +48,14 @@ Capability probe rules:
 
 The stable node-error registry is generated from [docs/contracts/node-error-codes-v1.json](../../../docs/contracts/node-error-codes-v1.json) and documented in [docs/contracts/node-error-codes-v1.md](../../../docs/contracts/node-error-codes-v1.md).
 
+## Builds without `std`
+
+Firmware builds use `--no-default-features`, with or without `alloc`; both
+include the bundled heap, panic handler and no-op critical section. Only BLE is
+available to v1 nodes there: starting one in a TCP mode returns
+`RNS_EMBEDDED_STATUS_INVALID_INPUT` and node error
+`RNS_EMBEDDED_V1_NODE_ERROR_INVALID_CONFIG`.
+
 ## Minimal Flow
 
 1. Create a node with `rns_embedded_v1_node_new()`.
