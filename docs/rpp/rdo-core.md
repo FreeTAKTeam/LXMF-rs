@@ -6,7 +6,7 @@ depend on RPP or LXMF.
 
 | | Binding v2 (use this) | Binding v1 (legacy) |
 |---|---|---|
-| Profile | `profiles/owner-v2.md`, candidate for RDO Draft 0.4 ([RDO PR 8](https://github.com/FreeTAKTeam/ReticulumDistributedObject/pull/8), not merged yet) | [`profiles/owner-v1.md`](https://github.com/FreeTAKTeam/ReticulumDistributedObject/blob/main/profiles/owner-v1.md) |
+| Profile | `profiles/owner-v2.md`, RDO Draft 0.4 with [RDO-0004](https://github.com/FreeTAKTeam/ReticulumDistributedObject/blob/main/proposals/RDO-0004-withdrawal-names-objects.md) | [`profiles/owner-v1.md`](https://github.com/FreeTAKTeam/ReticulumDistributedObject/blob/main/profiles/owner-v1.md) |
 | Key | One Reticulum Identity per object | One shared Identity for many objects |
 | Destination | `rdo.object` | `rdo.object.<hex token>` |
 | Announce payload | Empty; ignored on receipt | `CBOR([1, token])` |
@@ -65,10 +65,16 @@ let genesis = Revision::sign(&key, object, None, RELATIONSHIP, body)?;
 ```
 
 - `Revision::relation` returns the typed `Relationship` or `Property` again.
-- **Withdrawal** (`Request::withdraw`) commits a signed revision without a body.
+- **Withdrawal** (`Request::withdraw`) commits a signed revision without a state.
   Nothing follows it. READ, batch reads and offers keep carrying it, so that
   others learn of it, and lookups leave it out. A receiver accepts it even if it
   lacks the revisions in between.
+- **What a withdrawal names.** That of a Relationship or Property lists every
+  object its revisions named (`Revision::withdrawn_from`), so a node can tell
+  that it matters there even if it never saw the Relationship.
+  `Revision::withdrawal` builds the list from the owner's history. The caller of
+  WITHDRAW has no say in it. If more than `MAX_NAMED` (2,880) objects were named,
+  it lists the latest. Any other object is withdrawn with null, as before.
 - **Owner statements** show which twin owns an object. A record alone only shows
   that the holder of the object's key wrote it. `Owner::set_statement` attaches
   one per object, for every reader, and the store keeps it. Without a call there
@@ -125,9 +131,11 @@ outbox.deliver(timeout).await; // again after owners.changed(), and to retry
   head, and anything once it is withdrawn, is surely older and answered with 0.
   Other old revisions get 1, like a fork. If the head gets 1, `Outbox` offers all
   retained revisions in order, in case the node lacks some.
+- **A withdrawal of something never seen** is kept like any other new record: if it
+  lists an object in scope, and within the limits. An older copy that arrives later
+  changes nothing.
 - **Whom the outbox tells.** After a change, the nodes of the objects that the head
-  and its predecessor name. After a withdrawal, those of every object the record
-  ever named. Objects of the same `OwnerService` are skipped. The queue is in
+  and its predecessor name. After a withdrawal, those of the objects it lists. Objects of the same `OwnerService` are skipped. The queue is in
   memory: `add` the records again after a restart. A record that was never added
   stays private, whatever happens to it.
 - **Statements.** A replica keeps the latest valid owner statement it received. Two
@@ -158,6 +166,19 @@ client's signature checks.
 ```sh
 cargo run --release -p rdo-core --features rns,sqlite --example reference_lookup
 ```
+
+### Nodes and databases of earlier releases
+
+Releases since 0.21 without RDO-0004 withdraw a Relationship or Property with
+null, which is now invalid. Everything else is unchanged on the wire.
+
+- **Mixed nodes.** Each side refuses the withdrawals of the other. A node that has
+  not been updated keeps showing the Relationship. After its update, add the record to
+  the owner's `Outbox` again, as after a restart: a refused offer is not repeated.
+- **An owned object with an earlier withdrawal** does not open: `Owner::open_object`
+  returns `InvalidRevision`. The other objects in the database do.
+- **A replica with an earlier withdrawal** stays, and still keeps older copies away.
+  Nodes that read it refuse it.
 
 ### Requests over RNS
 
@@ -275,21 +296,22 @@ measures commits per second on a disk and database bytes per revision and object
   swapped position, a key that signs for another object, the size limits and
   the successor rule.
 - `tests/relationship_vectors.rs`: the relationship sections of the binding v2
-  vectors. 20 revisions verified, read as typed bodies and signed again byte for
-  byte, ten malformed ones with good signatures, the arrival orders of a
-  withdrawal, seven owner statements, four records, the same-owner cases, two
+  vectors. 29 revisions verified, read as typed bodies and signed again byte for
+  byte, 18 malformed ones with good signatures, six withdrawals built from their
+  history, the arrival orders of a withdrawal, seven owner statements, four records, the same-owner cases, two
   batches and all ten operation cases, those with a withdrawal against both
   stores. A `Policy` without `may_withdraw` denies it.
 - `tests/reference_vectors.rs`: the 14 lookup cases with their pages, three dropped
-  requests, four offer cases and both index states, byte for byte and against
+  requests, nine offer cases and both index states, byte for byte and against
   both stores, the database reopened between steps. Also gaps in a chain, bounds,
-  competing owner statements, owned heads in the index, an upgraded database, and
-  what a requester ignores.
+  competing owner statements, owned heads in the index, an upgraded database, one
+  with withdrawals of the earlier form, and what a requester ignores.
 - `tests/rns_references.rs` (`--features rns,sqlite`): three twins and a client
   over a relay. Four Relationships of three owners between the same two objects
   are offered to both ends and found from either address alone, with roles and
   owners. One is changed, then withdrawn while a node is down, which learns of it
-  after its restart. A forged record, a false owner statement and an unknown
+  after its restart. Another is published and withdrawn in that time, and an old
+  copy does not bring it back. A forged record, a false owner statement and an unknown
   sender are refused.
 - `examples/graph_network`: three twins, a replica and a client as separate
   processes over two relays, on one machine or several, with 1,200 objects,
@@ -356,6 +378,6 @@ RETICULUM_PY_REPO=../Reticulum cargo test -p rdo-core --all-features \
   a network with two processes.
 - Each owner keeps its whole history in memory as well as in the store.
 - Withdrawal, lookup and offers are tested between Rust nodes only, not yet with
-  a Python Reticulum peer or between processes.
+  a Python Reticulum peer.
 - Text items are capped at 1 KiB (the RPP limit); RDO itself only caps the
   whole revision at 48 KiB.

@@ -136,7 +136,7 @@ impl Reference {
 }
 
 /// One entry for each object that an accepted head names. An object at both
-/// ends has one entry with both. A withdrawal names none.
+/// ends has one entry with both. A withdrawal has none, although it lists objects.
 pub(crate) fn references(head: &Revision) -> Vec<Reference> {
     let entry = |target, ends, kind: &str| Reference {
         target,

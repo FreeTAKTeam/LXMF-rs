@@ -19,6 +19,10 @@ provides:
 - A Reticulum Network Stack implementation, including destinations, transport,
   interfaces, links, channels, and resources.
 - LXMF message handling and delivery, including direct and propagation paths.
+- Reticulum Distributed Objects (RDO), a layer that only Fabric has: objects and
+  relationships that each have their own Reticulum Identity, address and owner.
+  The [specification](https://github.com/FreeTAKTeam/ReticulumDistributedObject)
+  is a draft, and the library [`rdo-core`](rpp/rdo-core.md) is not on crates.io.
 - Reusable Rust crates, typed SDK interfaces, embedded integration surfaces,
   daemon processes, command-line tools, and an optional HTTP/WebSocket adapter.
 - An SDK/daemon integration path using ZeroMQ. Its optional durable broker
