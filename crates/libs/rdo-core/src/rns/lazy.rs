@@ -13,8 +13,7 @@ use rns_transport::transport::{DestinationResolver, ResolvedDestination};
 use super::{destination_bytes, lock, MAX_REQUEST_TRANSFER};
 use crate::error::RdoError;
 use crate::identity::{Destination, SigningIdentity};
-use crate::lookup;
-use crate::object::{ObjectIdentity, OBJECT_ASPECT};
+use crate::object::{ObjectIdentity, APP_NAME, OBJECT_ASPECT};
 use crate::owner::{Owner, DEFAULT_HISTORY_WINDOW};
 use crate::store::{BoundedOwnerStore, StoreError};
 
@@ -78,10 +77,8 @@ impl DestinationResolver for RdoDestinationResolver {
                 return None;
             }
         };
-        let mut destination = SingleInputDestination::new(
-            identity,
-            DestinationName::new(lookup::APP_NAME, OBJECT_ASPECT),
-        );
+        let mut destination =
+            SingleInputDestination::new(identity, DestinationName::new(APP_NAME, OBJECT_ASPECT));
         if destination.desc.address_hash != *addr {
             log::warn!(
                 "rdo: key provider returned mismatched identity for {addr} (derived {})",

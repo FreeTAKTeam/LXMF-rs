@@ -458,6 +458,7 @@ fn a_stored_withdrawal_of_the_earlier_form() {
 }
 
 /// A v1 object shares its key with others, so nobody could check its record.
+#[cfg(feature = "binding-v1")]
 #[test]
 fn a_legacy_v1_object_is_not_listed() {
     let store = Arc::new(MemoryStore::default());

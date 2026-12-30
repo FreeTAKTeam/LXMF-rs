@@ -3,7 +3,6 @@
 mod common;
 
 use common::*;
-use rdo_core::lookup;
 use rdo_core::object::verify_announce;
 use serde_json::Value as Json;
 
@@ -21,7 +20,11 @@ fn every_binding_announce_resolves_to_its_object() {
         let object = verify_announce(&raw, &wanted).expect(label);
         assert_eq!(object.destination(), wanted, "{label}");
         assert_eq!(object.key().0.to_vec(), hex(&binding["public_hex"]), "{label}");
-        assert!(lookup::verify_announce(&raw, &wanted).is_err(), "{label}: v1 must not accept v2");
+        #[cfg(feature = "binding-v1")]
+        assert!(
+            rdo_core::lookup::verify_announce(&raw, &wanted).is_err(),
+            "{label}: v1 must not accept v2"
+        );
     }
 }
 

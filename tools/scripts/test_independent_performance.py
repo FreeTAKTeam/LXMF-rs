@@ -6,7 +6,12 @@ from __future__ import annotations
 import unittest
 from unittest import mock
 
-from independent_performance import aggregate_resources, median_call_seconds, public_cells
+from independent_performance import (
+    aggregate_resources,
+    await_rust_resource,
+    median_call_seconds,
+    public_cells,
+)
 
 
 class IndependentPerformanceTests(unittest.TestCase):
@@ -42,6 +47,25 @@ class IndependentPerformanceTests(unittest.TestCase):
 
         self.assertEqual(seconds, 1)
         self.assertEqual(calls.call_count, 5)
+
+    def test_failed_receive_reports_its_reason_without_waiting_for_the_timeout(self) -> None:
+        def event(link_id: str, **details: object) -> dict[str, object]:
+            return {"type": "resource", "link_id": link_id, "details": details}
+
+        failure = {
+            "state": "inbound_failed",
+            "reason": "retry_limit_exhausted",
+            "received_bytes": 0,
+            "total_bytes": 1_048_576,
+        }
+        rust = mock.Mock()
+        rust.events.return_value = [event("other", **failure), event("link", **failure)]
+        with self.assertRaisesRegex(RuntimeError, "retry_limit_exhausted after 0 of 1048576"):
+            await_rust_resource(rust, "link", 4, "ab", timeout=1)
+
+        complete = event("link", state="complete", bytes=4, sha256="ab")
+        rust.events.return_value = [event("other", **failure), complete]
+        self.assertEqual(await_rust_resource(rust, "link", 4, "ab", timeout=1), complete)
 
     def test_public_cells_do_not_invent_isolated_peer_microbenchmarks(self) -> None:
         timing = {

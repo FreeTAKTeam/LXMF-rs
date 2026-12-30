@@ -305,10 +305,12 @@ impl Fields {
 }
 
 /// Builds a uint-keyed map from `(key, value)` pairs, skipping `None`.
+#[doc(hidden)]
 pub fn map(entries: impl IntoIterator<Item = (u64, Option<Value>)>) -> Value {
     Value::Map(entries.into_iter().filter_map(|(key, value)| Some((key, value?))).collect())
 }
 
+#[doc(hidden)]
 pub fn uint_array<I: IntoIterator<Item = u64>>(values: I) -> Value {
     Value::Array(values.into_iter().map(Value::Uint).collect())
 }

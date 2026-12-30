@@ -226,8 +226,8 @@ fn window_bounds_and_validation_invariants() {
         "wrong signature",
     );
 
-    // Wrong object (valid v1 revision signed by key 1 for another destination).
-    let foreign_obj = rdo_core::object_destination(&key(1).public(), &[9u8; 16]);
+    // Wrong object (validly signed by key 1 for another destination).
+    let foreign_obj = [9u8; 16];
     let wrong_obj =
         Revision::sign(&key(1), foreign_obj, None, &format!("{ONTOLOGY}Object"), obj_body(0))
             .expect("wrong obj");

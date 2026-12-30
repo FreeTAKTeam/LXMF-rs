@@ -15,18 +15,20 @@
 //!
 //! - `rns`: RDO over Reticulum. Adds the `rns` module, which finds an object from
 //!   its address and serves or calls it over Links of `reticulum-rs-transport`,
-//!   and `verify_announce` in [`object`] and [`lookup`] for raw announce packets.
+//!   and `verify_announce` in [`object`] for raw announce packets.
 //!   The services need a Tokio runtime.
 //! - `sqlite`: adds `SqliteStore`, which keeps revisions, replay records and
 //!   replicas across restarts. It compiles a bundled SQLite, which needs a C
 //!   compiler. Object private keys are never stored.
+//! - `binding-v1`: the legacy owner binding, for the Reticulum Package Protocol
+//!   (RPP). Adds the `lookup` module, `Owner::new`, `create` and `open`, and with
+//!   `rns` also `rns::register_object` and `rns::resolve_object`.
 //!
 //! # Where to start
 //!
-//! [`object`] is the current binding, v2: one Identity per object. [`lookup`]
-//! is the legacy binding v1, a shared Identity with tokens, still pinned by
-//! RPP. Both use the same [`revision`] and [`owner`] operations, but an object
-//! has a different RDO ID under each.
+//! [`object`] is the owner binding, v2: one Identity per object. The legacy
+//! binding v1, a shared Identity with tokens, uses the same [`revision`] and
+//! [`owner`] operations, but gives an object a different RDO ID.
 //!
 //! A [`record`] (binding v2 only) lets a receiver check a revision whoever
 //! sent it, and an owner [`statement`] in it shows which twin owns the object.
@@ -44,6 +46,7 @@ pub mod batch;
 pub mod cbor;
 pub mod error;
 pub mod identity;
+#[cfg(feature = "binding-v1")]
 pub mod lookup;
 pub mod object;
 pub mod offers;
@@ -59,9 +62,10 @@ pub mod store;
 
 pub use error::{RdoError, Result};
 pub use identity::{Destination, Digest, PublicIdentity, SigningIdentity};
+#[cfg(feature = "binding-v1")]
 pub use lookup::{object_destination, ObjectBinding, Token};
 pub use object::ObjectIdentity;
-pub use owner::{Op, OpResult, Owner, Policy, Request, Status, DEFAULT_HISTORY_WINDOW};
+pub use owner::{OpResult, Owner, Policy, Request, Status, DEFAULT_HISTORY_WINDOW};
 pub use record::{Offered, Record};
 pub use relation::{Property, PropertyValue, Relation, Relationship};
 pub use revision::Revision;

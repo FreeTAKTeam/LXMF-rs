@@ -11,7 +11,7 @@ use crate::object::ObjectIdentity;
 use crate::revision::{Revision, MAX_NAMED};
 use crate::statement::OwnerStatement;
 use crate::store::{
-    BoundedOwnerStore, Commit, MemoryStore, OwnerStore, Replay, ReplayKey, StoreError, StoreResult,
+    BoundedOwnerStore, Commit, OwnerStore, Replay, ReplayKey, StoreError, StoreResult,
 };
 
 /// Native RNS Link request path for owner operations.
@@ -29,6 +29,7 @@ pub type RequestId = [u8; 16];
 
 /// RDO result status.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Status {
     Applied = 0,
     Rejected = 1,
@@ -52,13 +53,6 @@ impl Status {
             _ => return Err(RdoError::Malformed("unknown result status")),
         })
     }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Op {
-    Read,
-    Propose,
-    Withdraw,
 }
 
 /// `[1, id, object, op, expected, args, expires]`.
@@ -227,17 +221,9 @@ pub struct Owner {
 }
 
 impl Owner {
-    /// Starts from an accepted chain (genesis first), verifying every link.
-    /// History and replay records stay in memory.
-    ///
-    /// Legacy binding v1: one Identity may own many objects, so the object is
-    /// not compared with the key. Use [`Owner::for_object`] for binding v2.
-    pub fn new(identity: SigningIdentity, history: Vec<Revision>) -> Result<Self> {
-        Self::create(identity, history, Arc::new(MemoryStore::default()))
-    }
-
-    /// Like [`Self::new`], and publishes the chain to `store` as a new object.
-    pub fn create(
+    /// Verifies every link of the chain and stores it, without comparing the
+    /// object with the key: that is for the caller, by its binding.
+    pub(crate) fn create_chain(
         identity: SigningIdentity,
         history: Vec<Revision>,
         store: Arc<dyn OwnerStore>,
@@ -253,9 +239,8 @@ impl Owner {
         Ok(Self { identity, history, statement: None, store: OwnerBackend::Full(store) })
     }
 
-    /// Reopens an object from `store`, verifying its chain as [`Self::new`]
-    /// does. Stored state that is missing or does not verify is an error.
-    pub fn open(
+    /// Loads a stored chain and verifies every link, for either binding.
+    pub(crate) fn open_chain(
         identity: SigningIdentity,
         object: &Destination,
         store: Arc<dyn OwnerStore>,

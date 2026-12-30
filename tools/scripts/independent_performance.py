@@ -315,6 +315,36 @@ def measure_control_plane(
     return ({"cold": aggregate_timing(cold), "warm": aggregate_timing(warm)}, aggregate_timing(links))
 
 
+def await_rust_resource(
+    rust: RustProbe, link_id: str, size: int, digest: str, timeout: float = 240
+) -> dict[str, Any]:
+    """Wait for the Resource, but report a failed receive at once with its reason."""
+
+    def settled(row: dict[str, Any]) -> bool:
+        details = row.get("details", {})
+        return (
+            row.get("type") == "resource"
+            and row.get("link_id") == link_id
+            and (
+                details.get("state") == "inbound_failed"
+                or (
+                    details.get("state") == "complete"
+                    and details.get("bytes") == size
+                    and details.get("sha256") == digest
+                )
+            )
+        )
+
+    received = rust_event(rust, settled, "prepared rns-rs Resource at LXMF-rs", timeout=timeout)
+    details = received["details"]
+    if details["state"] == "inbound_failed":
+        raise RuntimeError(
+            f"prepared rns-rs Resource failed at LXMF-rs: {details['reason']} after "
+            f"{details['received_bytes']} of {details['total_bytes']} bytes"
+        )
+    return received
+
+
 def measure_resources(
     root: Path,
     peer_root: Path,
@@ -341,16 +371,7 @@ def measure_resources(
             control.call(
                 "send_prepared_resource", {"link_id": link_id, "key": prepared["key"]}
             )
-            received = rust_event(
-                rust,
-                lambda row: row.get("type") == "resource"
-                and row.get("link_id") == link_id
-                and row.get("details", {}).get("state") == "complete"
-                and row.get("details", {}).get("bytes") == size
-                and row.get("details", {}).get("sha256") == prepared["sha256"],
-                "prepared rns-rs Resource at LXMF-rs",
-                timeout=240,
-            )
+            received = await_rust_resource(rust, link_id, size, prepared["sha256"])
             elapsed = time.monotonic() - started
             after = sample_processes(processes)
             samples["rns_rs"].append(
@@ -617,6 +638,7 @@ def main() -> int:
                 "warm_lookups_per_sample": WARM_LOOKUPS_PER_SAMPLE,
                 "topology": "two-node isolated loopback TCP",
                 "resource_payload": "seeded xorshift64 bytes prepared outside timed boundary",
+                "rns_rs_resource_send": "send_resource_reader (segments built as they are sent)",
                 "resource_boundary": "prepared send dispatch to receiver SHA-256 evidence",
                 "large_links": args.links,
                 "large_links_timeout_seconds": args.link_timeout,
