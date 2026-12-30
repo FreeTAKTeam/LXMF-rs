@@ -655,3 +655,161 @@ fn an_early_request_runs_once_and_a_late_clock_waits_out_a_restart() {
     late.header.issued = NOW;
     assert_eq!(status(serve(&late.encode(), NOW + 5)), Status::Applied);
 }
+
+fn restarted(setup: &Setup, replay: &std::path::Path, now: u64) -> Publisher<MemorySource> {
+    let limits = PublisherLimits::default();
+    let replay = ReplayCache::open(replay, now, limits.replay_capacity).expect("replay state");
+    let mut publisher = Publisher::with_replay(Box::new(|_| true), limits, replay);
+    publisher.publish(setup.manifest.clone(), MemorySource(setup.chunks.clone()));
+    publisher
+}
+
+/// A ManifestRequest with its own ID, valid for 120 seconds.
+fn manifest_request(me: &PublicIdentity, setup: &Setup, id: u8, issued: u64) -> Vec<u8> {
+    let header = rpp_core::Header {
+        package_id: setup.manifest.manifest.package_id,
+        manifest_hash: setup.manifest.hash,
+        package_destination: setup.manifest.manifest.package_destination,
+        recipient: me.receive_destination(),
+        issued,
+        expires: issued + 120,
+        request_id: [id; 16],
+    };
+    let body = Body::ManifestRequest { max_bytes: 1 << 20, capability: None };
+    Control { header, body }.encode()
+}
+
+/// Serves `request` on its own Link and says whether it was applied and sent.
+fn runs(publisher: &mut Publisher<MemorySource>, setup: &Setup, request: &[u8], now: u64) -> bool {
+    let destination = setup.manifest.manifest.package_destination;
+    let me = setup.recipient.public();
+    let served = publisher.handle([15; 16], destination, Some(&me), request, now).expect("served");
+    publisher.link_closed([15; 16]);
+    let status = RppResult::decode(&served.response).expect("result").status;
+    assert_eq!(status == Status::Applied, served.outbound.is_some());
+    assert!(matches!(status, Status::Applied | Status::Rejected), "{status:?}");
+    served.outbound.is_some()
+}
+
+/// #914: a request from a clock that is ahead can be issued after the restart.
+#[test]
+fn an_early_request_is_refused_after_a_restart_and_new_ones_run() {
+    let setup = resume_setup();
+    let me = setup.recipient.public();
+    let dir = tempfile::tempdir().expect("test step");
+    let state = dir.path().join("state/publisher.replay");
+    let offsets = [0, 1, 2, MAX_CLOCK_SKEW_SECS];
+
+    let mut publisher = restarted(&setup, &state, NOW);
+    let served: Vec<_> = (1..)
+        .zip(offsets)
+        .map(|(id, ahead)| manifest_request(&me, &setup, id, NOW + ahead))
+        .collect();
+    for request in &served {
+        assert!(runs(&mut publisher, &setup, request, NOW));
+    }
+
+    // A restart in the same second, one a second later and one after that.
+    for (id, start) in (10..).step_by(2).zip([NOW, NOW + 1, NOW + 30]) {
+        let mut publisher = restarted(&setup, &state, start);
+        for (request, ahead) in served.iter().zip(offsets) {
+            let expires = NOW + ahead + 120;
+            for now in [start, expires - 1, expires] {
+                assert!(!runs(&mut publisher, &setup, request, now), "+{ahead} at {now}");
+            }
+        }
+        for (id, issued) in [(id, start), (id + 1, start + MAX_CLOCK_SKEW_SECS)] {
+            let new = manifest_request(&me, &setup, id, issued);
+            assert!(runs(&mut publisher, &setup, &new, start), "independent request");
+        }
+        let late = manifest_request(&me, &setup, 99, start + MAX_CLOCK_SKEW_SECS + 1);
+        assert!(!runs(&mut publisher, &setup, &late, start), "beyond the tolerated skew");
+    }
+
+    // Expired records leave the file: only the newest one is left.
+    let later = NOW + 1000;
+    let mut publisher = restarted(&setup, &state, later);
+    assert!(runs(&mut publisher, &setup, &manifest_request(&me, &setup, 50, later), later));
+    assert_eq!(std::fs::metadata(&state).expect("state file").len(), 32 + 72);
+}
+
+#[test]
+fn corrupt_replay_state_refuses_until_the_lost_records_cannot_matter() {
+    let setup = resume_setup();
+    let me = setup.recipient.public();
+    let dir = tempfile::tempdir().expect("test step");
+    let state = dir.path().join("publisher.replay");
+    let early = manifest_request(&me, &setup, 1, NOW + MAX_CLOCK_SKEW_SECS);
+    assert!(runs(&mut restarted(&setup, &state, NOW), &setup, &early, NOW));
+    let bytes = std::fs::read(&state).expect("state file");
+    std::fs::write(&state, &bytes[..bytes.len() - 1]).expect("truncate");
+
+    let mut publisher = restarted(&setup, &state, NOW);
+    assert!(!runs(&mut publisher, &setup, &early, NOW));
+    let later = NOW + MAX_CLOCK_SKEW_SECS + 1;
+    let new = manifest_request(&me, &setup, 2, later);
+    assert!(runs(&mut publisher, &setup, &new, later));
+}
+
+/// A request that can't be recorded is refused and holds no window slot.
+#[test]
+fn a_failed_replay_write_releases_the_plan_and_the_slot() {
+    let setup = resume_setup();
+    let me = setup.recipient.public();
+    let dir = tempfile::tempdir().expect("test step");
+    let state_dir = dir.path().join("state");
+    let mut publisher = restarted(&setup, &state_dir.join("publisher.replay"), NOW);
+    let missing = hex(&fixtures()["commands"]["MissingChunks"]["cbor_hex"]); // window 1
+    let destination = setup.manifest.manifest.package_destination;
+    let mut serve = |request: &[u8]| {
+        let served = publisher.handle([16; 16], destination, Some(&me), request, NOW);
+        let served = served.expect("served");
+        (RppResult::decode(&served.response).expect("result").status, served.outbound.is_some())
+    };
+    std::fs::remove_dir_all(&state_dir).expect("test step");
+    assert_eq!(serve(&manifest_request(&me, &setup, 1, NOW)), (Status::Error, false));
+    assert_eq!(serve(&missing), (Status::Error, false));
+    std::fs::create_dir_all(&state_dir).expect("test step");
+    assert_eq!(serve(&missing), (Status::Applied, false), "clean retry");
+}
+
+/// The publisher restarts, then a Resource is cancelled; each time only gaps are pulled.
+#[test]
+fn interrupted_transfer_releases_its_slots_and_resumes_only_missing_chunks() {
+    let setup = resume_setup();
+    let me = setup.recipient.public();
+    let dir = tempfile::tempdir().expect("test step");
+    let state = dir.path().join("publisher.replay");
+    let destination = setup.manifest.manifest.package_destination;
+    let mut publisher = restarted(&setup, &state, NOW);
+    let mut pull = pull(&setup, &me, &dir.path().join("store"), 10);
+    drive(&mut pull, &mut publisher, &me, [1; 16], Some(4));
+    pull.link_closed();
+    let mut publisher = restarted(&setup, &state, NOW);
+
+    // Accept bundles that never arrive until the window (2) is full.
+    let link = [2; 16];
+    let accept = |pull: &mut Pull<FsStore>, publisher: &mut Publisher<MemorySource>| {
+        let request = pull.next_requests(NOW).expect("test step").remove(0);
+        let plan = publisher.handle(link, destination, Some(&me), &request, NOW).expect("plan");
+        let accept = pull.on_response(&plan.response, NOW)?.remove(0);
+        let sent = publisher.handle(link, destination, Some(&me), &accept, NOW).expect("accept");
+        assert!(sent.outbound.is_some());
+        Ok::<_, RppError>(())
+    };
+    for _ in 0..2 {
+        accept(&mut pull, &mut publisher).expect("window has room");
+        pull.link_closed();
+    }
+    assert_eq!(accept(&mut pull, &mut publisher), Err(RppError::Rejected), "window is full");
+    pull.link_closed();
+    publisher.resource_concluded(link); // the transport reports the cancellation
+    accept(&mut pull, &mut publisher).expect("a cancelled Resource frees its slot");
+
+    pull.link_closed();
+    publisher.link_closed(link);
+    assert_eq!(pull.progress().verified_chunks, 40);
+    let stats = drive(&mut pull, &mut publisher, &me, link, None);
+    assert_eq!((stats.manifest_bytes, stats.bundle_bytes), (0, 61), "only missing chunks travel");
+    assert!(pull.progress().receipt_acknowledged);
+}

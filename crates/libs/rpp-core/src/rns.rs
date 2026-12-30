@@ -61,7 +61,7 @@ fn link_bytes(id: &AddressHash) -> LinkId {
 }
 
 /// Unpacks `[time, path_hash, data]` and returns `data` for `/rpp/3` only.
-fn rpp_request_data(packed: &[u8]) -> Option<Vec<u8>> {
+pub(crate) fn rpp_request_data(packed: &[u8]) -> Option<Vec<u8>> {
     let mut cursor = Cursor::new(packed);
     let value = rmpv::decode::read_value(&mut cursor).ok()?;
     if cursor.position() != packed.len() as u64 {
@@ -272,7 +272,9 @@ pub async fn open_package_link(
 
 /// Drives `pull` over one Package Link until the publisher acknowledges the
 /// TransferReceipt. On error the Link-local state is dropped; verified chunks
-/// stay, so calling again resumes with only the missing chunks.
+/// stay, so calling again resumes with only the missing chunks. The same holds
+/// after a cancellation (dropping this future). The Link is then closed without
+/// telling the publisher, and the next call opens a new one.
 pub async fn run_pull<S: ChunkStore>(
     transport: &Transport,
     me: &PrivateIdentity,
@@ -281,9 +283,12 @@ pub async fn run_pull<S: ChunkStore>(
     timeout: Duration,
     clock: Clock,
 ) -> Result<Progress> {
+    // A cancelled run leaves requests behind that nobody answers any more.
+    pull.link_closed();
     // Subscribe before the Link exists so no Resource completion is missed.
     let mut resources = transport.resource_events();
     let link = open_package_link(transport, me, package, timeout).await?;
+    let mut cancelled = CloseOnDrop(Some(link.clone()));
     let result = drive(transport, &link, &mut resources, pull, timeout, clock).await;
     if result.is_err() {
         pull.link_closed();
@@ -291,7 +296,23 @@ pub async fn run_pull<S: ChunkStore>(
     if let Err(error) = transport.teardown_link_observed(&link, || {}).await {
         log::debug!("rpp: link teardown handoff failed: {error:?}");
     }
+    cancelled.0 = None;
     result
+}
+
+/// Closes the Link of a cancelled pull. If it were reused, the abandoned plan
+/// and Resources would still fill the publisher's window for it.
+struct CloseOnDrop(Option<Arc<Mutex<Link>>>);
+
+impl Drop for CloseOnDrop {
+    fn drop(&mut self) {
+        let Some(link) = self.0.take() else { return };
+        if let Ok(mut guard) = link.clone().try_lock_owned() {
+            guard.close();
+        } else if let Ok(runtime) = tokio::runtime::Handle::try_current() {
+            runtime.spawn(async move { link.lock().await.close() });
+        }
+    }
 }
 
 async fn drive<S: ChunkStore>(

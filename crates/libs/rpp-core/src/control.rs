@@ -115,7 +115,8 @@ impl Header {
     ///
     /// RC1 asks for `issued ≤ now`, which refuses every request of a phone whose
     /// clock is a second ahead. Replay records last until `expires`, so an early
-    /// request can't run twice, unless the publisher restarts in between.
+    /// request can't run twice. Across a restart that needs a cache from
+    /// [`ReplayCache::open`](crate::replay::ReplayCache::open).
     pub fn check_time(&self, now: u64) -> Result<()> {
         if self.issued <= now.saturating_add(MAX_CLOCK_SKEW_SECS) && now < self.expires {
             Ok(())

@@ -37,6 +37,7 @@ async fn node(
     name: &str,
     port: u16,
     server: bool,
+    replay_dir: Option<&std::path::Path>,
 ) -> (
     Arc<ShareNode>,
     PrivateIdentity,
@@ -54,20 +55,34 @@ async fn node(
         manager.lock().await.spawn(TcpClient::new(format!("127.0.0.1:{port}")), TcpClient::spawn);
     }
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
-    let node = ShareNode::start(transport, identity.clone(), system_clock, move |offer| {
+    let on_offer = move |offer| {
         let _ = tx.send(offer);
-    })
-    .await;
+    };
+    let node = match replay_dir {
+        Some(dir) => ShareNode::start_with_replay_dir(
+            transport,
+            identity.clone(),
+            system_clock,
+            dir,
+            on_offer,
+        )
+        .await
+        .expect("replay state"),
+        None => ShareNode::start(transport, identity.clone(), system_clock, on_offer).await,
+    };
     (node, identity, rx)
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn offered_peer_fetches_a_verified_file_and_others_are_refused() {
     let port = free_port();
-    let (sender, _, _) = node("share-a", port, true).await;
+    let replays = tempfile::tempdir().expect("replay dir");
+    let (sent, received) = (replays.path().join("a"), replays.path().join("b"));
+    let (sender, _, _) = node("share-a", port, true, Some(&sent)).await;
     tokio::time::sleep(Duration::from_millis(300)).await;
-    let (receiver, receiver_identity, mut offers) = node("share-b", port, false).await;
-    let (outsider, _, _) = node("share-c", port, false).await;
+    let (receiver, receiver_identity, mut offers) =
+        node("share-b", port, false, Some(&received)).await;
+    let (outsider, _, _) = node("share-c", port, false, None).await;
     tokio::time::sleep(Duration::from_secs(1)).await;
 
     let dir = tempfile::tempdir().expect("dir");
@@ -90,6 +105,9 @@ async fn offered_peer_fetches_a_verified_file_and_others_are_refused() {
     assert_eq!(fetched.name, "plan.pdf");
     assert_eq!(fetched.media_type.as_deref(), Some("application/pdf"));
     assert_eq!(std::fs::read(&fetched.path).expect("file"), data);
+    let records = |file: std::path::PathBuf| std::fs::metadata(file).map_or(0, |m| m.len());
+    assert!(records(sent.join("publisher.replay")) > 32, "served pulls survive a restart");
+    assert!(records(received.join("inbox.replay")) > 32, "answered Offers survive a restart");
 
     let other = tempfile::tempdir().expect("store");
     let refused = outsider.fetch(offer.package_destination, other.path(), TIMEOUT).await;
@@ -179,7 +197,7 @@ async fn responses_to_resource(
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn each_resource_request_is_answered_only_by_its_own_service() {
     let port = free_port();
-    let (sender, sender_identity, _) = node("share-a", port, true).await;
+    let (sender, sender_identity, _) = node("share-a", port, true, None).await;
     tokio::time::sleep(Duration::from_millis(300)).await;
     let me = PrivateIdentity::new_from_rand(OsRng);
     let client = Transport::new(TransportConfig::new("share-b", &me, false));

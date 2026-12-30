@@ -57,7 +57,10 @@ upgrading. No configuration key or wire format changes in this release.
 ## Known limitations
 
 - If a publisher restarts within the 60 seconds, an early request that it
-  already served can run once more, because the record of it is lost.
+  already served can run once more, because the record of it is lost. Fixed after
+  this release for publishers that keep their replay records on disk
+  ([#914](https://github.com/FreeTAKTeam/LXMF-rs/issues/914), see the
+  [restart contract](rpp/rpp-core.md#restart-contract)).
 - A phone whose clock is behind is still refused right after a publisher
   restarts, for as many seconds as the clock is behind. RC1 asks for this check.
 - The limitations listed in the
