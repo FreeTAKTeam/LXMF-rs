@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use common::*;
 use rdo_core::{
-    Destination, ObjectIdentity, Owner, OwnerStore, PublicIdentity, RdoError, Revision, StoreError,
+    Destination, ObjectIdentity, Owner, OwnerStore, PublicIdentity, RdoError, Revision,
 };
 
 #[test]
@@ -101,8 +101,11 @@ fn one_identity_cannot_own_a_second_object() {
     assert!(matches!(refused, Some(RdoError::InvalidRevision(_))));
 
     // Nor is it opened from a store that a v1 owner filled.
-    let signer = || object_signer(&fixtures, "Property");
-    Owner::create(signer(), vec![second], store.clone()).expect("v1 owner");
-    let unknown = Some(RdoError::Store(StoreError::UnknownObject));
-    assert_eq!(Owner::open_object(signer(), store).err(), unknown);
+    #[cfg(feature = "binding-v1")]
+    {
+        let signer = || object_signer(&fixtures, "Property");
+        Owner::create(signer(), vec![second], store.clone()).expect("v1 owner");
+        let unknown = Some(RdoError::Store(rdo_core::StoreError::UnknownObject));
+        assert_eq!(Owner::open_object(signer(), store).err(), unknown);
+    }
 }

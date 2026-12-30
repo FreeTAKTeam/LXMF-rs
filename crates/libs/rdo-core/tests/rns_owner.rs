@@ -7,7 +7,7 @@ mod common;
 use std::sync::Arc;
 use std::time::Duration;
 
-use common::net::{free_port, NetObject};
+use common::net::NetObject;
 use common::*;
 use rand_core::OsRng;
 use rdo_core::rns::{call, public_identity, system_clock, OwnerService};

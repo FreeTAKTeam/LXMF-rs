@@ -370,8 +370,13 @@ fn a_policy_without_a_withdrawal_rule_denies_it() {
     let result = owner.handle(Some(&editor), &link, &withdraw, 0, &Editors(editor));
     let result = OpResult::decode(&result.expect("answered")).expect("result");
     assert_eq!((result.status, result.version), (Status::NotAuthorized, None));
+}
 
-    // Binding v1 has no withdrawal: the operation stays unassigned there.
+/// Binding v1 has no withdrawal: the operation stays unassigned there.
+#[cfg(feature = "binding-v1")]
+#[test]
+fn a_legacy_v1_owner_refuses_a_withdrawal() {
+    let editor = public(&fixtures_v2(), "editor_public_hex");
     let fixtures = common::fixtures();
     let genesis = hex(&fixtures["revisions"]["property_genesis"]["revision_hash_hex"]);
     let v1 = history(&fixtures, &common::owner(&fixtures).public(), &genesis);

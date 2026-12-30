@@ -190,6 +190,7 @@ impl ResourceReceiver {
         }
         self.apply_hashmap_segment(update.segment as usize, &update.hashmap);
         self.waiting_for_hashmap_update = false;
+        self.restore_retry_budget();
     }
 
     fn handle_part(&mut self, part: &[u8], link: &Link) -> PartOutcome {
@@ -218,6 +219,7 @@ impl ResourceReceiver {
             self.received_bytes = self.received_bytes.saturating_add(part.len() as u64);
             let now = Instant::now();
             self.last_progress = now;
+            self.restore_retry_budget();
             // Measure RTT: if this fragment was in-flight, record how long it took.
             if let Some(sent_at) = self.in_flight_set.remove(&index) {
                 self.last_rtt_sample = Some(now.duration_since(sent_at));
@@ -373,6 +375,17 @@ impl ResourceReceiver {
     fn mark_request(&mut self) {
         self.last_request = Instant::now();
         self.retry_count = self.retry_count.saturating_add(1);
+    }
+
+    /// Forget earlier stalls, so that only stalls in a row exhaust the budget
+    /// (`retries_left = max_retries` in `RNS/Resource.py`). The advertisement's
+    /// own request stays counted.
+    ///
+    /// The reference also does this for duplicate and unmatched parts. Here only
+    /// an accepted part counts: the manager offers every part to every receiver,
+    /// so an unmatched one says nothing about this transfer.
+    fn restore_retry_budget(&mut self) {
+        self.retry_count = self.retry_count.min(1);
     }
 
     /// Update the request timestamp without counting a retry.

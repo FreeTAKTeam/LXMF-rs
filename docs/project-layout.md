@@ -7,8 +7,9 @@ see the [project purpose](fabric.md). The root [`Cargo.toml`](../Cargo.toml) is 
 truth for active members and allowed workspace-local dependency edges.
 
 The workspace uses resolver 2, Rust edition 2021, and a minimum Rust version
-of 1.89. The 20 publishable workspace packages and vendored ZeroMQ package
-follow the 0.16.0 release; `test-support` and `xtask` are unpublished. The
+of 1.89. The public workspace packages and the vendored ZeroMQ package share the
+version of each release; the [crates.io plan](runbooks/crates-io-publish-plan.md)
+lists them. `rpp-core`, `test-support` and `xtask` are unpublished. The
 independent Bluetooth leaf uses edition 2024 and retains its Rust 1.85 minimum.
 
 ## Directory layout
@@ -45,6 +46,7 @@ Start application integration with the [SDK guide](sdk/README.md).
 | [`reticulum-rs-core`](https://crates.io/crates/reticulum-rs-core) | `crates/libs/rns-core` | Packet, identity, ratchet, and cryptographic primitives |
 | [`reticulum-rs-transport`](https://crates.io/crates/reticulum-rs-transport) | `crates/libs/rns-transport` | Transport, interface, link, receipt, and resource behavior |
 | [`reticulum-rs-rpc`](https://crates.io/crates/reticulum-rs-rpc) | `crates/libs/rns-rpc` | RPC, HTTP, event, and daemon bridge contracts |
+| `rdo-core` | `crates/libs/rdo-core` | Reticulum Distributed Objects (draft): owned, signed objects and relationships; see the [guide](rpp/rdo-core.md) |
 | `test-support` | `crates/libs/test-support` | Shared fixtures, schema validation, and integration helpers |
 
 ## Embedded libraries

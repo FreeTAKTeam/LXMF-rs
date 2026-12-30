@@ -24,6 +24,7 @@ pub fn destination_hash(public_key: &[u8; 64], full_name: &str) -> Destination {
     truncate(&sha256(&material))
 }
 
+#[doc(hidden)]
 pub fn truncate(digest: &Digest) -> Destination {
     let mut out = [0u8; 16];
     out.copy_from_slice(&digest[..16]);

@@ -314,6 +314,11 @@ impl LoraInterface {
         })
     }
 
+    /// Puts back the quality known before a data frame that was rejected.
+    pub(crate) fn restore_signal_quality(&mut self, quality: Option<f64>) {
+        self.radio_status.signal_quality_percent = quality;
+    }
+
     pub fn is_detected(&self) -> bool {
         self.probe_status.detected
     }
