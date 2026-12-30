@@ -30,6 +30,7 @@ cargo add rdo-core --features rns,sqlite
 | none (default) | Addresses, signed revisions, records, relationships, owner operations and a store in memory. No network. |
 | `rns` | RDO over Reticulum: find an object from its address, then serve or call it over Links. Uses Tokio and [`reticulum-rs-transport`](https://crates.io/crates/reticulum-rs-transport), whose types are part of this API: depend on the same version. |
 | `sqlite` | `SqliteStore`, which keeps revisions, replay records and replicas across restarts. Compiles a bundled SQLite, which needs a C compiler. |
+| `binding-v1` | The legacy owner binding, one Identity for many objects, for the Reticulum Package Protocol. New applications do not need it. |
 
 Rust 1.89 or newer.
 
@@ -82,11 +83,6 @@ a lookup of the relationships that name an object.
 - **Announcing.** Register an object with `rns::object::register`, so that path
   requests for it are answered. Announce it if others should learn of it unasked.
 - **Policy.** Implement `Policy` to say who may read, propose, withdraw or offer.
-
-Use binding v2, one Identity per object: the modules `object` and `rns::object`, and
-`Owner::for_object`, `create_object` and `open_object`. Binding v1, with one Identity
-for many objects (the modules `lookup`, and `Owner::new`, `create` and `open`), is
-legacy and kept for the Reticulum Package Protocol.
 
 ## More
 

@@ -1,8 +1,9 @@
 #![allow(dead_code)]
 
-#[cfg(feature = "rns")]
+#[cfg(all(feature = "rns", feature = "binding-v1"))]
 pub mod net;
 
+use std::net::{Ipv4Addr, TcpListener};
 use std::sync::Arc;
 
 use rdo_core::{
@@ -10,6 +11,11 @@ use rdo_core::{
     Request, Revision, SigningIdentity, Status,
 };
 use serde_json::Value as Json;
+
+pub fn free_port() -> u16 {
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("reserve port");
+    listener.local_addr().expect("local addr").port()
+}
 
 pub fn fixtures() -> Json {
     serde_json::from_str(include_str!("../fixtures/owner-v1.json")).expect("fixture JSON")
