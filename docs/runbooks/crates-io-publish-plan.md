@@ -48,6 +48,7 @@ Use a two-tier public model:
   - `rns-embedded-runtime`
   - `rns-embedded-ffi`
   - `rns-embedded-mininode`
+  - `rdo-core` (Reticulum Distributed Objects, a draft)
 - Command crates:
   - `lxmf-cli`
   - `reticulumd`
@@ -87,6 +88,7 @@ not have to rewrite `use` paths just to complete the package rename.
 | `rns-transport` | `reticulum-rs-transport` | `rns_transport` | GitHub release version | yes |
 | `rns-rpc` | `reticulum-rs-rpc` | `rns_rpc` | GitHub release version | yes |
 | `meshchat-api` | `meshchat-api` | `meshchat_api` | GitHub release version | yes |
+| `rdo-core` | `rdo-core` | `rdo_core` | GitHub release version | yes, first with the release after 0.23.0 |
 
 ### Wave 1.5: Facades after components exist
 
@@ -119,8 +121,10 @@ Keep these unpublished:
 
 - `crates/libs/test-support`
 - `xtask`
+- `crates/libs/rpp-core`, until its publication is decided. It depends on
+  `rdo-core` and has no `publish = false`, so do not run a workspace-wide publish.
 
-These are used only for local tooling, test support, or release engineering and
+The first two are used only for local tooling, test support, or release engineering and
 are not intended to carry a public support commitment.
 
 Retired migration-era crates such as `crates/internal/*` and `lxmf-router` are
@@ -181,6 +185,7 @@ Primary files that must be updated together:
 - `crates/apps/lxmf-cli/Cargo.toml`
 - `crates/apps/reticulumd/Cargo.toml`
 - `crates/apps/rns-tools/Cargo.toml`
+- `crates/libs/rdo-core/Cargo.toml`
 - `crates/libs/test-support/Cargo.toml`
 
 Supporting tooling and policy references that are package-name sensitive:
@@ -220,6 +225,7 @@ Recommended order:
 20. `lxmf-cli`
 21. `reticulumd`
 22. `rns-tools`
+23. `rdo-core`
 
 The fork retains upstream MIT attribution and the `zeromq` Rust import name.
 Its distinct package name is required: publishing a path dependency named
@@ -241,7 +247,10 @@ Reason:
 - `lxmf-runtime` depends on `lxmf-sdk`, `lxmf-wire`, and `reticulum-rs-transport`
 - `rns-embedded-mininode` depends on `lxmf-wire` and `reticulum-rs-core`
 - facade crates should only publish after the underlying components are live
-- command crates publish last after their library dependencies are live
+- command crates publish after their library dependencies are live
+- `rdo-core` depends on `reticulum-rs-core` and `reticulum-rs-transport`. No public
+  package depends on it, so it comes last: if a new package cannot be published,
+  all the others already are
 
 ## 10. Pre-Publish Checklist
 
@@ -275,6 +284,8 @@ If a crates.io publish wave ships alongside a daemon or product release:
 - publish from the same commit or short-lived release branch used for the GitHub release
 - use the same version number as the GitHub release tag
 - list exact crate versions in the GitHub release notes
+- remove packages that this release publishes for the first time from
+  `crates_io_next_release` in `docs/releases/release-record.toml`
 - keep migration notes and compatibility statements shared between the GitHub and crates.io release records
 
 If the change is library-only, crates.io releases may ship without a new GitHub

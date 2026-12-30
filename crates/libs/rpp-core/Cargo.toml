@@ -14,7 +14,8 @@ default = []
 rns = ["dep:rns-transport", "dep:tokio", "dep:rmpv", "rdo-core/rns"]
 
 [dependencies]
-rdo-core.workspace = true
+# RPP 0.3 pins owner binding v1.
+rdo-core = { workspace = true, features = ["binding-v1"] }
 rns-transport = { workspace = true, optional = true }
 tokio = { workspace = true, optional = true }
 rmpv = { workspace = true, optional = true }

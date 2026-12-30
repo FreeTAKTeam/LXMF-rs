@@ -27,6 +27,10 @@ summary = "It accepts RPP requests from a clock that is up to 60 seconds ahead a
 # missing packages) or "none".
 crates_io = "complete"
 crates_io_missing = []
+# Packages added to that workflow after this release, so that the next release
+# publishes them for the first time. They are not counted above. Empty the list
+# when [published] moves to that release.
+crates_io_next_release = ["rdo-core"]
 
 # Optional: a GitHub prerelease newer than [published]. Remove the table when
 # none is newer. Prereleases are not published to crates.io.

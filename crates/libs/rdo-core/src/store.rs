@@ -24,6 +24,7 @@ pub use records::{Provenance, RecordStore, ReplicaLimits, Scope, Terms};
 const REPLAY_OVERHEAD: usize = 256;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
 pub enum StoreError {
     #[error("the store holds no such object")]
     UnknownObject,

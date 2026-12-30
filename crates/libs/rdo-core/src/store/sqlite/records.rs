@@ -7,7 +7,8 @@ use super::super::records::{
     decide, stored, Change, Decision, Provenance, RecordStore, Replica, Scope, Terms,
     REPLICA_OVERHEAD,
 };
-use super::{lock, read_sum, seconds, SqliteStore, StoreResult, TOTAL};
+use super::super::StoreResult;
+use super::{read_sum, seconds, SqlResult, SqliteStore, TOTAL};
 use crate::identity::{Destination, PublicIdentity};
 use crate::record::{self, Record};
 use crate::references::{references, Query, Reference};
@@ -54,18 +55,18 @@ pub(super) fn schema() -> String {
 }
 
 /// Adds the head of an owned v2 object to the index.
-pub(super) fn list_head(tx: &Transaction<'_>, object: &Destination) -> StoreResult<()> {
+pub(super) fn list_head(tx: &Transaction<'_>, object: &Destination) -> SqlResult<()> {
     owned_head(tx, object)?.map_or(Ok(()), |head| list(tx, &head))
 }
 
-pub(super) fn unlist_head(tx: &Transaction<'_>, object: &Destination) -> StoreResult<()> {
+pub(super) fn unlist_head(tx: &Transaction<'_>, object: &Destination) -> SqlResult<()> {
     owned_head(tx, object)?.map_or(Ok(()), |head| unlist(tx, &head))
 }
 
 /// `None` also for a v1 object, which has no key here.
-fn owned_head(tx: &Transaction<'_>, object: &Destination) -> StoreResult<Option<Revision>> {
+fn owned_head(tx: &Transaction<'_>, object: &Destination) -> SqlResult<Option<Revision>> {
     let owned = owned(tx, object)?.and_then(|owned| owned.key.is_some().then_some(owned.head));
-    owned.map(|bytes| stored(Revision::decode_stored(&bytes))).transpose()
+    Ok(owned.map(|bytes| stored(Revision::decode_stored(&bytes))).transpose()?)
 }
 
 struct Owned {
@@ -74,7 +75,7 @@ struct Owned {
     head: Vec<u8>,
 }
 
-fn owned(conn: &Connection, object: &Destination) -> StoreResult<Option<Owned>> {
+fn owned(conn: &Connection, object: &Destination) -> SqlResult<Option<Owned>> {
     Ok(conn
         .prepare_cached(
             "SELECT key, statement, (SELECT bytes FROM rdo_revisions
@@ -87,7 +88,7 @@ fn owned(conn: &Connection, object: &Destination) -> StoreResult<Option<Owned>> 
         .optional()?)
 }
 
-fn list(tx: &Transaction<'_>, head: &Revision) -> StoreResult<()> {
+fn list(tx: &Transaction<'_>, head: &Revision) -> SqlResult<()> {
     let mut insert = tx.prepare_cached(
         "INSERT INTO rdo_references(target, object, ends, kind, source_role, destination_role)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
@@ -98,7 +99,7 @@ fn list(tx: &Transaction<'_>, head: &Revision) -> StoreResult<()> {
     Ok(())
 }
 
-fn unlist(tx: &Transaction<'_>, head: &Revision) -> StoreResult<()> {
+fn unlist(tx: &Transaction<'_>, head: &Revision) -> SqlResult<()> {
     let mut delete =
         tx.prepare_cached("DELETE FROM rdo_references WHERE target = ?1 AND object = ?2")?;
     for entry in references(head) {
@@ -107,19 +108,19 @@ fn unlist(tx: &Transaction<'_>, head: &Revision) -> StoreResult<()> {
     Ok(())
 }
 
-pub(super) fn remove_replica(tx: &Transaction<'_>, object: &Destination) -> StoreResult<bool> {
+pub(super) fn remove_replica(tx: &Transaction<'_>, object: &Destination) -> SqlResult<bool> {
     let Some(replica) = replica(tx, object)? else { return Ok(false) };
     unlist(tx, &stored(Revision::decode_stored(&replica.revision))?)?;
     delete_replica(tx, object)?;
     Ok(true)
 }
 
-fn delete_replica(tx: &Transaction<'_>, object: &Destination) -> StoreResult<()> {
+fn delete_replica(tx: &Transaction<'_>, object: &Destination) -> SqlResult<()> {
     tx.prepare_cached("DELETE FROM rdo_replicas WHERE object = ?1")?.execute([object])?;
     Ok(())
 }
 
-fn replica(conn: &Connection, object: &Destination) -> StoreResult<Option<Replica>> {
+fn replica(conn: &Connection, object: &Destination) -> SqlResult<Option<Replica>> {
     let mut statement = conn.prepare_cached(
         "SELECT key, revision, statement, rival, sender, received
          FROM rdo_replicas WHERE object = ?1",
@@ -141,7 +142,7 @@ fn replica(conn: &Connection, object: &Destination) -> StoreResult<Option<Replic
     Ok(row.optional()?)
 }
 
-fn record(conn: &Connection, object: &Destination) -> StoreResult<Option<Vec<u8>>> {
+fn record(conn: &Connection, object: &Destination) -> SqlResult<Option<Vec<u8>>> {
     match owned(conn, object)? {
         Some(Owned { key, statement, head }) => {
             let key = key.map(PublicIdentity);
@@ -164,11 +165,11 @@ fn reference(row: &Row<'_>) -> rusqlite::Result<(Destination, Reference)> {
     ))
 }
 
-fn exists(conn: &Connection, sql: &str, object: &Destination) -> StoreResult<bool> {
+fn exists(conn: &Connection, sql: &str, object: &Destination) -> SqlResult<bool> {
     Ok(conn.prepare_cached(sql)?.exists([object])?)
 }
 
-fn keep(tx: &Transaction<'_>, offered: &Record, terms: &Terms) -> StoreResult<bool> {
+fn keep(tx: &Transaction<'_>, offered: &Record, terms: &Terms) -> SqlResult<bool> {
     let object = offered.object().destination();
     let is_owned =
         |object: &Destination| exists(tx, "SELECT 1 FROM rdo_objects WHERE object = ?1", object);
@@ -220,65 +221,70 @@ fn keep(tx: &Transaction<'_>, offered: &Record, terms: &Terms) -> StoreResult<bo
 
 impl RecordStore for SqliteStore {
     fn record(&self, object: &Destination) -> StoreResult<Option<Vec<u8>>> {
-        let mut conn = lock(&self.conn);
-        // One read transaction, so key and head belong together.
-        let tx = conn.transaction()?;
-        record(&tx, object)
+        self.run(|conn| {
+            // One read transaction, so key and head belong together.
+            let tx = conn.transaction()?;
+            record(&tx, object)
+        })
     }
 
     fn referring(&self, query: &Query, most: usize) -> StoreResult<Vec<Destination>> {
-        let conn = lock(&self.conn);
-        let mut statement = conn.prepare_cached(
-            "SELECT target, object, ends, kind, source_role, destination_role
+        self.run(|conn| {
+            let mut statement = conn.prepare_cached(
+                "SELECT target, object, ends, kind, source_role, destination_role
              FROM rdo_references WHERE target = ?1 AND object > ?2 ORDER BY object",
-        )?;
-        let after = query.after.as_ref().map_or(&[][..], |after| &after[..]);
-        let mut rows = statement.query([&query.object[..], after])?;
-        let mut found = Vec::new();
-        while found.len() < most {
-            let Some(row) = rows.next()? else { break };
-            let (object, entry) = reference(row)?;
-            if entry.matches(query) {
-                found.push(object);
+            )?;
+            let after = query.after.as_ref().map_or(&[][..], |after| &after[..]);
+            let mut rows = statement.query([&query.object[..], after])?;
+            let mut found = Vec::new();
+            while found.len() < most {
+                let Some(row) = rows.next()? else { break };
+                let (object, entry) = reference(row)?;
+                if entry.matches(query) {
+                    found.push(object);
+                }
             }
-        }
-        Ok(found)
+            Ok(found)
+        })
     }
 
     fn matching_record(&self, query: &Query, object: &Destination) -> StoreResult<Option<Vec<u8>>> {
-        let mut conn = lock(&self.conn);
-        let tx = conn.transaction()?;
-        let entry = tx
-            .prepare_cached(
-                "SELECT target, object, ends, kind, source_role, destination_role
+        self.run(|conn| {
+            let tx = conn.transaction()?;
+            let entry = tx
+                .prepare_cached(
+                    "SELECT target, object, ends, kind, source_role, destination_role
                  FROM rdo_references WHERE target = ?1 AND object = ?2",
-            )?
-            .query_row([query.object, *object], reference)
-            .optional()?;
-        match entry {
-            Some((_, entry)) if entry.matches(query) => record(&tx, object),
-            _ => Ok(None),
-        }
+                )?
+                .query_row([query.object, *object], reference)
+                .optional()?;
+            match entry {
+                Some((_, entry)) if entry.matches(query) => record(&tx, object),
+                _ => Ok(None),
+            }
+        })
     }
 
     fn keep(&self, records: &[Record], terms: &Terms) -> StoreResult<Vec<bool>> {
-        let mut conn = lock(&self.conn);
-        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let kept =
-            records.iter().map(|record| keep(&tx, record, terms)).collect::<StoreResult<_>>()?;
-        tx.commit()?;
-        Ok(kept)
+        self.run(|conn| {
+            let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            let kept =
+                records.iter().map(|record| keep(&tx, record, terms)).collect::<SqlResult<_>>()?;
+            tx.commit()?;
+            Ok(kept)
+        })
     }
 
     fn provenance(&self, object: &Destination) -> StoreResult<Option<Provenance>> {
-        Ok(replica(&lock(&self.conn), object)?.map(|replica| replica.from))
+        self.run(|conn| Ok(replica(conn, object)?.map(|replica| replica.from)))
     }
 
     fn forget(&self, object: &Destination) -> StoreResult<bool> {
-        let mut conn = lock(&self.conn);
-        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let removed = remove_replica(&tx, object)?;
-        tx.commit()?;
-        Ok(removed)
+        self.run(|conn| {
+            let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            let removed = remove_replica(&tx, object)?;
+            tx.commit()?;
+            Ok(removed)
+        })
     }
 }

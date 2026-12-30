@@ -236,6 +236,7 @@ const WAVE1_PUBLIC_CRATES: &[PublishedCrate] = &[
         package: "lxmf-runtime",
         manifest_path: "crates/libs/lxmf-runtime/Cargo.toml",
     },
+    PublishedCrate { package: "rdo-core", manifest_path: "crates/libs/rdo-core/Cargo.toml" },
 ];
 
 const FACADE_PUBLIC_CRATES: &[PublishedCrate] = &[

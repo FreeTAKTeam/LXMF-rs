@@ -7,11 +7,12 @@ use std::sync::Arc;
 
 use crate::error::{RdoError, Result};
 use crate::identity::{destination_hash, Destination, PublicIdentity, SigningIdentity};
-use crate::lookup::APP_NAME;
 use crate::owner::Owner;
 use crate::revision::Revision;
 use crate::store::{MemoryStore, OwnerStore};
 
+/// The app name of every RDO Destination.
+pub const APP_NAME: &str = "rdo";
 /// The only aspect after the app name [`APP_NAME`].
 pub const OBJECT_ASPECT: &str = "object";
 
@@ -72,20 +73,54 @@ pub fn bind(
 /// and binds it to the requested object Destination.
 #[cfg(feature = "rns")]
 pub fn verify_announce(raw: &[u8], wanted: &Destination) -> Result<ObjectIdentity> {
-    let packet = crate::lookup::parse_packet(raw)?;
-    let announce = crate::lookup::validate_announce(&packet)?;
+    let packet = parse_packet(raw)?;
+    let announce = validate_announce(&packet)?;
     bind(announce.key, &announce.advertised, wanted)
+}
+
+/// What a signature-validated announce states, for either binding.
+#[cfg(feature = "rns")]
+pub(crate) struct ValidAnnounce<'a> {
+    pub key: PublicIdentity,
+    pub advertised: Destination,
+    /// Means something in binding v1 only.
+    #[cfg_attr(not(feature = "binding-v1"), allow(dead_code))]
+    pub app_data: &'a [u8],
+}
+
+#[cfg(feature = "rns")]
+pub(crate) fn parse_packet(raw: &[u8]) -> Result<rns_core::packet::Packet> {
+    rns_core::packet::Packet::from_bytes(raw)
+        .map_err(|_| RdoError::InvalidBinding("not an RNS packet"))
+}
+
+#[cfg(feature = "rns")]
+pub(crate) fn validate_announce(packet: &rns_core::packet::Packet) -> Result<ValidAnnounce<'_>> {
+    let info = rns_core::destination::DestinationAnnounce::validate(packet)
+        .map_err(|_| RdoError::InvalidBinding("announce signature or Destination"))?;
+    let identity = info.destination.desc.identity;
+    let mut key = [0u8; 64];
+    key[..32].copy_from_slice(identity.public_key_bytes());
+    key[32..].copy_from_slice(identity.verifying_key_bytes());
+    let advertised = packet
+        .destination
+        .as_slice()
+        .try_into()
+        .map_err(|_| RdoError::InvalidBinding("Destination length"))?;
+    Ok(ValidAnnounce { key: PublicIdentity(key), advertised, app_data: info.app_data })
 }
 
 /// Binding v2 owners. Every revision must name the Destination of `identity`,
 /// so one Identity cannot own a second object.
 impl Owner {
-    /// Keeps history and replay records in memory, like [`Owner::new`].
+    /// Starts from an accepted chain (genesis first), verifying every link.
+    /// History and replay records stay in memory.
     pub fn for_object(identity: SigningIdentity, history: Vec<Revision>) -> Result<Self> {
         Self::create_object(identity, history, Arc::new(MemoryStore::default()))
     }
 
-    /// [`Owner::create`] for a binding v2 object.
+    /// Like [`Self::for_object`], and publishes the chain to `store` as a new
+    /// object.
     pub fn create_object(
         identity: SigningIdentity,
         history: Vec<Revision>,
@@ -93,12 +128,14 @@ impl Owner {
     ) -> Result<Self> {
         let object = ObjectIdentity::new(identity.public());
         history.iter().try_for_each(|revision| object.check_object(revision))?;
-        Self::create(identity, history, store)
+        Self::create_chain(identity, history, store)
     }
 
-    /// [`Owner::open`] for a binding v2 object, which its key already names.
+    /// Reopens the object of this key from `store`, verifying its chain as
+    /// [`Self::for_object`] does. Stored state that is missing or does not
+    /// verify is an error.
     pub fn open_object(identity: SigningIdentity, store: Arc<dyn OwnerStore>) -> Result<Self> {
         let object = ObjectIdentity::new(identity.public()).destination();
-        Self::open(identity, &object, store)
+        Self::open_chain(identity, &object, store)
     }
 }

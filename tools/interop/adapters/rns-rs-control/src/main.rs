@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Cursor, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -235,7 +235,10 @@ fn send_prepared_resource(
         .ok_or_else(|| format!("unknown prepared resource {key}"))?;
     let guard = node.lock().map_err(|_| "rns-rs node lock poisoned".to_string())?;
     let node = guard.as_ref().ok_or_else(|| "rns-rs node unavailable".to_string())?;
-    node.send_resource(link_id, payload, None)
+    // `send_resource` builds every segment on the driver thread before it advertises
+    // the first. Past the 10 s stale time the peer then closes its own Link (#910).
+    let length = payload.len() as u64;
+    node.send_resource_reader(link_id, Cursor::new(payload), length, None, true)
         .map_err(|_| "rns-rs prepared Resource dispatch failed".to_string())?;
     Ok(json!({"dispatched": true, "key": key}))
 }
