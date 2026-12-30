@@ -4,8 +4,8 @@
 //! [`object`] registers, resolves and opens binding v2 objects, and
 //! [`records`] serves and fetches many of them over one Link. [`references`]
 //! finds what names an object, and [`offers`] tells other nodes about it.
-//! [`register_object`] and [`resolve_object`] are for the legacy binding v1.
-//! Service and calls are the same for both.
+//! Service and calls are the same for both bindings. Feature `binding-v1` adds
+//! `register_object` and `resolve_object` for the legacy one.
 
 use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, Mutex as StdMutex, MutexGuard};
@@ -22,7 +22,6 @@ use tokio::sync::{broadcast, Mutex, Notify, Semaphore};
 
 use crate::error::{RdoError, Result};
 use crate::identity::{Destination, PublicIdentity};
-use crate::lookup::{self, ObjectBinding, Token};
 use crate::owner::{OpResult, Owner, Policy, Request, MAX_MESSAGE, REQUEST_PATH};
 
 /// `[time, path_hash, data]` around a `MAX_MESSAGE` byte string: array header,
@@ -42,6 +41,11 @@ pub mod offers;
 pub mod records;
 pub mod references;
 mod requests;
+#[cfg(feature = "binding-v1")]
+mod v1;
+
+#[cfg(feature = "binding-v1")]
+pub use v1::{object_name, register_object, resolve_object};
 
 use requests::{exchange, link_ends, request_data, respond, Inbound};
 
@@ -56,11 +60,6 @@ pub fn system_clock() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |elapsed| elapsed.as_secs())
-}
-
-/// `rdo` / `object.<hex token>`, the name a legacy v1 owner registers.
-pub fn object_name(token: &Token) -> DestinationName {
-    DestinationName::new(lookup::APP_NAME, &lookup::object_aspect(token))
 }
 
 pub fn public_identity(identity: &Identity) -> PublicIdentity {
@@ -82,22 +81,6 @@ fn lock<T>(mutex: &StdMutex<T>) -> MutexGuard<'_, T> {
     // An owner accepts a revision only after its store has it; a poisoned guard
     // holds valid state.
     mutex.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
-}
-
-/// Registers an owned legacy v1 object on the transport, so path responses carry the
-/// signed `CBOR([1, token])` app data. Announce the returned Destination with
-/// [`lookup::announce_app_data`] as well. Requests advertised above the
-/// 64 KiB message limit are refused before they are received.
-pub async fn register_object(
-    transport: &Transport,
-    owner: &PrivateIdentity,
-    token: &Token,
-) -> Arc<Mutex<SingleInputDestination>> {
-    let destination = register(transport, owner, object_name(token)).await;
-    transport
-        .set_destination_announce_app_data(&destination, Some(lookup::announce_app_data(token)))
-        .await;
-    destination
 }
 
 /// Registers a Destination that refuses oversized requests on arrival.
@@ -202,18 +185,6 @@ impl OwnerService {
             }
         });
     }
-}
-
-/// Starting from only the wanted Destination: requests its path and binds
-/// the first signed announce for it whose token and Identity reconstruct it
-/// under the legacy binding v1.
-pub async fn resolve_object(
-    transport: &Transport,
-    wanted: &Destination,
-    timeout: Duration,
-) -> Result<(ObjectBinding, DestinationDesc)> {
-    resolve(transport, wanted, timeout, |key, app_data| lookup::bind(key, wanted, app_data, wanted))
-        .await
 }
 
 /// `bind` decides whether an announce for `wanted`, already validated by RNS,

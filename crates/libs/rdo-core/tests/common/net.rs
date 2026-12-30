@@ -1,6 +1,5 @@
 //! The fixture Property as an object on real transports, under either binding.
 
-use std::net::{Ipv4Addr, TcpListener};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -15,11 +14,6 @@ use serde_json::Value as Json;
 use tokio::sync::Mutex;
 
 use super::{binding, fixed, fixtures, fixtures_v2, hex};
-
-pub fn free_port() -> u16 {
-    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("reserve port");
-    listener.local_addr().expect("local addr").port()
-}
 
 pub struct NetObject {
     /// Set for the legacy binding v1 only.
