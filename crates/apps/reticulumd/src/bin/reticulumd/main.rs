@@ -117,6 +117,13 @@ async fn main() {
         eprintln!("--meshchat-bind must use a loopback address");
         std::process::exit(2);
     }
+    #[cfg(unix)]
+    if let Some(path) = &args.rpc_unix {
+        if let Err(error) = rpc_loop::check_rpc_unix_socket_path_length(path) {
+            eprintln!("{error}");
+            std::process::exit(2);
+        }
+    }
     #[cfg(feature = "zmq-pipeline-rpc")]
     let zmq_rpc_command = args.zmq_rpc_command.clone();
     #[cfg(feature = "zmq-pipeline-rpc")]
