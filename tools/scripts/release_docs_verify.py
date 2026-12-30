@@ -140,6 +140,12 @@ def verify_crates(record: Record) -> list[str]:
             f"{' missing ' + ', '.join(record.crates_io_missing) if record.crates_io_missing else ''}. "
             + fix_hint("crates_io and crates_io_missing")
         ]
+    early = [
+        crate for crate in record.crates_io_next_release
+        if fetch(f"{CRATES}/{crate}/{version}")[0] == 200
+    ]
+    if early:
+        return [f"crates.io already has {version} of {', '.join(early)}. " + fix_hint("crates_io_next_release")]
     return []
 
 

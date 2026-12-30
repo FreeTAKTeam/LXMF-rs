@@ -83,11 +83,13 @@ class Record:
     summary: str
     crates_io: str
     crates_io_missing: tuple[str, ...]
+    crates_io_next_release: tuple[str, ...]
     prerelease: Release | None
     baseline: dict[str, str]
     main_pins: dict[str, str]
     main_version: str
     main_rust: str
+    # The packages of the published release, without crates_io_next_release.
     public_crates: tuple[str, ...]
 
     def asset(self, platform: str) -> str:
@@ -155,6 +157,11 @@ def load_record(root: Path = ROOT) -> Record:
     release = Release(published["version"], published["date"])
     prerelease_data = data.get("prerelease")
     prerelease = Release(prerelease_data["version"], prerelease_data["date"]) if prerelease_data else None
+    listed = public_crates(root)
+    upcoming = tuple(published.get("crates_io_next_release", []))
+    unlisted = sorted(set(upcoming) - set(listed))
+    if unlisted:
+        raise RecordError(f"crates_io_next_release names unknown public crates: {', '.join(unlisted)}")
     record = Record(
         published=release,
         asset_prefix=published["asset_prefix"],
@@ -163,12 +170,13 @@ def load_record(root: Path = ROOT) -> Record:
         summary=published.get("summary", "").strip(),
         crates_io=published["crates_io"],
         crates_io_missing=tuple(published.get("crates_io_missing", [])),
+        crates_io_next_release=upcoming,
         prerelease=prerelease,
         baseline=dict(data["conformance"]["release_baseline"]),
         main_pins=dict(data["conformance"]["main"]),
         main_version=read(Path("VERSION"), root).strip(),
         main_rust=workspace_rust_version(root),
-        public_crates=public_crates(root),
+        public_crates=tuple(name for name in listed if name not in upcoming),
     )
     validate(record, root)
     return record

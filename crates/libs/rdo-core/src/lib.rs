@@ -1,11 +1,27 @@
-//! Reticulum Distributed Object (RDO) owner binding.
+//! Reticulum Distributed Objects (RDO): shared objects, and the relationships
+//! between them, each with its own Reticulum Identity, address and single owner.
 //!
-//! Transport-independent: derives object Destinations, binds signed
-//! announces to the requested object, signs and verifies immutable
-//! revisions, and serves owner operations with single-owner commits and
-//! replay. The optional `rns` feature validates raw RNS announce packets; the
-//! optional `sqlite` feature keeps owner state across restarts.
-//! RDO does not depend on RPP or LXMF.
+//! **The [RDO specification] is a draft.** Its wire format and this API can
+//! change in any 0.x release, so update all nodes of an RDO network together.
+//!
+//! Without features the crate is independent of a transport: it derives object
+//! Destinations, binds signed announces to the requested object, signs and
+//! verifies immutable revisions, and answers owner operations with
+//! single-owner commits and replay. RDO does not depend on RPP or LXMF.
+//!
+//! # Features
+//!
+//! None is on by default.
+//!
+//! - `rns`: RDO over Reticulum. Adds the `rns` module, which finds an object from
+//!   its address and serves or calls it over Links of `reticulum-rs-transport`,
+//!   and `verify_announce` in [`object`] and [`lookup`] for raw announce packets.
+//!   The services need a Tokio runtime.
+//! - `sqlite`: adds `SqliteStore`, which keeps revisions, replay records and
+//!   replicas across restarts. It compiles a bundled SQLite, which needs a C
+//!   compiler. Object private keys are never stored.
+//!
+//! # Where to start
 //!
 //! [`object`] is the current binding, v2: one Identity per object. [`lookup`]
 //! is the legacy binding v1, a shared Identity with tokens, still pinned by
@@ -16,6 +32,13 @@
 //! sent it, and an owner [`statement`] in it shows which twin owns the object.
 //! [`relation`] reads Relationships and Properties, [`references`] looks up those
 //! that name an object, [`offers`] tells a node about them, and [`batch`] reads the records of many objects over one Link.
+//!
+//! The [guide] has the module overview, limits and measurements.
+//!
+//! [RDO specification]: https://github.com/FreeTAKTeam/ReticulumDistributedObject
+//! [guide]: https://github.com/FreeTAKTeam/LXMF-rs/blob/main/docs/rpp/rdo-core.md
+
+#![cfg_attr(docsrs, feature(doc_cfg))]
 
 pub mod batch;
 pub mod cbor;
@@ -46,3 +69,8 @@ pub use statement::OwnerStatement;
 #[cfg(feature = "sqlite")]
 pub use store::SqliteStore;
 pub use store::{MemoryStore, OwnerStore, RecordStore, StoreError};
+
+/// Compiles and runs the example in the README.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct Readme;
