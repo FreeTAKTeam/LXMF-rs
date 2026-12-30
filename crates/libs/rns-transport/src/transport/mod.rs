@@ -67,6 +67,8 @@ mod inbound_processing;
 mod inbound_queues;
 mod link_packet_receipt;
 mod link_table;
+mod out_links;
+use out_links::OutLinks;
 mod packet_cache;
 mod packet_signal;
 pub use link_packet_receipt::LinkPacketReceipt;
@@ -231,7 +233,7 @@ pub(crate) struct TransportHandler {
     network_identity: Option<PrivateIdentity>,
     discovery_enabled: bool,
 
-    out_links: HashMap<AddressHash, Arc<Mutex<Link>>>,
+    out_links: OutLinks,
     in_links: HashMap<AddressHash, Arc<Mutex<Link>>>,
 
     packet_cache: Arc<Mutex<PacketCache>>,

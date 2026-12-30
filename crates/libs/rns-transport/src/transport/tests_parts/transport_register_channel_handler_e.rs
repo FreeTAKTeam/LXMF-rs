@@ -63,7 +63,8 @@ async fn delivery_link_available_tracks_python_router_direct_and_backchannel_map
 
     assert!(!transport.delivery_link_available(&destination.address_hash).await);
 
-    handler.lock().await.out_links.insert(destination.address_hash, outbound.clone());
+    let outbound_id = *outbound.lock().await.id();
+    handler.lock().await.out_links.insert(destination.address_hash, outbound_id, outbound.clone());
     assert!(
         transport.delivery_link_available(&destination.address_hash).await,
         "pending direct links count as available like Python LXMRouter.direct_links membership"
@@ -155,7 +156,7 @@ async fn delivery_link_returns_the_backchannel_transport_link_would_miss() {
         "the peer is reachable on the link they opened, so that is the link to send on"
     );
     assert!(
-        !transport.get_handler().lock().await.out_links.contains_key(&peer_delivery),
+        !transport.get_handler().lock().await.out_links.contains_dest(&peer_delivery),
         "the map `Transport::link` consults holds nothing for this peer"
     );
 

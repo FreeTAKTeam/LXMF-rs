@@ -46,7 +46,7 @@ async fn concurrent_link_acquisition(replace_closed: bool) {
     let handler = transport.handler.lock().await;
     assert_eq!(handler.out_links.len(), 1);
     assert!(Arc::ptr_eq(
-        handler.out_links.get(&destination.address_hash).expect("published"),
+        handler.out_links.get_by_dest(&destination.address_hash).expect("published"),
         &first
     ));
     let request = channel.tx_channel.try_recv().expect("winner sends request");
@@ -105,7 +105,7 @@ async fn concurrent_reset_closes_atomically_and_can_invalidate_an_already_waitin
             .lock()
             .await
             .out_links
-            .get(&destination.address_hash)
+            .get_by_dest(&destination.address_hash)
             .expect("reset waits to close and remove atomically"),
         &original
     ));
@@ -120,7 +120,7 @@ async fn concurrent_reset_closes_atomically_and_can_invalidate_an_already_waitin
         LinkStatus::Closed,
         "reset invalidates that returned handle"
     );
-    assert!(!transport.handler.lock().await.out_links.contains_key(&destination.address_hash));
+    assert!(!transport.handler.lock().await.out_links.contains_dest(&destination.address_hash));
     let replacement = transport.link(destination).await;
     assert!(!Arc::ptr_eq(&original, &replacement), "acquisition after removal publishes a new Arc");
     assert!(Arc::ptr_eq(
@@ -129,7 +129,7 @@ async fn concurrent_reset_closes_atomically_and_can_invalidate_an_already_waitin
             .lock()
             .await
             .out_links
-            .get(&destination.address_hash)
+            .get_by_dest(&destination.address_hash)
             .expect("replacement"),
         &replacement
     ));

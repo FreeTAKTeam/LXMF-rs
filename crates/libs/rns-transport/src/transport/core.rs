@@ -81,7 +81,7 @@ impl Transport {
             packet_signal_cache: packet_signals,
             network_identity: None,
             discovery_enabled: false,
-            out_links: HashMap::new(),
+            out_links: OutLinks::new(),
             in_links: HashMap::new(),
             packet_cache: Arc::new(Mutex::new(PacketCache::new())),
             inbound_queues,

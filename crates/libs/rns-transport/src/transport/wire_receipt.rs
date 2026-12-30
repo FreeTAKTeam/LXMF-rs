@@ -51,19 +51,14 @@ pub(super) async fn validated_receipt_hash(
         if let Some(hash) = handler.packet_cache.lock().await.link_receipts.validate(packet)? {
             return Ok(Some(hash));
         }
-        let mut link = handler
-            .in_links
-            .get(&packet.destination)
-            .cloned()
-            .or_else(|| handler.out_links.get(&packet.destination).cloned());
-        if link.is_none() {
-            for candidate in handler.out_links.values() {
-                if *candidate.lock().await.id() == packet.destination {
-                    link = Some(candidate.clone());
-                    break;
-                }
-            }
-        }
+        let link = if let Some(link) = handler.in_links.get(&packet.destination).cloned() {
+            Some(link)
+        } else if let Some(link) = handler.out_links.get_by_id(&packet.destination).cloned() {
+            let matches = *link.lock().await.id() == packet.destination;
+            matches.then_some(link)
+        } else {
+            None
+        };
         if let Some(link) = link {
             let link = link.lock().await;
             return match link.validate_packet_proof(packet) {

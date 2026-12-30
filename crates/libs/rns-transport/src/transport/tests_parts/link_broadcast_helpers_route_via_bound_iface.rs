@@ -51,7 +51,7 @@ async fn send_to_out_links_reaches_the_links_bound_interface() {
     // `ingress_iface` from whichever interface the proof actually arrived on.
     outbound.set_ingress_iface(iface);
     let link_id = *outbound.id();
-    transport.get_handler().lock().await.out_links.insert(destination.address_hash, Arc::new(Mutex::new(outbound)));
+    transport.get_handler().lock().await.out_links.insert(destination.address_hash, link_id, Arc::new(Mutex::new(outbound)));
 
     let report = transport
         .send_to_out_links_with_report(&destination.address_hash, b"broadcast payload")
@@ -83,12 +83,13 @@ async fn send_to_out_links_reports_dispatch_failure_for_unregistered_bound_iface
         name: DestinationName::new("lxmf", "delivery"),
     };
     let (outbound, _inbound) = activated_link_pair(destination, &signer);
+    let link_id = *outbound.id();
     transport
         .get_handler()
         .lock()
         .await
         .out_links
-        .insert(destination.address_hash, Arc::new(Mutex::new(outbound)));
+        .insert(destination.address_hash, link_id, Arc::new(Mutex::new(outbound)));
 
     let report = transport
         .send_to_out_links_with_report(&destination.address_hash, b"undeliverable")
@@ -113,7 +114,8 @@ async fn send_channel_to_out_links_reaches_the_links_bound_interface() {
         DestinationDesc { identity, address_hash: identity.address_hash, name: DestinationName::new("lxmf", "delivery") };
     let (mut outbound, _inbound) = activated_link_pair(destination, &signer);
     outbound.set_ingress_iface(iface);
-    transport.get_handler().lock().await.out_links.insert(destination.address_hash, Arc::new(Mutex::new(outbound)));
+    let link_id = *outbound.id();
+    transport.get_handler().lock().await.out_links.insert(destination.address_hash, link_id, Arc::new(Mutex::new(outbound)));
 
     transport.send_channel_to_out_links(&destination.address_hash, b"channel payload").await;
 
@@ -164,7 +166,8 @@ async fn send_to_all_out_links_skips_inactive_links_and_reaches_active_ones() {
         DestinationDesc { identity, address_hash: identity.address_hash, name: DestinationName::new("lxmf", "delivery") };
     let (mut outbound, _inbound) = activated_link_pair(destination, &signer);
     outbound.set_ingress_iface(iface);
-    transport.get_handler().lock().await.out_links.insert(destination.address_hash, Arc::new(Mutex::new(outbound)));
+    let link_id = *outbound.id();
+    transport.get_handler().lock().await.out_links.insert(destination.address_hash, link_id, Arc::new(Mutex::new(outbound)));
 
     // A second, never-activated (Pending) link must be skipped, not just
     // silently dropped at send time — it should never even build a packet.
@@ -177,7 +180,8 @@ async fn send_to_all_out_links_skips_inactive_links_and_reaches_active_ones() {
     };
     let (tx, _) = tokio::sync::broadcast::channel(8);
     let pending = Link::new(other_destination, tx);
-    transport.get_handler().lock().await.out_links.insert(other_destination.address_hash, Arc::new(Mutex::new(pending)));
+    let pending_id = *pending.id();
+    transport.get_handler().lock().await.out_links.insert(other_destination.address_hash, pending_id, Arc::new(Mutex::new(pending)));
 
     transport.send_to_all_out_links(b"fan-out payload").await;
 

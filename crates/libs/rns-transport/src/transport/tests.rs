@@ -131,3 +131,6 @@ mod interface_stamp_costs;
 
 #[path = "tests/repeat_announces.rs"]
 mod repeat_announces;
+
+#[path = "tests/out_links_index.rs"]
+mod out_links_index;

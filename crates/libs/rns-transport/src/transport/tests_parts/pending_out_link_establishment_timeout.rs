@@ -47,7 +47,7 @@ async fn a_pending_out_link_that_outlives_its_establishment_timeout_is_closed_an
     assert_eq!(close_event.id, *link.lock().await.id());
     assert!(matches!(close_event.event, crate::destination::link::LinkEvent::Closed));
     assert_eq!(close_event.close_reason, Some(crate::destination::link::LinkCloseReason::Timeout));
-    assert!(!handler.lock().await.out_links.contains_key(&destination_hash));
+    assert!(!handler.lock().await.out_links.contains_dest(&destination_hash));
     assert!(handler.lock().await.path_table.get(&destination_hash).is_none(), "the path it was tried on is expired");
     let rediscovery = timeout(Duration::from_millis(200), iface_channel.tx_channel.recv())
         .await
@@ -190,6 +190,6 @@ async fn a_restarted_out_link_is_not_closed_for_the_attempt_it_replaced() {
     super::jobs::handle_check_links(handler.lock().await).await;
 
     assert_eq!(link.lock().await.status(), LinkStatus::Pending, "the restarted attempt is left alone");
-    assert!(handler.lock().await.out_links.contains_key(&destination_hash));
+    assert!(handler.lock().await.out_links.contains_dest(&destination_hash));
     assert!(handler.lock().await.path_table.get(&destination_hash).is_some(), "the path is kept");
 }

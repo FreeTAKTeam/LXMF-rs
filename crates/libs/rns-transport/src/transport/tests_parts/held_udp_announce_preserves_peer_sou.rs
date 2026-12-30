@@ -316,7 +316,7 @@ async fn resource_request_responses_use_bound_link_iface_without_route_lookup() 
     let advertisement_packet = {
         let mut guard = handler.lock().await;
         let link = Arc::new(Mutex::new(outbound));
-        guard.out_links.insert(destination.address_hash, link.clone());
+        guard.out_links.insert(destination.address_hash, link_id, link.clone());
         let link_guard = link.lock().await;
         let (resource_hash, packet) = guard
             .resource_manager
@@ -330,7 +330,7 @@ async fn resource_request_responses_use_bound_link_iface_without_route_lookup() 
         .lock()
         .await
         .out_links
-        .get(&destination.address_hash)
+        .get_by_dest(&destination.address_hash)
         .cloned()
         .expect("outbound link");
     let link_guard = link.lock().await;
@@ -410,7 +410,7 @@ async fn resource_request_responses_fit_bound_iface_mtu() {
     let advertisement_packet = {
         let mut guard = handler.lock().await;
         let link = Arc::new(Mutex::new(outbound));
-        guard.out_links.insert(destination.address_hash, link.clone());
+        guard.out_links.insert(destination.address_hash, link_id, link.clone());
         let link_guard = link.lock().await;
         // Random, not a repeated byte — this test's whole point is
         // multiple constrained-MTU parts, which auto-compression would
@@ -429,7 +429,7 @@ async fn resource_request_responses_fit_bound_iface_mtu() {
         .lock()
         .await
         .out_links
-        .get(&destination.address_hash)
+        .get_by_dest(&destination.address_hash)
         .cloned()
         .expect("outbound link");
     let link_guard = link.lock().await;

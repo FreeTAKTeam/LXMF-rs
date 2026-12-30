@@ -120,9 +120,6 @@ impl Transport {
         let source = body.source();
         let (receipt, mut registration, packet, resource_hash) = loop {
             let mut handler = self.handler.lock().await;
-            if handler.cancel.is_cancelled() || !owns_link(&handler, link) {
-                return Err(RnsError::ConnectionError);
-            }
             let mut owner = match link.try_lock() {
                 Ok(owner) => owner,
                 Err(_) => {
@@ -131,6 +128,9 @@ impl Transport {
                     continue;
                 }
             };
+            if handler.cancel.is_cancelled() || !owns_link_guard(&handler, link, &owner) {
+                return Err(RnsError::ConnectionError);
+            }
             if *owner.id() != link_id {
                 return Err(RnsError::ConnectionError);
             }
@@ -157,7 +157,7 @@ impl Transport {
                     continue;
                 }
             };
-            let owned = owns_link(&handler, link);
+            let owned = owns_link_guard(&handler, link, &owner);
             let iface = (has_room
                 && owned
                 && !handler.cancel.is_cancelled()
@@ -266,9 +266,6 @@ impl Transport {
     ) -> bool {
         let (cancelled, packets) = loop {
             let mut handler = self.handler.lock().await;
-            if !owns_link(&handler, link) {
-                return false;
-            }
             let mut owner = match link.try_lock() {
                 Ok(owner) => owner,
                 Err(_) => {
@@ -277,6 +274,9 @@ impl Transport {
                     continue;
                 }
             };
+            if !owns_link_guard(&handler, link, &owner) {
+                return false;
+            }
             let cancelled = owner.cancel_request(receipt);
             let packets = if cancelled {
                 poll_request_cleanup(&mut handler, &mut owner, std::time::Instant::now())
@@ -324,12 +324,18 @@ pub(super) fn poll_request_cleanup(
     messages
 }
 
-fn owns_link(handler: &TransportHandler, link: &Arc<Mutex<Link>>) -> bool {
+fn owns_link_guard(handler: &TransportHandler, link: &Arc<Mutex<Link>>, owner: &Link) -> bool {
+    let id = owner.id();
+    if handler.in_links.get(id).is_some_and(|current| Arc::ptr_eq(current, link)) {
+        return true;
+    }
+    if handler.out_links.get_by_id(id).is_some_and(|current| Arc::ptr_eq(current, link)) {
+        return true;
+    }
     handler
-        .in_links
-        .values()
-        .chain(handler.out_links.values())
-        .any(|current| Arc::ptr_eq(current, link))
+        .out_links
+        .get_by_dest(&owner.destination().address_hash)
+        .is_some_and(|current| Arc::ptr_eq(current, link))
 }
 
 /// A closed Arc is about to lose its native maintenance owner. Drain both its

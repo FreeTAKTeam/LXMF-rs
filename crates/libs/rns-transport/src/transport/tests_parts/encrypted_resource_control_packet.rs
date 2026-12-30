@@ -360,7 +360,8 @@ async fn handle_inbound_for_test_accepts_python_style_link_proof_with_none_conte
         _ => panic!("link packet should generate proof"),
     };
     proof.context = PacketContext::None;
-    handler.lock().await.out_links.insert(destination.address_hash, Arc::new(Mutex::new(outbound)));
+    let link_id = *outbound.id();
+    handler.lock().await.out_links.insert(destination.address_hash, link_id, Arc::new(Mutex::new(outbound)));
 
     let count = Arc::new(AtomicUsize::new(0));
     transport.set_receipt_handler(Box::new(CountingReceiptHandler { count: count.clone() })).await;

@@ -31,7 +31,7 @@ impl Transport {
         let (out_link, in_links) = {
             let handler = self.handler.lock().await;
             (
-                handler.out_links.get(destination).cloned(),
+                handler.out_links.get_by_dest(destination).cloned(),
                 handler.in_links.values().cloned().collect::<Vec<_>>(),
             )
         };
@@ -72,7 +72,7 @@ impl Transport {
     pub async fn reset_out_link(&self, destination: &AddressHash) {
         loop {
             let mut handler = self.handler.lock().await;
-            let Some(link) = handler.out_links.get(destination).cloned() else {
+            let Some(link) = handler.out_links.get_by_dest(destination).cloned() else {
                 return;
             };
             let mut owner = match link.try_lock() {
@@ -90,7 +90,7 @@ impl Transport {
             );
             owner.close();
             super::requests::retire_closed_link(&mut handler, &mut owner);
-            handler.out_links.remove(destination);
+            handler.out_links.remove_by_dest(destination);
             return;
         }
     }
@@ -146,25 +146,18 @@ impl Transport {
     }
 
     pub(super) async fn find_any_link(&self, link_id: &AddressHash) -> Option<Arc<Mutex<Link>>> {
-        let (out_links, in_link) = {
+        let (in_link, out_link) = {
             let handler = self.handler.lock().await;
-            (
-                handler.out_links.values().cloned().collect::<Vec<_>>(),
-                handler.in_links.get(link_id).cloned(),
-            )
+            (handler.in_links.get(link_id).cloned(), handler.out_links.get_by_id(link_id).cloned())
         };
 
         if let Some(link) = in_link {
             return Some(link);
         }
 
-        for link in out_links {
-            if *link.lock().await.id() == *link_id {
-                return Some(link);
-            }
-        }
-
-        None
+        let link = out_link?;
+        let matches = *link.lock().await.id() == *link_id;
+        matches.then_some(link)
     }
 
     pub(super) async fn resource_mtu_for_iface(&self, iface: Option<AddressHash>) -> usize {

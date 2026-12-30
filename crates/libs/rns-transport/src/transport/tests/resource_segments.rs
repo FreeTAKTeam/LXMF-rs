@@ -82,8 +82,13 @@ async fn attach_link(
     let iface = *channel.address();
     assert!(matches!(link.handle_packet(&peer.prove(), iface), LinkHandleResult::Activated));
     peer.handle_packet(&link.create_rtt(), iface);
+    let link_id = *link.id();
     let link = Arc::new(Mutex::new(link));
-    transport.handler.lock().await.out_links.insert(destination.address_hash, link.clone());
+    transport.handler.lock().await.out_links.insert(
+        destination.address_hash,
+        link_id,
+        link.clone(),
+    );
     (link, peer, channel)
 }
 

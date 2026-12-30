@@ -19,14 +19,14 @@ impl Transport {
         let mut observe = Some(observe);
         loop {
             let observed =
-                self.handler.lock().await.out_links.get(&destination.address_hash).cloned();
+                self.handler.lock().await.out_links.get_by_dest(&destination.address_hash).cloned();
             if let Some(link) = observed.as_ref() {
                 let status = link.lock().await.status();
                 if status != LinkStatus::Closed {
                     let handler = self.handler.lock().await;
                     if handler
                         .out_links
-                        .get(&destination.address_hash)
+                        .get_by_dest(&destination.address_hash)
                         .is_some_and(|current| Arc::ptr_eq(current, link))
                     {
                         return link.clone();
@@ -72,7 +72,7 @@ impl Transport {
 
             let mut handler = self.handler.lock().await;
             let unchanged =
-                match (handler.out_links.get(&destination.address_hash), observed.as_ref()) {
+                match (handler.out_links.get_by_dest(&destination.address_hash), observed.as_ref()) {
                     (None, None) => true,
                     (Some(current), Some(previous)) => Arc::ptr_eq(current, previous),
                     _ => false,
@@ -113,8 +113,9 @@ impl Transport {
             if stamp_failed {
                 candidate.close_with_reason(crate::destination::link::LinkCloseReason::StampFailure);
             }
+            let link_id = *candidate.id();
             let link = Arc::new(Mutex::new(candidate));
-            handler.out_links.insert(destination.address_hash, link.clone());
+            handler.out_links.insert(destination.address_hash, link_id, link.clone());
             drop(previous_guard);
             if stamp_failed {
                 // Published closed, so the next call retires it and tries again.

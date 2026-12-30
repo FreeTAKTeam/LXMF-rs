@@ -13,26 +13,20 @@ impl TransportHandler {
     async fn note_link_packet_sent(&self, packet: &Packet) {
         let link = if packet.header.packet_type == PacketType::LinkRequest {
             let requested_id = crate::destination::link::LinkId::from(packet);
-            let mut matched = None;
-            for candidate in self.out_links.values() {
-                if *candidate.lock().await.id() == requested_id {
-                    matched = Some(candidate.clone());
-                    break;
-                }
+            match self.out_links.get_by_id(&requested_id).cloned() {
+                Some(candidate) if *candidate.lock().await.id() == requested_id => Some(candidate),
+                _ => None,
             }
-            matched
         } else if packet.header.destination_type == DestinationType::Link {
             if let Some(link) = self.in_links.get(&packet.destination).cloned() {
                 Some(link)
             } else {
-                let mut matched = None;
-                for candidate in self.out_links.values() {
-                    if *candidate.lock().await.id() == packet.destination {
-                        matched = Some(candidate.clone());
-                        break;
+                match self.out_links.get_by_id(&packet.destination).cloned() {
+                    Some(candidate) if *candidate.lock().await.id() == packet.destination => {
+                        Some(candidate)
                     }
+                    _ => None,
                 }
-                matched
             }
         } else {
             None
@@ -141,10 +135,15 @@ impl TransportHandler {
         );
         if packet.header.packet_type == PacketType::LinkRequest {
             let request_id = crate::destination::link::LinkId::from(&packet);
-            if let Some(link) = self.out_links.get(&packet.destination) {
-                link.lock()
-                    .await
-                    .bind_request_hops(request_id, self.path_table.hops_to(&packet.destination));
+            let current_id = if let Some(link) = self.out_links.get_by_dest(&packet.destination) {
+                let mut guard = link.lock().await;
+                guard.bind_request_hops(request_id, self.path_table.hops_to(&packet.destination));
+                Some(*guard.id())
+            } else {
+                None
+            };
+            if let Some(current_id) = current_id {
+                self.out_links.sync_id(packet.destination, current_id);
             }
         }
         let packet = route.packet;
@@ -314,17 +313,9 @@ impl TransportHandler {
     pub(super) async fn should_learn_unicast_route(&self, packet: &Packet) -> bool {
         if packet.header.destination_type == DestinationType::Link {
             // `LinkId == AddressHash`, so the link id is `packet.destination`.
-            if self.in_links.contains_key(&packet.destination)
+            self.in_links.contains_key(&packet.destination)
                 || self.link_table.knows(&packet.destination)
-            {
-                return true;
-            }
-            for link in self.out_links.values() {
-                if *link.lock().await.id() == packet.destination {
-                    return true;
-                }
-            }
-            false
+                || self.out_links.contains_id(&packet.destination)
         } else {
             self.has_destination(&packet.destination)
                 || self.config.transport_enabled

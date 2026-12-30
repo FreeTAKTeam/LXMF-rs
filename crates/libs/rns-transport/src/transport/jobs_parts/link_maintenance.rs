@@ -65,6 +65,7 @@ pub(in crate::transport) async fn handle_check_links<'a>(
         handler.out_links.iter().map(|(id, link)| (*id, link.clone())).collect::<Vec<_>>();
     for link_entry in outbound {
         let mut link = link_entry.1.lock().await;
+        let mut remove_entry = false;
         if let Some(iface) = link.ingress_iface() {
             for packet in link.poll_channel_timeouts(now) {
                 direct_messages.push(TxMessage { tx_type: TxMessageType::Direct(iface), packet });
@@ -76,6 +77,7 @@ pub(in crate::transport) async fn handle_check_links<'a>(
                 let rediscover_closed_pending =
                     !handler.config.transport_enabled && !link.was_activated();
                 links_to_remove.push(link_entry.0);
+                remove_entry = true;
                 closed_link_ids.push(*link.id());
                 if rediscover_closed_pending {
                     closed_pending_destinations.push(destination);
@@ -96,6 +98,7 @@ pub(in crate::transport) async fn handle_check_links<'a>(
                             .push(TxMessage { tx_type: TxMessageType::Direct(iface), packet });
                     }
                     links_to_remove.push(link_entry.0);
+                    remove_entry = true;
                     closed_link_ids.push(*link.id());
                 }
                 LinkWatchdogAction::None => {}
@@ -112,6 +115,7 @@ pub(in crate::transport) async fn handle_check_links<'a>(
                 let destination = link.destination().address_hash;
                 link.close_with_reason(LinkCloseReason::Timeout);
                 links_to_remove.push(link_entry.0);
+                remove_entry = true;
                 closed_link_ids.push(*link.id());
                 if !handler.config.transport_enabled {
                     closed_pending_destinations.push(destination);
@@ -134,15 +138,19 @@ pub(in crate::transport) async fn handle_check_links<'a>(
             }
             LinkStatus::Handshake => {}
         }
+        let current_id = *link.id();
         direct_messages.extend(super::super::requests::poll_request_cleanup(
             &mut handler,
             &mut link,
             now,
         ));
+        if !remove_entry {
+            handler.out_links.sync_id(link_entry.0, current_id);
+        }
     }
 
     for addr in &links_to_remove {
-        handler.out_links.remove(addr);
+        handler.out_links.remove_by_dest(addr);
     }
     for link_id in &closed_link_ids {
         handler.resource_manager.remove_link_state(*link_id);

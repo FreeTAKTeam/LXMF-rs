@@ -146,14 +146,17 @@ impl Transport {
         destination: &AddressHash,
         payload: &[u8],
     ) -> LinkSendReport {
-        self.send_link_payloads(
-            self.out_links_snapshot().await,
-            Some(destination),
-            payload,
-            LinkPayloadKind::Data,
-            "outbound",
-        )
-        .await
+        let link = self
+            .handler
+            .lock()
+            .await
+            .out_links
+            .get_by_dest(destination)
+            .cloned()
+            .into_iter()
+            .collect();
+        self.send_link_payloads(link, Some(destination), payload, LinkPayloadKind::Data, "outbound")
+            .await
     }
 
     pub async fn send_channel_to_out_links_with_report(
@@ -161,8 +164,17 @@ impl Transport {
         destination: &AddressHash,
         payload: &[u8],
     ) -> LinkSendReport {
+        let link = self
+            .handler
+            .lock()
+            .await
+            .out_links
+            .get_by_dest(destination)
+            .cloned()
+            .into_iter()
+            .collect();
         self.send_link_payloads(
-            self.out_links_snapshot().await,
+            link,
             Some(destination),
             payload,
             LinkPayloadKind::Channel,

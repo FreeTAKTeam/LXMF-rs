@@ -18,7 +18,7 @@ async fn resource_completion_is_registered_before_failed_dispatch_and_survives_e
         .lock()
         .await
         .out_links
-        .insert(destination.address_hash, Arc::new(Mutex::new(outbound)));
+        .insert(destination.address_hash, link_id, Arc::new(Mutex::new(outbound)));
     let mut legacy = transport.resource_events();
     let mut observed = None;
     let result = transport
@@ -74,11 +74,12 @@ async fn delivery_resource_uses_retained_link_after_map_replacement() {
     let selected = Arc::new(Mutex::new(selected));
     let (mut replacement, _) = activated_link_pair(destination, &signer);
     replacement.set_ingress_iface(*replacement_channel.address());
+    let replacement_id = *replacement.id();
     let replacement = Arc::new(Mutex::new(replacement));
     let handler = transport.get_handler();
-    handler.lock().await.out_links.insert(destination.address_hash, selected.clone());
+    handler.lock().await.out_links.insert(destination.address_hash, selected_id, selected.clone());
     // Selection and map replacement are separate from explicit Link closure.
-    handler.lock().await.out_links.insert(destination.address_hash, replacement.clone());
+    handler.lock().await.out_links.insert(destination.address_hash, replacement_id, replacement.clone());
 
     let mut observed = None;
     let result = send_on_link_observed(
@@ -104,7 +105,7 @@ async fn delivery_resource_uses_retained_link_after_map_replacement() {
     assert_eq!(decrypt_resource_advertisement(&peer, &sent.packet).hash, hash);
     assert!(replacement_channel.tx_channel.try_recv().is_err());
     assert!(Arc::ptr_eq(
-        handler.lock().await.out_links.get(&destination.address_hash).expect("replacement"),
+        handler.lock().await.out_links.get_by_dest(&destination.address_hash).expect("replacement"),
         &replacement
     ));
 }
@@ -171,7 +172,7 @@ async fn reader_resource_completion_is_registered_before_dispatch() {
         .lock()
         .await
         .out_links
-        .insert(destination.address_hash, Arc::new(Mutex::new(outbound)));
+        .insert(destination.address_hash, link_id, Arc::new(Mutex::new(outbound)));
     let payload = vec![0u8; 4096];
     let mut observed = None;
     let result = transport
