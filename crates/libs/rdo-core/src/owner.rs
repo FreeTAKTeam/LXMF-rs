@@ -401,7 +401,7 @@ impl Owner {
         let head = self.head();
         let (expected, body) = match (request.op, request.expected, &request.args) {
             (0, None, None) => return (OpResult::applied(request.id, head), None),
-            (1, Some(expected), Some(body)) => (expected, Some(body.clone())),
+            (1, Some(expected), Some(body)) => (expected, Some(body)),
             (2, Some(expected), None) if self.is_object_identity() => (expected, None),
             _ => return (OpResult::bare(request.id, Status::Rejected), None),
         };
@@ -410,7 +410,11 @@ impl Owner {
                 OpResult { version: Some(head.id), ..OpResult::bare(request.id, Status::Stale) };
             return (stale, None);
         }
-        match head.successor(&self.identity, body) {
+        let next = match body {
+            Some(body) => head.successor(&self.identity, body.clone()),
+            None => Revision::withdrawal(&self.identity, &self.history),
+        };
+        match next {
             Ok(next) => (OpResult::applied(request.id, &next), Some(next)),
             Err(_) => (OpResult::bare(request.id, Status::Rejected), None),
         }

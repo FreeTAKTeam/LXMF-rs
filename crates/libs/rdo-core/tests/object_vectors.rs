@@ -34,7 +34,7 @@ fn revisions_verify_and_resign_byte_for_byte() {
         let revision =
             ObjectIdentity::new(signer.public()).verify_revision(&bytes).expect("valid revision");
         assert_eq!(revision.id.to_vec(), hex(&case["revision_hash_hex"]), "{name}");
-        let body = revision.body.clone();
+        let body = revision.body.clone().expect("body");
         let resigned =
             Revision::sign(&signer, revision.object, revision.parent, &revision.type_iri, body);
         assert_eq!(resigned.expect("signs").bytes, bytes, "{name}: deterministic signature");
@@ -84,8 +84,14 @@ fn one_identity_cannot_own_a_second_object() {
     let genesis = hex(&fixtures["revisions"]["property_genesis"]["cbor_hex"]);
     let genesis = Revision::verify(&genesis, &signer.public()).expect("genesis");
     let other: Destination = fixed(hex(&binding(&fixtures, "Object")["destination_hex"]));
-    let second = Revision::sign(&signer, other, None, &genesis.type_iri, genesis.body.clone())
-        .expect("a well-formed revision about another object");
+    let second = Revision::sign(
+        &signer,
+        other,
+        None,
+        &genesis.type_iri,
+        genesis.body.clone().expect("body"),
+    )
+    .expect("a well-formed revision about another object");
     Revision::verify(&second.bytes, &signer.public()).expect("the signature is good");
 
     let object = ObjectIdentity::new(signer.public());
