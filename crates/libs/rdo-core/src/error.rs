@@ -1,5 +1,6 @@
 /// Every way RDO owner-binding input can be refused.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
 pub enum RdoError {
     #[error("malformed CBOR or structure: {0}")]
     Malformed(&'static str),

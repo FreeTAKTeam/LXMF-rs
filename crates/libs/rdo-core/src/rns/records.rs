@@ -16,7 +16,7 @@ use super::{destination_bytes, lock, open_object_link, register, OwnerService};
 use crate::batch::{answer, BATCH_PATH};
 use crate::error::{RdoError, Result};
 use crate::identity::{destination_hash, Destination};
-use crate::lookup::APP_NAME;
+use crate::object::APP_NAME;
 use crate::owner::Policy;
 use crate::record::MAX_RECORD;
 use crate::store::RecordStore;

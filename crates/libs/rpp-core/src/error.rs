@@ -73,6 +73,8 @@ impl From<rdo_core::RdoError> for RppError {
             | Rdo::InvalidStatement(reason) => Self::InvalidPublication(reason),
             Rdo::Transport(reason) => Self::Transport(reason),
             Rdo::Store(error) => Self::Storage(error.to_string()),
+            // `RdoError` can grow. None of today's refusals ends up here.
+            other => Self::Storage(other.to_string()),
         }
     }
 }

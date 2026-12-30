@@ -2,11 +2,18 @@
 //! by a token in the Destination name. Kept for RPP, which pins v1. New
 //! objects use [`crate::object`].
 
+use std::sync::Arc;
+
 use crate::cbor::{self, Value};
 use crate::error::{RdoError, Result};
-use crate::identity::{destination_hash, Destination, PublicIdentity};
+use crate::identity::{destination_hash, Destination, PublicIdentity, SigningIdentity};
+#[cfg(feature = "rns")]
+use crate::object::{parse_packet, validate_announce};
+use crate::owner::Owner;
+use crate::revision::Revision;
+use crate::store::{MemoryStore, OwnerStore};
 
-pub const APP_NAME: &str = "rdo";
+pub use crate::object::APP_NAME;
 /// `CBOR([1, token])` is exactly this long.
 pub const APP_DATA_LEN: usize = 19;
 
@@ -77,32 +84,32 @@ pub fn verify_announce(raw: &[u8], wanted: &Destination) -> Result<ObjectBinding
     bind(announce.key, &announce.advertised, announce.app_data, wanted)
 }
 
-/// What a signature-validated announce states, for either binding.
-#[cfg(feature = "rns")]
-pub(crate) struct ValidAnnounce<'a> {
-    pub key: PublicIdentity,
-    pub advertised: Destination,
-    pub app_data: &'a [u8],
-}
+/// Binding v1 owners. One Identity may own many objects, so the object is not
+/// compared with the key. For binding v2 use [`Owner::for_object`],
+/// [`Owner::create_object`] and [`Owner::open_object`].
+impl Owner {
+    /// Starts from an accepted chain (genesis first), verifying every link.
+    /// History and replay records stay in memory.
+    pub fn new(identity: SigningIdentity, history: Vec<Revision>) -> Result<Self> {
+        Self::create(identity, history, Arc::new(MemoryStore::default()))
+    }
 
-#[cfg(feature = "rns")]
-pub(crate) fn parse_packet(raw: &[u8]) -> Result<rns_core::packet::Packet> {
-    rns_core::packet::Packet::from_bytes(raw)
-        .map_err(|_| RdoError::InvalidBinding("not an RNS packet"))
-}
+    /// Like [`Self::new`], and publishes the chain to `store` as a new object.
+    pub fn create(
+        identity: SigningIdentity,
+        history: Vec<Revision>,
+        store: Arc<dyn OwnerStore>,
+    ) -> Result<Self> {
+        Self::create_chain(identity, history, store)
+    }
 
-#[cfg(feature = "rns")]
-pub(crate) fn validate_announce(packet: &rns_core::packet::Packet) -> Result<ValidAnnounce<'_>> {
-    let info = rns_core::destination::DestinationAnnounce::validate(packet)
-        .map_err(|_| RdoError::InvalidBinding("announce signature or Destination"))?;
-    let identity = info.destination.desc.identity;
-    let mut key = [0u8; 64];
-    key[..32].copy_from_slice(identity.public_key_bytes());
-    key[32..].copy_from_slice(identity.verifying_key_bytes());
-    let advertised = packet
-        .destination
-        .as_slice()
-        .try_into()
-        .map_err(|_| RdoError::InvalidBinding("Destination length"))?;
-    Ok(ValidAnnounce { key: PublicIdentity(key), advertised, app_data: info.app_data })
+    /// Reopens an object from `store`, verifying its chain as [`Self::new`]
+    /// does. Stored state that is missing or does not verify is an error.
+    pub fn open(
+        identity: SigningIdentity,
+        object: &Destination,
+        store: Arc<dyn OwnerStore>,
+    ) -> Result<Self> {
+        Self::open_chain(identity, object, store)
+    }
 }

@@ -24,6 +24,9 @@ rns = ["dep:rns-core", "dep:rns-transport", "dep:tokio", "dep:rmpv"]
 # Durable store: revisions, replay records and replicas in one SQLite database.
 sqlite = ["dep:rusqlite"]
 
+# The legacy owner binding v1, one shared Identity for many objects. RPP pins it.
+binding-v1 = []
+
 [dependencies]
 rns-core = { workspace = true, optional = true }
 rns-transport = { workspace = true, optional = true }
@@ -47,8 +50,12 @@ tokio-util.workspace = true
 tempfile.workspace = true
 
 [[test]]
+name = "owner_vectors"
+required-features = ["binding-v1"]
+
+[[test]]
 name = "lookup_vectors"
-required-features = ["rns"]
+required-features = ["rns", "binding-v1"]
 
 [[test]]
 name = "object_lookup_vectors"
@@ -56,7 +63,7 @@ required-features = ["rns"]
 
 [[test]]
 name = "rns_owner"
-required-features = ["rns"]
+required-features = ["rns", "binding-v1"]
 
 [[test]]
 name = "rns_records"
@@ -64,15 +71,15 @@ required-features = ["rns"]
 
 [[test]]
 name = "rns_requests"
-required-features = ["rns"]
+required-features = ["rns", "binding-v1"]
 
 [[test]]
 name = "rns_multi_hop_lookup"
-required-features = ["rns"]
+required-features = ["rns", "binding-v1"]
 
 [[test]]
 name = "rns_owner_store"
-required-features = ["rns"]
+required-features = ["rns", "binding-v1"]
 
 [[test]]
 name = "rns_references"
@@ -80,7 +87,7 @@ required-features = ["rns", "sqlite"]
 
 [[test]]
 name = "owner_sqlite"
-required-features = ["sqlite"]
+required-features = ["sqlite", "binding-v1"]
 
 [[example]]
 name = "owner_commits"
@@ -88,14 +95,14 @@ required-features = ["sqlite"]
 
 [[example]]
 name = "two_relay_lookup"
-required-features = ["rns"]
+required-features = ["rns", "binding-v1"]
 
 [lints]
 workspace = true
 
 [[test]]
 name = "python_interop"
-required-features = ["rns"]
+required-features = ["rns", "binding-v1"]
 
 [[example]]
 name = "record_fetch"
