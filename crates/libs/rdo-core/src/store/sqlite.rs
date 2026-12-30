@@ -55,7 +55,7 @@ fn connect(path: &Path) -> SqlResult<Connection> {
     let mut conn = Connection::open(path)?;
     conn.busy_timeout(BUSY_TIMEOUT)?;
     conn.set_prepared_statement_cache_capacity(STATEMENTS);
-    schema::migrate(&mut conn)?;
+    schema::prepare(&mut conn)?;
     // WAL with FULL syncs the log once in every commit, before it returns.
     // WAL with NORMAL would lose the last commits on power failure.
     let mode: String = conn.query_row("PRAGMA journal_mode=WAL", [], |row| row.get(0))?;
@@ -124,18 +124,6 @@ impl OwnerStore for SqliteStore {
                 None if revisions.is_empty() => Err(StoreError::UnknownObject.into()),
                 None => Err(StoreError::Corrupt("revisions without their object".into()).into()),
             }
-        })
-    }
-
-    fn set_key(&self, object: &Destination, key: &PublicIdentity) -> StoreResult<()> {
-        self.run(|conn| {
-            let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-            tx.execute(
-                "UPDATE rdo_objects SET key = ?2 WHERE object = ?1",
-                params![object, key.0],
-            )?;
-            records::list_head(&tx, object)?;
-            Ok(tx.commit()?)
         })
     }
 
