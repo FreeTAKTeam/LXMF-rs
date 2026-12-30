@@ -42,7 +42,14 @@ if [[ ! -s "$block" ]]; then
 fi
 
 cleanup() {
-  pkill -f "reticulumd --config node-[ab]/config.toml" 2>/dev/null || true
+  local nodes="reticulumd --config node-[ab]/config.toml"
+  pkill -f "$nodes" 2>/dev/null || true
+  # A stopping node still writes its state, which would make the removal fail.
+  for _ in {1..50}; do
+    pgrep -f "$nodes" >/dev/null || break
+    sleep 0.2
+  done
+  pkill -KILL -f "$nodes" 2>/dev/null || true
   rm -f /tmp/fabric-node-a.sock /tmp/fabric-node-b.sock
   rm -rf "$work_dir"
 }
