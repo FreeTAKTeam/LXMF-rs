@@ -65,14 +65,16 @@ pub use identity::{Destination, Digest, PublicIdentity, SigningIdentity};
 #[cfg(feature = "binding-v1")]
 pub use lookup::{object_destination, ObjectBinding, Token};
 pub use object::ObjectIdentity;
-pub use owner::{OpResult, Owner, Policy, Request, Status};
+pub use owner::{OpResult, Owner, Policy, Request, Status, DEFAULT_HISTORY_WINDOW};
 pub use record::{Offered, Record};
 pub use relation::{Property, PropertyValue, Relation, Relationship};
 pub use revision::Revision;
 pub use statement::OwnerStatement;
 #[cfg(feature = "sqlite")]
 pub use store::SqliteStore;
-pub use store::{MemoryStore, OwnerStore, RecordStore, StoreError};
+pub use store::{
+    BoundedOwnerStore, HistoryWindow, MemoryStore, OwnerStore, RecordStore, StoreError,
+};
 
 /// Compiles and runs the example in the README.
 #[cfg(doctest)]

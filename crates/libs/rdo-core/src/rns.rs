@@ -18,11 +18,13 @@ use rns_transport::destination::{
 use rns_transport::hash::AddressHash;
 use rns_transport::identity::{Identity, PrivateIdentity};
 use rns_transport::transport::{SendPacketOutcome, Transport};
-use tokio::sync::{broadcast, Mutex, Notify, Semaphore};
+use tokio::sync::{broadcast, Mutex, Semaphore};
 
 use crate::error::{RdoError, Result};
 use crate::identity::{Destination, PublicIdentity};
-use crate::owner::{OpResult, Owner, Policy, Request, MAX_MESSAGE, REQUEST_PATH};
+use crate::owner::{
+    OpResult, Owner, Policy, Request, Status, MAX_LIFETIME, MAX_MESSAGE, REQUEST_PATH,
+};
 
 /// `[time, path_hash, data]` around a `MAX_MESSAGE` byte string: array header,
 /// float64, bin8 path hash, bin32 header.
@@ -36,8 +38,11 @@ const MAX_REQUEST_TRANSFER: usize = ((4 + REQUEST_ENVELOPE + MAX_MESSAGE) / 16 +
 /// Pause between the path requests of one lookup.
 const PATH_RETRY: Duration = Duration::from_secs(2);
 
+mod changed;
+mod lazy;
 pub mod object;
 pub mod offers;
+mod owned;
 pub mod records;
 pub mod references;
 mod requests;
@@ -46,6 +51,13 @@ mod v1;
 
 #[cfg(feature = "binding-v1")]
 pub use v1::{object_name, register_object, resolve_object};
+
+use changed::Changed;
+use lazy::{AcquireOutcome, LazyOwnerCache};
+pub use lazy::{
+    KeyError, KeyProvider, LazyOwnerConfig, OwnerMemoryStats, RdoDestinationResolver,
+    DEFAULT_MAX_ACTIVE_OWNERS, DEFAULT_MAX_CHANGED_QUEUE,
+};
 
 use requests::{exchange, link_ends, request_data, respond, Inbound};
 
@@ -101,18 +113,11 @@ async fn register(
 pub struct OwnerService {
     transport: Arc<Transport>,
     owners: StdMutex<HashMap<Destination, Arc<StdMutex<Owner>>>>,
+    lazy: Option<Arc<LazyOwnerCache>>,
     in_progress: Arc<Semaphore>,
     changed: Arc<Changed>,
     policy: Arc<dyn Policy + Send + Sync>,
     clock: Clock,
-}
-
-/// Objects with a new head since an [`offers::Outbox`] last looked. At most one
-/// entry per owned object, also if nothing ever takes them.
-#[derive(Default)]
-struct Changed {
-    objects: StdMutex<BTreeSet<Destination>>,
-    added: Notify,
 }
 
 impl OwnerService {
@@ -122,30 +127,89 @@ impl OwnerService {
         clock: Clock,
     ) -> Self {
         let in_progress = Arc::new(Semaphore::new(MAX_IN_PROGRESS));
-        let (owners, changed) = (StdMutex::default(), Arc::default());
-        Self { transport, owners, in_progress, changed, policy, clock }
+        let (owners, changed) =
+            (StdMutex::default(), Arc::new(Changed::new(DEFAULT_MAX_CHANGED_QUEUE)));
+        Self { transport, owners, lazy: None, in_progress, changed, policy, clock }
+    }
+
+    /// Creates an [`OwnerService`] that lazily activates owned binding v2 objects
+    /// through a hard-capped lease-tracked cache. Pinned owners added via
+    /// [`Self::add`] continue to be served alongside lazy objects.
+    pub fn with_lazy(
+        transport: Arc<Transport>,
+        policy: Arc<dyn Policy + Send + Sync>,
+        clock: Clock,
+        config: LazyOwnerConfig,
+    ) -> Self {
+        let in_progress = Arc::new(Semaphore::new(MAX_IN_PROGRESS));
+        let max_changed = config.max_changed_queue;
+        let lazy = Some(Arc::new(LazyOwnerCache::new(config)));
+        let (owners, changed) = (StdMutex::default(), Arc::new(Changed::new(max_changed)));
+        Self { transport, owners, lazy, in_progress, changed, policy, clock }
     }
 
     pub fn add(&self, owner: Owner) {
         lock(&self.owners).insert(owner.object(), Arc::new(StdMutex::new(owner)));
     }
 
-    /// The owner of `object`, e.g. to inspect its committed history. It stays
-    /// locked while a request on that object waits for the disk.
+    /// The pinned owner of `object`, e.g. to inspect its committed history. It
+    /// stays locked while a request on that object waits for the disk. Lazily
+    /// cached owners are never returned here.
     pub fn owner(&self, object: &Destination) -> Option<Arc<StdMutex<Owner>>> {
         lock(&self.owners).get(object).cloned()
+    }
+
+    /// Point-in-time residency, lease, cache, and queue metrics.
+    pub fn memory_stats(&self) -> OwnerMemoryStats {
+        let pinned: Vec<Arc<StdMutex<Owner>>> = lock(&self.owners).values().cloned().collect();
+        let pinned_owners = pinned.len();
+        let mut pinned_revs = 0usize;
+        let mut pinned_bytes = 0usize;
+        for owner in pinned {
+            let guard = lock(&owner);
+            pinned_revs += guard.resident_revisions();
+            pinned_bytes += guard.resident_revision_bytes();
+        }
+        let (changed_queue_len, changed_overflowed) = self.changed.snapshot();
+        match &self.lazy {
+            Some(lazy) => {
+                let cache = lazy.stats();
+                OwnerMemoryStats {
+                    pinned_owners,
+                    lazy_active_owners: cache.lazy_active_owners,
+                    live_owner_leases: cache.live_owner_leases,
+                    resident_revisions: pinned_revs + cache.resident_revisions,
+                    resident_revision_bytes: pinned_bytes + cache.resident_revision_bytes,
+                    changed_queue_len,
+                    changed_overflowed,
+                    singleflight_coalesced: cache.singleflight_coalesced,
+                    owner_evictions: cache.owner_evictions,
+                    overload_drops: cache.overload_drops,
+                    cold_hits: cache.cold_hits,
+                    warm_hits: cache.warm_hits,
+                }
+            }
+            None => OwnerMemoryStats {
+                pinned_owners,
+                resident_revisions: pinned_revs,
+                resident_revision_bytes: pinned_bytes,
+                changed_queue_len,
+                changed_overflowed,
+                ..OwnerMemoryStats::default()
+            },
+        }
     }
 
     /// Waits until a request has changed an object since the last
     /// [`offers::Outbox::deliver`].
     pub async fn changed(&self) {
-        while lock(&self.changed.objects).is_empty() {
+        while self.changed.is_empty_and_not_overflowed() {
             self.changed.added.notified().await;
         }
     }
 
-    fn take_changed(&self) -> BTreeSet<Destination> {
-        std::mem::take(&mut lock(&self.changed.objects))
+    fn take_changed(&self) -> (BTreeSet<Destination>, bool) {
+        self.changed.take()
     }
 
     /// Runs until the transport's event channels close. A request up to the
@@ -161,22 +225,105 @@ impl OwnerService {
     async fn handle(&self, link_id: AddressHash, request_id: Vec<u8>, packed: &[u8]) {
         let Some(request) = request_data(packed, REQUEST_PATH) else { return };
         let Some((destination, peer)) = link_ends(&self.transport, &link_id).await else { return };
-        let Some(owner) = self.owner(&destination) else { return };
+        if let Some(owner) = self.owner(&destination) {
+            let Ok(permit) = self.in_progress.clone().acquire_owned().await else { return };
+            let (policy, clock) = (self.policy.clone(), self.clock);
+            let (transport, changed) = (self.transport.clone(), self.changed.clone());
+            tokio::spawn(async move {
+                let _permit = permit;
+                // Signing and the store's disk I/O block; keep them off the runtime.
+                let handled = tokio::task::spawn_blocking(move || {
+                    let mut owner = lock(&owner);
+                    let head = owner.head().id;
+                    let result =
+                        owner.handle(peer.as_ref(), &destination, &request, clock(), &*policy);
+                    if owner.head().id != head {
+                        changed.record(destination);
+                    }
+                    result
+                });
+                match handled.await {
+                    Ok(Some(result)) => respond(&transport, link_id, request_id, result).await,
+                    Ok(None) => {}
+                    Err(error) => log::error!("rdo: request on link {link_id} failed: {error}"),
+                }
+            });
+            return;
+        }
+
+        let Some(lazy) = self.lazy.clone() else { return };
+        // Preserve existing drop semantics for unidentified or malformed requests.
+        let Some(peer_id) = peer.as_ref() else { return };
+        let Ok(decoded) = Request::decode(&request) else { return };
+        // Lazy owners are always binding v2 objects. Authorize BEFORE calling store or keys.
+        let allowed = match decoded.op {
+            1 => self.policy.may_propose(peer_id, &destination),
+            2 => self.policy.may_withdraw(peer_id, &destination),
+            _ => self.policy.may_read(peer_id, &destination),
+        };
+        if !allowed {
+            let denied = OpResult {
+                id: decoded.id,
+                status: Status::NotAuthorized,
+                version: None,
+                value: None,
+            }
+            .encode();
+            respond(&self.transport, link_id, request_id, denied).await;
+            return;
+        }
+        let now = (self.clock)();
+        let fresh = now < decoded.expires && decoded.expires <= now.saturating_add(MAX_LIFETIME);
+        if !fresh || decoded.object != destination {
+            let rejected =
+                OpResult { id: decoded.id, status: Status::Rejected, version: None, value: None }
+                    .encode();
+            respond(&self.transport, link_id, request_id, rejected).await;
+            return;
+        }
+
         let Ok(permit) = self.in_progress.clone().acquire_owned().await else { return };
         let (policy, clock) = (self.policy.clone(), self.clock);
         let (transport, changed) = (self.transport.clone(), self.changed.clone());
+        let req_id = decoded.id;
         tokio::spawn(async move {
             let _permit = permit;
-            // Signing and the store's disk I/O block; keep them off the runtime.
-            let handled = tokio::task::spawn_blocking(move || {
-                let mut owner = lock(&owner);
-                let head = owner.head().id;
-                let result = owner.handle(peer.as_ref(), &destination, &request, clock(), &*policy);
-                if owner.head().id != head {
-                    lock(&changed.objects).insert(destination);
-                    changed.added.notify_one();
+            // Key lookup, owner opening, signing, and store I/O block; keep them off the runtime.
+            let handled = tokio::task::spawn_blocking(move || match lazy.acquire(destination) {
+                AcquireOutcome::Leased(lease) => {
+                    let (result, revs, bytes, head_changed) = {
+                        let mut owner = lock(lease.owner());
+                        let head = owner.head().id;
+                        let result =
+                            owner.handle(peer.as_ref(), &destination, &request, clock(), &*policy);
+                        (
+                            result,
+                            owner.resident_revisions(),
+                            owner.resident_revision_bytes(),
+                            owner.head().id != head,
+                        )
+                    };
+                    lease.update_residency(revs, bytes);
+                    if head_changed {
+                        changed.record(destination);
+                    }
+                    result
                 }
-                result
+                AcquireOutcome::NotFound => None,
+                AcquireOutcome::Overloaded => Some(
+                    OpResult { id: req_id, status: Status::Error, version: None, value: None }
+                        .encode(),
+                ),
+                AcquireOutcome::Failed(error) => {
+                    log::error!(
+                        "rdo: lazy owner activation for {} failed: {error}",
+                        AddressHash::new(destination)
+                    );
+                    Some(
+                        OpResult { id: req_id, status: Status::Error, version: None, value: None }
+                            .encode(),
+                    )
+                }
             });
             match handled.await {
                 Ok(Some(result)) => respond(&transport, link_id, request_id, result).await,

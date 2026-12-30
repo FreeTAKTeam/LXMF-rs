@@ -203,10 +203,6 @@ impl TransportHandler {
         SendPacketTrace::with_packet_hash(outcome, packet_hash, None, true, dispatch)
     }
 
-    pub(super) fn has_destination(&self, address: &AddressHash) -> bool {
-        self.single_in_destinations.contains_key(address)
-    }
-
     pub(super) fn knows_destination(&self, address: &AddressHash) -> bool {
         self.single_out_destinations.contains_key(address)
     }
@@ -330,7 +326,7 @@ impl TransportHandler {
             }
             false
         } else {
-            self.single_in_destinations.contains_key(&packet.destination)
+            self.has_destination(&packet.destination)
                 || self.config.transport_enabled
                     && self.path_table.next_hop_full(&packet.destination).is_some()
         }

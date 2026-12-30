@@ -111,25 +111,27 @@ pub(super) async fn handle_link_resource_packet<'a>(
         if let Ok(advertisement) = ResourceAdvertisement::unpack(packet_for_manager.data.as_slice())
         {
             if advertisement.is_request() {
-                let limit = handler
-                    .single_in_destinations
-                    .get(&link.destination().address_hash)
-                    .cloned()
-                    .map(|destination| async move { destination.lock().await.max_request_size() });
+                let limit = match link.max_request_size() {
+                    Some(limit) => Some(limit),
+                    None => match handler
+                        .resident_in_destination_no_hit(&link.destination().address_hash)
+                    {
+                        Some(destination) => destination.lock().await.max_request_size(),
+                        None => None,
+                    },
+                };
                 if let Some(limit) = limit {
-                    if let Some(limit) = limit.await {
-                        if advertisement.transfer_size > u64::try_from(limit).unwrap_or(u64::MAX) {
-                            log::warn!(
-                                "[resource-diag] reject_request_advertisement link={} hash={} size={} limit={}",
-                                link.id(),
-                                advertisement.hash,
-                                advertisement.transfer_size,
-                                limit
-                            );
-                            reject_resource_advertisement(handler, link, iface, advertisement.hash)
-                                .await;
-                            return true;
-                        }
+                    if advertisement.transfer_size > u64::try_from(limit).unwrap_or(u64::MAX) {
+                        log::warn!(
+                            "[resource-diag] reject_request_advertisement link={} hash={} size={} limit={}",
+                            link.id(),
+                            advertisement.hash,
+                            advertisement.transfer_size,
+                            limit
+                        );
+                        reject_resource_advertisement(handler, link, iface, advertisement.hash)
+                            .await;
+                        return true;
                     }
                 }
             }

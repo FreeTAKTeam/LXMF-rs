@@ -143,11 +143,23 @@ impl Revision {
             return Err(RdoError::InvalidRevision(WITHDRAWN));
         }
         let mut named = BTreeSet::new();
-        for object in history.iter().rev().flat_map(Self::named) {
-            if named.len() == MAX_NAMED {
+        for revision in history.iter().rev() {
+            if collect_named_into(&mut named, revision, MAX_NAMED) {
                 break;
             }
-            named.insert(object);
+        }
+        Self::withdrawal_with_targets(owner, head, named)
+    }
+
+    /// Signs the withdrawal of `head` using targets already collected from
+    /// history (newest-first, up to [`MAX_NAMED`]).
+    pub(crate) fn withdrawal_with_targets(
+        owner: &SigningIdentity,
+        head: &Revision,
+        named: BTreeSet<Destination>,
+    ) -> Result<Self> {
+        if head.is_withdrawal() {
+            return Err(RdoError::InvalidRevision(WITHDRAWN));
         }
         Self::sign_withdrawal(owner, head.object, head.id, &head.type_iri, named)
     }
@@ -226,6 +238,22 @@ fn encode(fields: [Value; 4], signature: &[u8; 64]) -> Vec<u8> {
     items.extend(fields);
     items.push(Value::Bytes(signature.to_vec()));
     cbor::encode(&Value::Array(items))
+}
+
+/// Inserts destinations named by `revision` (in sorted `BTreeSet` order) into
+/// `named`, stopping once `named.len() == limit`. Returns `true` when full.
+pub(crate) fn collect_named_into(
+    named: &mut BTreeSet<Destination>,
+    revision: &Revision,
+    limit: usize,
+) -> bool {
+    for object in revision.named() {
+        if named.len() >= limit {
+            return true;
+        }
+        named.insert(object);
+    }
+    named.len() >= limit
 }
 
 /// The list in the withdrawal of a Relationship or Property.

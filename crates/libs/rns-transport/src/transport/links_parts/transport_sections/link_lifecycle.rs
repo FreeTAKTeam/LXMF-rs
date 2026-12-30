@@ -84,7 +84,7 @@ impl Transport {
             let packet = link_guard.try_teardown();
             super::requests::retire_closed_link(&mut handler, &mut link_guard);
             handler.out_links.retain(|_, current| !Arc::ptr_eq(current, link));
-            handler.in_links.retain(|_, current| !Arc::ptr_eq(current, link));
+            handler.retain_in_links(|_, current| !Arc::ptr_eq(current, link));
             handler.resource_manager.remove_link_state(link_id);
             super::resource_wire::publish_resource_events_for_link(
                 &mut handler,

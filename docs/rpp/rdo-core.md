@@ -281,6 +281,73 @@ opened or changed again, even with its database.
   object and up to 32 at once. SQLite has one writer, so commits of different
   objects in one database queue for it.
 
+### Many objects on one node
+
+By default a node opens every owner and registers every Destination at startup,
+and keeps every revision in memory. That is the right choice for a small store.
+With many objects, let the node look them up when a peer asks:
+
+```rust
+let store = Arc::new(SqliteStore::open("rdo.db")?);
+let keys: Arc<dyn KeyProvider> = Arc::new(my_keys); // the application's key storage
+transport.set_destination_resolver(
+    Arc::new(RdoDestinationResolver::new(store.clone(), keys.clone())),
+    LazyDestinationConfig::default(),
+);
+let config = LazyOwnerConfig::new(store, keys);
+let owners = Arc::new(OwnerService::with_lazy(transport, policy, system_clock, config));
+```
+
+- **Bounds.** At most `max_active_destinations` Destinations and
+  `max_active_owners` owners are in memory (1,024 each), and each owner keeps its
+  last `history_window` revisions (2). The least recently used one goes first,
+  never one with an open Link or a running request. `lazy_destination_stats` and
+  `memory_stats` report the current numbers.
+- **What starts a lookup.** Only a path request or a Link request, off the packet
+  loop. An address that is not in the store is remembered as absent for 5 s, so
+  an object created just after such a miss can take that long to answer.
+- **At capacity or after 2 s** a path or Link request is treated as one for an
+  unknown address: a transit node still forwards it. An operation that arrives
+  while all owners are busy gets ERROR.
+- **Authorization comes first.** The policy decides before the key or the history
+  is read. Batch reads, lookups and `Outbox` never ask for the private key.
+- **Older revisions stay in the store.** An identical retry and a withdrawal read
+  them there, with the same results as a full history.
+- `OwnerService::add` and `rns::object::register` still work beside it, for
+  objects that should always be in memory. Binding v1 objects need them.
+- An object from a database of before 0.21 has no key in the store. It is left out of
+  batch reads and offers until its first operation.
+- The first open after an upgrade adds an index of revision IDs to the database
+  (schema 4). It continues after an interruption. Earlier releases cannot open the
+  database afterwards.
+
+Measured on 2026-12-30 with `examples/owner_scale_bench`: a laptop (Core Ultra 7
+165H, ext4), one owner and one client over loopback TCP. 256-byte payloads, one
+revision per object and 5,000 for one of them. "All" opens everything at startup; the
+other rows give both caps. Each run reads up to 200 objects cold, then the same
+ones warm, then 200 others.
+
+| Objects | In memory | Ready | Peak RSS | Destinations / owners | Revisions | Cold p50 / p99 | Warm p50 / p99 |
+|---:|---|---:|---:|---:|---:|---:|---:|
+| 100,000 | All | 9.95 s | 379 MiB | 100,000 / 100,000 | 105,002 | 3.4 / 10.5 ms | 2.0 / 8.8 ms |
+| 100,000 | 1,024 | 0.27 s | 26 MiB | 401 / 401 | 402 | 3.5 / 5.0 ms | 1.6 / 2.8 ms |
+| 100,000 | 64 | 0.27 s | 22 MiB | 64 / 64 | 65 | 4.3 / 9.9 ms | 2.1 / 4.1 ms |
+| 800,000 | All | 77.3 s | 2,863 MiB | 800,000 / 800,000 | 805,002 | 3.4 / 5.0 ms | 1.8 / 2.9 ms |
+| 800,000 | 1,024 | 0.27 s | 26 MiB | 401 / 401 | 402 | 3.7 / 5.9 ms | 1.8 / 2.8 ms |
+| 800,000 | 64 | 0.27 s | 23 MiB | 64 / 64 | 65 | 3.6 / 16.5 ms | 1.4 / 2.8 ms |
+
+"Ready" includes a fixed 0.25 s wait for the connection and the first read. A
+closed Link holds its Destination for up to 1 s, until the transport removes it.
+With a cap of 64, three or four of about 265 Links opened in a row found no free
+slot, and their lookups succeeded on the 2 s retry. Set the cap well above the
+number of Links that open in one second.
+
+```sh
+cargo build --release -p rdo-core --features rns,sqlite --example owner_scale_bench
+target/release/examples/owner_scale_bench --mode seed --dir DIR --objects 800000
+target/release/examples/owner_scale_bench --mode lazy --dir DIR --active-cap 64
+```
+
 `cargo run --release -p rdo-core --features sqlite --example owner_commits [DIR]`
 measures commits per second on a disk and database bytes per revision and object.
 
@@ -333,6 +400,14 @@ measures commits per second on a disk and database bytes per revision and object
   database, missing and altered rows, replay expiry and bounds, and a database
   of the first schema. Loss of power is
   not tested.
+- `tests/owner_window.rs` and `tests/lazy_owner_scalability.rs` (`--features rns,sqlite`):
+  an owner with a short history answers retries and withdraws like one with all
+  of it, on both stores; concurrent first requests load an object once and commit
+  once; eviction, restart, refused callers, keyless reads, a full change queue,
+  and the schema upgrade with an interruption.
+- `rns-transport/tests/lazy_destination_resolver.rs`: a blocked lookup stops no
+  other traffic; the bound with open Links; registration, removal and timeout
+  during a lookup; unknown addresses evict nothing; transit goes on.
 - `tests/rns_owner_store.rs` (`--features rns,binding-v1`): while one object's commit waits
   for its disk, another object answers and the runtime keeps running.
 - `tests/lookup_vectors.rs` (`--features rns,binding-v1`): the seven raw v1 announce packets
@@ -376,7 +451,6 @@ RETICULUM_PY_REPO=../Reticulum cargo test -p rdo-core --all-features \
   RDO network test ([#768](https://github.com/FreeTAKTeam/LXMF-rs/issues/768)).
 - The lost-response retry after a restart is tested on the owner, not yet over
   a network with two processes.
-- Each owner keeps its whole history in memory as well as in the store.
 - Withdrawal, lookup and offers are tested between Rust nodes only, not yet with
   a Python Reticulum peer.
 - Text items are capped at 1 KiB (the RPP limit); RDO itself only caps the

@@ -2,12 +2,12 @@
 //! records, changed together in one transaction. [`RecordStore`] is the same
 //! store seen by lookups.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::{Mutex, MutexGuard};
 
-use crate::identity::{Destination, Digest, PublicIdentity};
+use crate::identity::{sha256, Destination, Digest, PublicIdentity};
 use crate::owner::{RequestId, Status};
-use crate::revision::Revision;
+use crate::revision::{collect_named_into, Revision};
 
 mod memory_records;
 mod records;
@@ -118,6 +118,59 @@ pub trait OwnerStore: Send + Sync {
     fn commit(&self, commit: &Commit<'_>, now: u64) -> StoreResult<()>;
 }
 
+/// A bounded suffix of an object's accepted revision chain, ending at `head`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HistoryWindow {
+    pub head: Digest,
+    /// Sequence number of `head` (0-based; genesis is 0).
+    pub head_seq: u64,
+    /// Accepted revisions ordered oldest-to-newest, up to `window` entries ending at `head_seq`.
+    pub revisions: Vec<Vec<u8>>,
+    /// The object's key, if it is a binding v2 object known to the store.
+    pub key: Option<PublicIdentity>,
+    /// Encoded owner statement to attach to the object's record.
+    pub statement: Option<Vec<u8>>,
+}
+
+/// Storage extension for bounded-memory owner operation: point revision lookup,
+/// suffix window loading, head-consistent withdrawal target scans, and paging.
+pub trait BoundedOwnerStore: OwnerStore + Send + Sync {
+    /// Whether the store holds an owned object with this ID.
+    fn exists(&self, object: &Destination) -> StoreResult<bool>;
+
+    /// Loads up to the last `window` revisions ending at the current head.
+    /// Returns an error if `window == 0`, or `Ok(None)` if the object is absent.
+    fn load_window(
+        &self,
+        object: &Destination,
+        window: usize,
+    ) -> StoreResult<Option<HistoryWindow>>;
+
+    /// Loads the exact stored bytes of one revision by its 32-byte ID, scoped to `object`.
+    fn load_revision(&self, object: &Destination, id: &Digest) -> StoreResult<Option<Vec<u8>>>;
+
+    /// Collects up to `limit` distinct destinations named across `object`'s
+    /// revision history, scanning newest-first in a single read snapshot asserted
+    /// against `expected_head`. Returns [`StoreError::Conflict`] if the stored
+    /// head differs from `expected_head`, or [`StoreError::UnknownObject`] if the
+    /// object is absent. Returned destinations are sorted and deduplicated.
+    fn withdrawal_targets(
+        &self,
+        object: &Destination,
+        expected_head: &Digest,
+        limit: usize,
+    ) -> StoreResult<Vec<Destination>>;
+
+    /// Pages stored revision bytes ordered `seq ASC`, returning `(seq, bytes)`
+    /// rows where `seq >= from_seq`, up to `limit` rows. Genesis is at `seq = 0`.
+    fn load_records_page(
+        &self,
+        object: &Destination,
+        from_seq: u64,
+        limit: usize,
+    ) -> StoreResult<Vec<(u64, Vec<u8>)>>;
+}
+
 /// Bounds unexpired replay records in one store, by request bytes plus 256 per
 /// record. At a bound the owner refuses new work until records expire.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -220,6 +273,103 @@ impl OwnerStore for MemoryStore {
         }
         replays.insert(commit.key, commit.replay.clone());
         Ok(())
+    }
+}
+
+impl BoundedOwnerStore for MemoryStore {
+    fn exists(&self, object: &Destination) -> StoreResult<bool> {
+        Ok(lock(&self.state).chains.contains_key(object))
+    }
+
+    fn load_window(
+        &self,
+        object: &Destination,
+        window: usize,
+    ) -> StoreResult<Option<HistoryWindow>> {
+        if window == 0 {
+            return Err(StoreError::Failed("history window must be at least 1".into()));
+        }
+        let state = lock(&self.state);
+        let Some(chain) = state.chains.get(object) else {
+            return Ok(None);
+        };
+        if chain.revisions.is_empty() {
+            return Err(StoreError::Corrupt("empty history".into()));
+        }
+        let head_seq = (chain.revisions.len() - 1) as u64;
+        let start = chain.revisions.len().saturating_sub(window);
+        let revisions = chain.revisions[start..].to_vec();
+        Ok(Some(HistoryWindow {
+            head: chain.head,
+            head_seq,
+            revisions,
+            key: chain.key,
+            statement: chain.statement.clone(),
+        }))
+    }
+
+    fn load_revision(&self, object: &Destination, id: &Digest) -> StoreResult<Option<Vec<u8>>> {
+        let state = lock(&self.state);
+        let Some(chain) = state.chains.get(object) else {
+            return Ok(None);
+        };
+        Ok(chain.revisions.iter().rev().find(|bytes| sha256(bytes) == *id).cloned())
+    }
+
+    fn withdrawal_targets(
+        &self,
+        object: &Destination,
+        expected_head: &Digest,
+        limit: usize,
+    ) -> StoreResult<Vec<Destination>> {
+        let state = lock(&self.state);
+        let chain = state.chains.get(object).ok_or(StoreError::UnknownObject)?;
+        if chain.head != *expected_head {
+            return Err(StoreError::Conflict);
+        }
+        if limit == 0 {
+            return Ok(Vec::new());
+        }
+        let mut named = BTreeSet::new();
+        for (idx, bytes) in chain.revisions.iter().rev().enumerate() {
+            let revision = records::stored(Revision::decode_stored(bytes))?;
+            if idx == 0 && revision.id != *expected_head {
+                return Err(StoreError::Corrupt(
+                    "head revision bytes do not match recorded head".into(),
+                ));
+            }
+            if collect_named_into(&mut named, &revision, limit) {
+                break;
+            }
+        }
+        Ok(named.into_iter().collect())
+    }
+
+    fn load_records_page(
+        &self,
+        object: &Destination,
+        from_seq: u64,
+        limit: usize,
+    ) -> StoreResult<Vec<(u64, Vec<u8>)>> {
+        if limit == 0 {
+            return Ok(Vec::new());
+        }
+        let state = lock(&self.state);
+        let Some(chain) = state.chains.get(object) else {
+            return Ok(Vec::new());
+        };
+        let Ok(start) = usize::try_from(from_seq) else {
+            return Ok(Vec::new());
+        };
+        if start >= chain.revisions.len() {
+            return Ok(Vec::new());
+        }
+        Ok(chain.revisions[start..]
+            .iter()
+            .take(limit)
+            .enumerate()
+            .map(|(offset, bytes)| ((start + offset) as u64, bytes.clone()))
+            .collect())
     }
 }
 
