@@ -350,12 +350,16 @@ async fn a_key_search_that_times_out_fails_the_link_without_a_request() {
         "no Link request is sent"
     );
 
-    // The next attempt retires the failed Link and searches again.
-    transport
-        .handler
-        .lock()
-        .await
-        .record_link_cost(destination.address_hash, Some(StampCost::from_cost(4.0).expect("cost")));
+    // The next attempt retires the failed Link and searches again. Even a 4.0
+    // search can outlast 20 ms in a debug build, so it gets the default limit.
+    {
+        let mut handler = transport.handler.lock().await;
+        handler.config.link_request_stamps.timeout = DEFAULT_STAMP_TIMEOUT;
+        handler.record_link_cost(
+            destination.address_hash,
+            Some(StampCost::from_cost(4.0).expect("cost")),
+        );
+    }
     let retry = transport.link(destination).await;
     assert!(!Arc::ptr_eq(&link, &retry));
     assert_ne!(retry.lock().await.status(), LinkStatus::Closed);
