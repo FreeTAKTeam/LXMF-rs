@@ -35,6 +35,15 @@ pub(crate) fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
+/// Replaces `target` through `tmp`, which must be on the same filesystem.
+pub(crate) fn atomic_write(tmp: &Path, target: &Path, bytes: &[u8]) -> Result<()> {
+    let mut file = fs::File::create(tmp)?;
+    file.write_all(bytes)?;
+    file.sync_all()?;
+    fs::rename(tmp, target)?;
+    Ok(())
+}
+
 /// Filesystem store: `manifests/<H>`, `staging/<H>/<index>`, `packages/<H>/…`.
 pub struct FsStore {
     root: PathBuf,
@@ -59,11 +68,7 @@ impl FsStore {
 
     fn atomic_write(&self, target: &Path, bytes: &[u8]) -> Result<()> {
         let tmp = self.root.join("tmp").join(format!("{:016x}", OsRng.next_u64()));
-        let mut file = fs::File::create(&tmp)?;
-        file.write_all(bytes)?;
-        file.sync_all()?;
-        fs::rename(&tmp, target)?;
-        Ok(())
+        atomic_write(&tmp, target, bytes)
     }
 }
 

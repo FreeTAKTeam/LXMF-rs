@@ -14,7 +14,7 @@ use rdo_core::rns::{call, open_object_link, register_object, resolve_object, Own
 use rdo_core::{lookup, Owner, Revision};
 use rns_transport::destination::link::{unpack_response_envelope, Link};
 use rns_transport::destination::{DestinationDesc, DestinationName};
-use rns_transport::hash::{address_hash, AddressHash};
+use rns_transport::hash::AddressHash;
 use rns_transport::identity::PrivateIdentity;
 use rns_transport::packet::PacketContext;
 use rns_transport::transport::Transport;
@@ -31,7 +31,7 @@ use crate::publication::Publication;
 use crate::publisher::{Publisher, PublisherLimits};
 use crate::receiver::{Pull, PullConfig};
 use crate::replay::ReplayCache;
-use crate::rns::{public_identity, run_pull, Clock, PublisherService};
+use crate::rns::{public_identity, rpp_request_data, run_pull, Clock, PublisherService};
 use crate::store::{FsStore, PackageSource};
 use crate::REQUEST_PATH;
 
@@ -43,6 +43,8 @@ use access::{Allowed, AllowedReaders};
 const PACKAGE_TYPE: &str = "https://freetakteam.github.io/rpp/ontology#Package";
 /// Chunk size for shared files: small enough for constrained links.
 pub const SHARE_CHUNK_BYTES: usize = 64 * 1024;
+const PULL_REPLAYS: usize = 4096;
+const OFFER_REPLAYS: usize = 256;
 
 /// Reads one shared file regardless of its manifest path.
 pub struct FileSource(pub PathBuf);
@@ -113,10 +115,40 @@ impl ShareNode {
     /// Registers the `rpp.receive` inbox and starts the publisher, owner and
     /// inbox services. `on_offer` is called for each verified Offer, which is
     /// answered `defer`: the operator decides later whether to pull.
+    ///
+    /// Replay state is in memory; use [`Self::start_with_replay_dir`] to also
+    /// refuse copies of early requests after a restart.
     pub async fn start(
         transport: Arc<Transport>,
         identity: PrivateIdentity,
         clock: Clock,
+        on_offer: impl Fn(ReceivedOffer) + Send + Sync + 'static,
+    ) -> Arc<Self> {
+        let replay = [PULL_REPLAYS, OFFER_REPLAYS].map(|max| ReplayCache::new(clock(), max));
+        Self::launch(transport, identity, clock, replay, on_offer).await
+    }
+
+    /// Like [`Self::start`], with replay state in `replay_dir`. Give each node
+    /// identity its own directory and keep it across restarts.
+    pub async fn start_with_replay_dir(
+        transport: Arc<Transport>,
+        identity: PrivateIdentity,
+        clock: Clock,
+        replay_dir: &Path,
+        on_offer: impl Fn(ReceivedOffer) + Send + Sync + 'static,
+    ) -> Result<Arc<Self>> {
+        let replay = [
+            ReplayCache::open(replay_dir.join("publisher.replay"), clock(), PULL_REPLAYS)?,
+            ReplayCache::open(replay_dir.join("inbox.replay"), clock(), OFFER_REPLAYS)?,
+        ];
+        Ok(Self::launch(transport, identity, clock, replay, on_offer).await)
+    }
+
+    async fn launch(
+        transport: Arc<Transport>,
+        identity: PrivateIdentity,
+        clock: Clock,
+        [pull_replay, offer_replay]: [ReplayCache; 2],
         on_offer: impl Fn(ReceivedOffer) + Send + Sync + 'static,
     ) -> Arc<Self> {
         let signer = SigningIdentity::from_private_bytes(&identity.to_private_key_bytes());
@@ -130,7 +162,7 @@ impl ShareNode {
                     .is_some_and(|set| set.contains(&request.requester.hash()))
             })
         };
-        let engine = Publisher::new(policy, PublisherLimits::default(), clock());
+        let engine = Publisher::with_replay(policy, PublisherLimits::default(), pull_replay);
         let publisher = Arc::new(PublisherService::new(transport.clone(), engine, clock));
         let owners = Arc::new(OwnerService::new(
             transport.clone(),
@@ -157,7 +189,9 @@ impl ShareNode {
         let owners = node.owners.clone();
         tokio::spawn(async move { owners.run().await });
         let this = node.clone();
-        tokio::spawn(async move { this.run_inbox(inbox_destination, on_offer).await });
+        tokio::spawn(
+            async move { this.run_inbox(inbox_destination, offer_replay, on_offer).await },
+        );
         node
     }
 
@@ -355,10 +389,10 @@ impl ShareNode {
     async fn run_inbox(
         self: Arc<Self>,
         inbox: AddressHash,
+        mut replay: ReplayCache,
         on_offer: impl Fn(ReceivedOffer) + Send + Sync + 'static,
     ) {
         let me = self.signer.public();
-        let mut replay = ReplayCache::new((self.clock)(), 256);
         let mut data = self.transport.received_data_events();
         loop {
             let event = match data.recv().await {
@@ -370,7 +404,7 @@ impl ShareNode {
                 continue;
             }
             let (Some(request_id), Some(request)) =
-                (event.request_id, rpp_request(event.data.as_slice()))
+                (event.request_id, rpp_request_data(event.data.as_slice()))
             else {
                 continue;
             };
@@ -432,19 +466,6 @@ impl ShareNode {
                 }
             }
         }
-    }
-}
-
-fn rpp_request(packed: &[u8]) -> Option<Vec<u8>> {
-    let mut cursor = std::io::Cursor::new(packed);
-    let value = rmpv::decode::read_value(&mut cursor).ok()?;
-    match value.as_array()?.as_slice() {
-        [_, path, rmpv::Value::Binary(data)]
-            if path.as_slice() == Some(address_hash(REQUEST_PATH.as_bytes()).as_slice()) =>
-        {
-            Some(data.clone())
-        }
-        _ => None,
     }
 }
 

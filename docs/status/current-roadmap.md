@@ -3895,6 +3895,13 @@ manifest and reaches `complete_verified`. Python network interop, loss/LoRa
 runs, REM priority lanes and the RDO network gate remain open; see
 [the contract](../rpp/rpp-core.md). No Python parity row changes.
 
+Since 2026-12-30 (#914) a publisher or inbox can keep its replay records on disk
+(`ReplayCache::open`, `ShareNode::start_with_replay_dir`). It then refuses a copy
+of a request that a clock up to 60 seconds ahead issued before the restart, and
+new requests still run. Applications must opt in. Cancelling `run_pull` now closes
+its Link, so a retry starts with a free window and asks only for the missing
+chunks. Live mixed-carrier evidence stays open in #766.
+
 ## RNS 1.6.1 network stamp primitive (#768 WP1, 2026-12-19)
 
 `reticulum-rs-core` gains `stamp`, a `no_std`-compatible port of the shared

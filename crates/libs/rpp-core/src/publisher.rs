@@ -94,12 +94,21 @@ pub struct Publisher<S: PackageSource> {
 }
 
 impl<S: PackageSource> Publisher<S> {
+    /// Keeps replay state in memory. An early request (from a clock that is
+    /// ahead) can then run again after a restart; see [`Self::with_replay`].
     pub fn new(policy: Policy, limits: PublisherLimits, started_at: u64) -> Self {
+        Self::with_replay(policy, limits, ReplayCache::new(started_at, limits.replay_capacity))
+    }
+
+    /// Uses the caller's replay state, normally one from [`ReplayCache::open`],
+    /// which refuses copies across a restart. It brings its own capacity, so
+    /// `limits.replay_capacity` is not used.
+    pub fn with_replay(policy: Policy, limits: PublisherLimits, replay: ReplayCache) -> Self {
         Self {
             packages: HashMap::new(),
             plans: HashMap::new(),
             outstanding: HashMap::new(),
-            replay: ReplayCache::new(started_at, limits.replay_capacity),
+            replay,
             policy,
             limits,
             receipts: Vec::new(),
@@ -170,16 +179,17 @@ impl<S: PackageSource> Publisher<S> {
                 return Some(refusal(request_id, &error));
             }
         };
-        if served.outbound.is_some() {
-            *self.outstanding.entry(link).or_default() += 1;
-        }
         if !self.replay.contains(&key) {
             if let Err(error) =
                 self.replay.record(key, request, &served.response, control.header.expires, now)
             {
                 log::warn!("rpp: refusing request without replay state: {error}");
+                self.plans.remove(&(link, request_id));
                 return Some(refusal(request_id, &error));
             }
+        }
+        if served.outbound.is_some() {
+            *self.outstanding.entry(link).or_default() += 1;
         }
         Some(served)
     }

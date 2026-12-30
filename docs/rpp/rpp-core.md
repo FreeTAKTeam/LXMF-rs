@@ -61,9 +61,28 @@ no daemon, LXMF, RCH or REM code. Only the optional `rns` feature pulls in
 RC1 asks for `issued ≤ now`. The publisher and the inbox also accept a request
 issued up to 60 seconds ahead of their own clock (`MAX_CLOCK_SKEW_SECS`), because
 a phone's clock is rarely exact. This is a deliberate difference from RC1; the
-wire format is unchanged. After a restart, a publisher still refuses requests
-issued before it started, as RC1 asks, so a client whose clock is a few seconds
-behind waits for those seconds.
+wire format is unchanged.
+
+### Restart contract
+
+- A publisher or inbox refuses requests issued before it started, as RC1 asks, so
+  a client whose clock is a few seconds behind waits for those seconds.
+- A request from a clock that is ahead can be issued after the restart although it
+  was served before it. A `ReplayCache::open(path, …)` cache keeps the ID and
+  expiry of every served request in one file, written before the answer leaves.
+  After the restart a copy gets `REJECTED` and no Resource; the original answer is
+  not repeated, because its Link is gone. New requests, early ones included, run at
+  once.
+- The file holds one 72-byte record per request that has not expired, at most
+  `capacity` of them (under 300 KiB for the default 4096). When it is full or can't
+  be written, new requests get `ERROR` and are not served.
+- A corrupt file is replaced, and requests issued less than 61 seconds after the
+  start are refused, because a lost record could cover them.
+- Pass the cache to `Publisher::with_replay`, or start the node with
+  `ShareNode::start_with_replay_dir`, which covers pulls and Offers.
+  **`Publisher::new` and `ShareNode::start` still keep replay state in memory**, so
+  there an early request can run once more after a restart. Give every node identity
+  its own directory; two processes must not share one.
 
 A refused pull ends with `RppError::Rejected`. The wire status REJECTED carries no
 reason, so the client can only suggest checking the clocks; the publisher logs
@@ -89,6 +108,7 @@ policy (`Policy` closure) and the transport.
   feeds Resource completions on that Link into `Pull`, and tears the Link down.
   On error it drops link-local state; calling it again (also after a process
   restart with the same store) resumes from verified chunks over a new Link.
+  Dropping the future cancels the pull and closes its Link, with the same result.
 - `rdo_object_name(token)` gives the `rdo` / `object.<hex>` name to register
   Package Destinations with `add_destination`.
 
@@ -128,20 +148,23 @@ loopback RNS test:
   bytes, payload `113f`); unauthorized, expired and false-completion
   refusals; replay retry and conflict; wrong-owner manifest, oversized plan,
   corrupt chunk, conflicting duplicate and unassociated Resources; three
-  concurrent receivers; a 3 MiB disk file served from `DirSource`.
+  concurrent receivers; a 3 MiB disk file served from `DirSource`; early requests
+  (0, 1, 2 and 60 seconds ahead) refused after restarts until they expire, while
+  new ones run; corrupt and unwritable replay state; a publisher restart and a
+  cancelled Resource that free their window slots and move only missing chunks.
 - `tests/rns_transfer.rs` (`--features rns`): two transports over loopback
   TCP. The publisher announces an RDO Package Destination; the receiver
   resolves it from the announce, opens an identified Link and pulls a
   50-chunk file. Authorization is withdrawn mid-transfer, the receiver
   "restarts", and a new Link resumes with the cached manifest (one
-  ManifestRequest in total) to `complete_verified` and a promoted file.
+  ManifestRequest in total). That pull is cancelled with a request unanswered; the
+  retry asks only for the missing chunks and ends in `complete_verified` and a
+  promoted file.
 
 ### Not yet done
 
 - Python/Rust network interop for RPP itself. The RDO network gate now
   passes in both directions; see [rdo-core](rdo-core.md).
 - Transport-level loss injection and LoRa-MTU runs of the RNS test.
-- Replay state is in memory; requests issued before a restart are refused
-  through their expiry instead of persisted.
 - Capability tokens are passed to the caller's policy unparsed (RC1 assigns
   them no format).

@@ -2,7 +2,8 @@
 //! identified Link to the RDO Package Destination, `/rpp/3` Link requests
 //! and native uncompressed Resources. The first pull is cut off mid-transfer
 //! (the publisher withdraws authorization); a restarted receiver opens a new
-//! Link, reuses its cached manifest and pulls only the missing chunks.
+//! Link, reuses its cached manifest and pulls only the missing chunks. That
+//! pull is cancelled once and then retried.
 
 use std::net::{Ipv4Addr, TcpListener};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -66,10 +67,20 @@ async fn rpp_pull_over_rns_link_resumes_with_cached_manifest() {
     let open = Arc::new(AtomicBool::new(true));
     let missing_served = Arc::new(AtomicUsize::new(0));
     let manifest_requests = Arc::new(std::sync::Mutex::new(std::collections::HashSet::new()));
+    let selections = Arc::new(std::sync::Mutex::new(Vec::<Vec<u32>>::new()));
+    let sixth_missing = Arc::new(tokio::sync::Notify::new());
     let policy = {
+        let (selections, sixth_missing) = (selections.clone(), sixth_missing.clone());
         let (open, missing_served, manifest_requests) =
             (open.clone(), missing_served.clone(), manifest_requests.clone());
         Box::new(move |request: &rpp_core::publisher::AuthRequest<'_>| {
+            if let rpp_core::Body::MissingChunks { selection, .. } = &request.control.body {
+                let mut selections = selections.lock().expect("selections");
+                selections.push(selection.indexes().collect());
+                if selections.len() == 6 {
+                    sixth_missing.notify_one();
+                }
+            }
             match request.control.body.command() {
                 3 => {
                     // Replayed retries re-run policy; count distinct requests.
@@ -153,9 +164,22 @@ async fn rpp_pull_over_rns_link_resumes_with_cached_manifest() {
     open.store(true, Ordering::SeqCst);
     let mut resumed = new_pull();
     assert_eq!(resumed.progress().verified_chunks, partial.verified_chunks);
+    // Cancel while a request is unanswered, then retry with the same Pull.
+    tokio::select! {
+        biased;
+        () = sixth_missing.notified() => {}
+        ended = run_pull(&client, &me, package, &mut resumed, TIMEOUT, system_clock) => {
+            panic!("pull ended before the cancellation: {ended:?}");
+        }
+    }
+    let verified = resumed.progress().verified_chunks;
+    assert!(verified > partial.verified_chunks && verified < 49);
+    let before = selections.lock().expect("selections").len();
     let done =
         run_pull(&client, &me, package, &mut resumed, TIMEOUT, system_clock).await.expect("resume");
     assert!(done.complete_verified && done.receipt_acknowledged);
+    let asked = selections.lock().expect("selections")[before].len() as u32;
+    assert_eq!(asked, 49 - verified, "the retry asks only for the missing chunks");
     let distinct = manifest_requests.lock().expect("ids").len();
     assert_eq!(distinct, 1, "manifest fetched once, reused after restart");
 
