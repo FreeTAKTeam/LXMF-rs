@@ -273,6 +273,7 @@ fn results_stop_at_the_size_limit() {
     assert!(outcomes.iter().all(|outcome| matches!(outcome, Outcome::Record(_))));
 }
 
+#[cfg(feature = "binding-v1")]
 #[test]
 fn a_legacy_v1_owner_has_no_record() {
     let fixtures = fixtures();

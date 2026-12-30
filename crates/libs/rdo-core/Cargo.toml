@@ -6,15 +6,26 @@ rust-version.workspace = true
 license.workspace = true
 license-file.workspace = true
 repository.workspace = true
-description = "Reticulum Distributed Object (RDO) owner binding: codec, revisions, owner operations and announce lookup."
+description = "Reticulum Distributed Objects (RDO): shared objects and relationships, each with its own Reticulum Identity, address and single owner. Draft specification."
+readme = "README.md"
+documentation = "https://docs.rs/rdo-core"
+keywords = ["reticulum", "rdo", "mesh", "distributed", "ontology"]
+categories = ["network-programming", "data-structures"]
+
+[package.metadata.docs.rs]
+all-features = true
 
 [features]
 default = []
-# Raw announce validation, object resolution and the `/rdo/1/op` owner
-# service over reticulum-rs-transport Links.
+# RDO over Reticulum: raw announce validation, object lookup, and the services
+# and calls for owner operations, batch reads, references and offers over
+# reticulum-rs-transport Links.
 rns = ["dep:rns-core", "dep:rns-transport", "dep:tokio", "dep:rmpv"]
-# Durable owner store: revisions and replay records in one SQLite database.
+# Durable store: revisions, replay records and replicas in one SQLite database.
 sqlite = ["dep:rusqlite"]
+
+# The legacy owner binding v1, one shared Identity for many objects. RPP pins it.
+binding-v1 = []
 
 [dependencies]
 rns-core = { workspace = true, optional = true }
@@ -39,8 +50,12 @@ tokio-util.workspace = true
 tempfile.workspace = true
 
 [[test]]
+name = "owner_vectors"
+required-features = ["binding-v1"]
+
+[[test]]
 name = "lookup_vectors"
-required-features = ["rns"]
+required-features = ["rns", "binding-v1"]
 
 [[test]]
 name = "object_lookup_vectors"
@@ -48,7 +63,7 @@ required-features = ["rns"]
 
 [[test]]
 name = "rns_owner"
-required-features = ["rns"]
+required-features = ["rns", "binding-v1"]
 
 [[test]]
 name = "rns_records"
@@ -56,15 +71,15 @@ required-features = ["rns"]
 
 [[test]]
 name = "rns_requests"
-required-features = ["rns"]
+required-features = ["rns", "binding-v1"]
 
 [[test]]
 name = "rns_multi_hop_lookup"
-required-features = ["rns"]
+required-features = ["rns", "binding-v1"]
 
 [[test]]
 name = "rns_owner_store"
-required-features = ["rns"]
+required-features = ["rns", "binding-v1"]
 
 [[test]]
 name = "rns_references"
@@ -72,7 +87,7 @@ required-features = ["rns", "sqlite"]
 
 [[test]]
 name = "owner_sqlite"
-required-features = ["sqlite"]
+required-features = ["sqlite", "binding-v1"]
 
 [[example]]
 name = "owner_commits"
@@ -80,14 +95,14 @@ required-features = ["sqlite"]
 
 [[example]]
 name = "two_relay_lookup"
-required-features = ["rns"]
+required-features = ["rns", "binding-v1"]
 
 [lints]
 workspace = true
 
 [[test]]
 name = "python_interop"
-required-features = ["rns"]
+required-features = ["rns", "binding-v1"]
 
 [[example]]
 name = "record_fetch"

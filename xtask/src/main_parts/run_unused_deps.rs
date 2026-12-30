@@ -374,6 +374,10 @@ fn publish_wave_crates(wave: PublishWave) -> &'static [PublishedCrate] {
                     package: "rns-tools",
                     manifest_path: "crates/apps/rns-tools/Cargo.toml",
                 },
+                PublishedCrate {
+                    package: "rdo-core",
+                    manifest_path: "crates/libs/rdo-core/Cargo.toml",
+                },
             ];
             ALL_PUBLIC_CRATES
         }

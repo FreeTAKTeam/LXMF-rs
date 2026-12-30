@@ -13,8 +13,7 @@ use tokio::sync::Mutex;
 use super::{open_object_link, transport_error};
 use crate::error::Result;
 use crate::identity::Destination;
-use crate::lookup::APP_NAME;
-use crate::object::{self, ObjectIdentity, OBJECT_ASPECT};
+use crate::object::{self, ObjectIdentity, APP_NAME, OBJECT_ASPECT};
 
 /// Registers an owned object under its own Identity, so the transport answers
 /// path requests for it. When announcing the returned Destination, pass no

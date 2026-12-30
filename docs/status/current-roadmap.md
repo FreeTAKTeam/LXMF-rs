@@ -4270,3 +4270,16 @@ In the RDO network test on loopback, with Fabric relays, all 400 objects of a
 restarted node are found again in 1.1 to 1.7 seconds (34 before), also with 50 ms
 of round trip or default stamps. The first is found within 2.6 seconds, also when
 the node is still starting.
+
+## Resource retry budget restored on progress (2026-12-30)
+
+An inbound Resource segment now fails with `retry_limit_exhausted` only after
+its stalls in a row reach the retry limit. Before, stalls were counted over the
+whole segment, so a slow transfer that kept progressing still failed. An
+accepted part or a matching hashmap update restores the budget, as
+`RNS/Resource.py` does in `receive_part` and `hashmap_update_packet`.
+
+Python also restores it for duplicate and unmatched parts. Fabric does not,
+because those parts do not advance the transfer, and one that matches nothing
+may belong to another transfer. Unit tests cover all four cases; there is no
+live slow-link trace. The wire format is unchanged.

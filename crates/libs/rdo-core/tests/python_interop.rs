@@ -18,8 +18,8 @@ use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
 use std::time::Duration;
 
-use common::net::{free_port, NetObject};
-use common::FixturePolicy;
+use common::net::NetObject;
+use common::{free_port, FixturePolicy};
 use rand_core::OsRng;
 use rdo_core::batch::Outcome;
 use rdo_core::cbor::{self, Value};
