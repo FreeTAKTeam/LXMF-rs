@@ -174,18 +174,21 @@ fn the_local_index_follows_a_changed_endpoint() {
 #[test]
 fn every_offer_case() {
     let fixtures = relationship_fixtures();
-    let cases = list(&fixtures["offer"]["cases"]);
-    assert_eq!(cases.len(), 4);
+    let offer = &fixtures["offer"];
+    let cases = list(&offer["cases"]);
+    assert_eq!(cases.len(), 9);
     let sender = public(&fixtures, "editor_public_hex");
     let policy = reader_policy(&fixtures);
     for case in cases {
         with_every_store(|open: &dyn Fn() -> Arc<dyn Store>| {
             let name = text(&case["case"]);
-            // The node serves Object, so it owns it.
-            let object = vec![named_revision(&fixtures, "object")];
-            let signer = object_signer(&fixtures, "Object");
+            // The node owns the object it serves, which is held first.
+            let serves = case.get("serves").unwrap_or(&offer["serves"]);
+            let (served, others) = list(&case["held_before"]).split_first().expect("held");
+            let object = vec![named_revision(&fixtures, text(served))];
+            let signer = object_signer(&fixtures, text(&serves[0]));
             Owner::create_object(signer, object, open()).expect("owner");
-            for held in &list(&case["held_before"])[1..] {
+            for held in others {
                 let held = [record(&fixtures, text(held))];
                 assert_eq!(open().keep(&held, &terms(1, Scope::Any)), Ok(vec![true]));
             }
@@ -205,6 +208,10 @@ fn every_offer_case() {
                 let held = store.record(&object).expect("record");
                 assert_eq!(held.as_ref(), expected.get(&object), "{name}: {}", binding["label"]);
             }
+            let Some(lookup) = case.get("lookup_after") else { return };
+            let request = hex(&lookup["request"]["cbor_hex"]);
+            let result = answer(Some(&sender), &request, &policy, &*store, 9).expect("store");
+            assert_eq!(result, Some(hex(&lookup["result"]["cbor_hex"])), "{name}: lookup");
         });
     }
 }
@@ -231,9 +238,11 @@ fn chain(key: &SigningIdentity) -> [Revision; 4] {
     let first = Revision::sign(key, id(key), None, RELATIONSHIP, relationship([1; 16], X));
     let first = first.expect("genesis");
     let next = |head: &Revision, body| head.successor(key, body).expect("successor");
-    let second = next(&first, Some(relationship([2; 16], Y)));
-    let third = next(&second, Some(relationship([3; 16], Y)));
-    let withdrawn = next(&third, None);
+    let second = next(&first, relationship([2; 16], Y));
+    let third = next(&second, relationship([3; 16], Y));
+    let chain = [first, second, third];
+    let withdrawn = Revision::withdrawal(key, &chain).expect("withdrawal");
+    let [first, second, third] = chain;
     [first, second, third, withdrawn]
 }
 
@@ -397,6 +406,52 @@ fn owned_heads_are_in_the_index_and_offers_leave_them_alone() {
         let record = open().record(&id(&key_)).expect("store").expect("held");
         assert!(Record::accept_any(&record).expect("valid").revision().is_withdrawal());
     });
+}
+
+/// Earlier releases withdrew a Relationship with null. A database may still hold
+/// such a withdrawal, of an owned object and of a replica.
+#[cfg(feature = "sqlite")]
+#[test]
+fn a_stored_withdrawal_of_the_earlier_form() {
+    let fixtures = relationship_fixtures();
+    let invalid = list(&fixtures["invalid_revisions"]).iter();
+    let earlier = |name| hex(&invalid.clone().find(|c| c["case"] == name).expect(name)["cbor_hex"]);
+    let dir = tempfile::tempdir().expect("tempdir");
+    let path = dir.path().join("rdo.db");
+    let open = || Arc::new(rdo_core::SqliteStore::open(&path).expect("store"));
+    let owned = |label, name| {
+        let genesis = vec![named_revision(&fixtures, name)];
+        Owner::create_object(object_signer(&fixtures, label), genesis, open()).expect(name)
+    };
+    let withdrawn = owned("RolesByC", "roles_by_c").object();
+    owned("Object", "object");
+    let replica = record(&fixtures, "name_property");
+    let any = terms(1, Scope::Any);
+    assert_eq!(open().keep(std::slice::from_ref(&replica), &any), Ok(vec![true]));
+    let bytes = earlier("withdrawal_of_relationship_with_null");
+    let property = earlier("withdrawal_of_property_with_null");
+    let database = rusqlite::Connection::open(&path).expect("database");
+    let execute = |sql, values: &[&dyn rusqlite::ToSql]| {
+        assert_eq!(database.execute(sql, values), Ok(1), "{sql}");
+    };
+    let head = rdo_core::identity::sha256(&bytes);
+    execute("INSERT INTO rdo_revisions VALUES (?1, 1, ?2)", &[&withdrawn, &bytes]);
+    execute("UPDATE rdo_objects SET head = ?2 WHERE object = ?1", &[&withdrawn, &head]);
+    execute("UPDATE rdo_replicas SET revision = ?1", &[&property]);
+    database.execute("DELETE FROM rdo_references", []).expect("index");
+    drop(database);
+
+    // Its owner cannot open it. The other objects are not affected.
+    let refused = Owner::open_object(object_signer(&fixtures, "RolesByC"), open());
+    assert!(matches!(refused.err(), Some(rdo_core::RdoError::InvalidRevision(_))));
+    Owner::open_object(object_signer(&fixtures, "Object"), open()).expect("another object");
+    // The replica still keeps an older copy away.
+    let object = replica.object().destination();
+    assert_eq!(open().keep(&[replica], &any), Ok(vec![true]));
+    let held = open().record(&object).expect("store").expect("held");
+    assert!(held.windows(property.len()).any(|bytes| bytes == property));
+    let served = destination(&fixtures, "Object");
+    assert_eq!(open().referring(&Query::new(served), 9), Ok(vec![]));
 }
 
 /// A v1 object shares its key with others, so nobody could check its record.

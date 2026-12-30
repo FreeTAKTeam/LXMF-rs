@@ -132,6 +132,10 @@ fn fields<const N: usize>(entries: [(u64, Option<Value>); N]) -> BTreeMap<u64, V
     entries.into_iter().filter_map(|(key, value)| Some((key, value?))).collect()
 }
 
+pub(crate) fn is_relation(type_iri: &str) -> bool {
+    matches!(type_iri, RELATIONSHIP | PROPERTY)
+}
+
 /// A revision that says something about other objects.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Relation {
