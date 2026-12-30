@@ -52,7 +52,7 @@ pub(in crate::transport) async fn handle_check_links<'a>(
     }
 
     for addr in &links_to_remove {
-        handler.in_links.remove(addr);
+        handler.remove_in_link(addr);
     }
     for link_id in &closed_link_ids {
         handler.resource_manager.remove_link_state(*link_id);

@@ -35,11 +35,16 @@ pub trait RecordSource: Send + Sync {
 }
 
 /// The current heads of the owned v2 objects. A legacy v1 object has no
-/// record, so its owner supplies none.
+/// record, so its owner supplies none. When lazy mode is enabled, non-pinned
+/// owned objects are served directly from the bounded store without invoking
+/// [`super::KeyProvider`] or hydrating an [`Owner`](crate::Owner).
 impl RecordSource for OwnerService {
     fn record(&self, object: &Destination) -> Result<Option<Vec<u8>>> {
-        let record = self.owner(object).and_then(|owner| lock(&owner).record().ok());
-        Ok(record.map(|record| record.encode()))
+        if let Some(owner) = self.owner(object) {
+            let record = lock(&owner).record().ok();
+            return Ok(record.map(|record| record.encode()));
+        }
+        self.owned_head_record_encoded(object)
     }
 }
 
@@ -93,10 +98,7 @@ impl Entry {
 
     pub fn admits(&self, destination: &Destination) -> bool {
         match self {
-            Self::Objects(owners) => {
-                let owner = owners.owner(destination);
-                owner.is_some_and(|owner| lock(&owner).is_object_identity())
-            }
+            Self::Objects(owners) => owners.admits_v2(destination),
             Self::Node(node) => node == destination,
         }
     }

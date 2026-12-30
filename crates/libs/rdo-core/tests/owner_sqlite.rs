@@ -381,7 +381,15 @@ fn a_database_of_the_first_schema_is_upgraded() {
     assert_eq!(send(&mut owner, &request), applied, "replay records are kept");
     let version: i64 =
         raw(&path).pragma_query_value(None, "user_version", |row| row.get(0)).expect("version");
-    assert!(version > 1);
+    assert_eq!(version, 4);
+    let has_index: bool = raw(&path)
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_rdo_revisions_object_id')",
+            [],
+            |row| row.get(0),
+        )
+        .expect("index");
+    assert!(has_index);
 }
 
 #[test]

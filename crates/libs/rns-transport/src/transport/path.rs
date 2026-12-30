@@ -1,8 +1,15 @@
+use super::lazy_destinations::{defer_cold_lookup, PendingLazyPacket};
 use super::path_timing::routed_link_proof_wait;
 use super::*;
 use crate::destination::link::clamp_link_request_signalling_mtu;
 use crate::iface::InterfaceMode;
 use crate::packet::{DestinationType, Header, HeaderType, PacketType, PropagationType};
+
+mod requests;
+pub(super) use requests::{
+    handle_decoded_path_request, handle_decoded_path_request_local,
+    handle_decoded_path_request_transit, handle_path_request,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct RouteDecision {
@@ -161,145 +168,6 @@ async fn send_to_next_hop_with_policy<'a>(
     maybe_iface.is_some()
 }
 
-pub(super) async fn handle_path_request<'a>(
-    packet: &Packet,
-    handler: &mut MutexGuard<'a, TransportHandler>,
-    iface: AddressHash,
-) {
-    let manager = handler.iface_manager.clone();
-    let cost = manager.lock().await.shared_config(&iface).and_then(|config| config.pr_cost);
-    let decoded = handler.path_requests.decode_with_cost(packet.data.as_slice(), iface, cost);
-    if let Some(request) = decoded {
-        handle_decoded_path_request(request, handler, iface).await;
-    }
-}
-
-pub(super) async fn handle_decoded_path_request<'a>(
-    request: PathRequest,
-    handler: &mut MutexGuard<'a, TransportHandler>,
-    iface: AddressHash,
-) {
-    if let Some(dest) = handler.single_in_destinations.get(&request.destination).cloned() {
-        let app_data = handler.single_in_destination_app_data.get(&request.destination).cloned();
-        if !handler.path_requests.allow_local_response(
-            &request.destination,
-            request.requesting_transport,
-            &request.tag_bytes,
-            iface,
-        ) {
-            log::trace!(
-                "tp({}): suppressing repeated local path response for {} on {}",
-                handler.config.name,
-                request.destination,
-                iface
-            );
-            return;
-        }
-
-        let response = dest
-            .lock()
-            .await
-            .path_response_with_tag(OsRng, app_data.as_deref(), Some(request.tag_bytes.as_slice()))
-            .expect("valid path response");
-
-        handler.send(TxMessage { tx_type: TxMessageType::Direct(iface), packet: response }).await;
-
-        log::trace!("tp({}): send direct path response over {}", handler.config.name, iface);
-
-        return;
-    }
-
-    if handler.config.transport_enabled {
-        if let Some(entry) = handler.path_table.get(&request.destination) {
-            let next_hop = entry.received_from;
-            let learned_iface = entry.iface;
-            let hops = entry.hops;
-
-            if let Some(requestor_id) = request.requesting_transport {
-                if requestor_id == next_hop {
-                    log::trace!(
-                        "tp({}): dropping circular path request from {}",
-                        handler.config.name,
-                        request.destination
-                    );
-                    return;
-                }
-            }
-
-            let incoming_iface_mode = handler.iface_manager.lock().await.mode(&iface);
-            // Reference parity (issue #516): Python Reticulum
-            // `Transport.py` (~line 3044) suppresses a known-path
-            // response when the request arrived on a MODE_ROAMING
-            // interface and the known next hop is attached to that
-            // same interface (`attached_interface == received_from`),
-            // because roaming peers are expected to move and answering
-            // would pin a stale route. Behavior here matches the
-            // reference exactly; regression coverage lives in
-            // `tests_parts/module_prelude.rs`
-            // (`roaming_iface_suppresses_known_path_response_when_next_hop_is_same_iface`,
-            // `roaming_iface_delays_known_path_response_when_next_hop_differs`,
-            // `roaming_suppression_only_applies_to_roaming_mode`).
-            if incoming_iface_mode == Some(InterfaceMode::Roaming) && learned_iface == iface {
-                log::trace!(
-                    "tp({}): suppressing roaming same-iface path response for {}",
-                    handler.config.name,
-                    request.destination
-                );
-                return;
-            }
-
-            if incoming_iface_mode == Some(InterfaceMode::Roaming) {
-                handler.announce_table.add_response_with_extra_grace(
-                    request.destination,
-                    iface,
-                    hops,
-                    super::announce_table::PATH_RESPONSE_ROAMING_GRACE,
-                );
-            } else {
-                handler.announce_table.add_response(request.destination, iface, hops);
-            }
-
-            log::trace!(
-                "tp({}): scheduled remote path response to {} ({} hops) over {}",
-                handler.config.name,
-                request.destination,
-                hops,
-                iface
-            );
-
-            return;
-        }
-    }
-
-    if handler.config.transport_enabled {
-        let search = handler.iface_manager.lock().await.unknown_path_search(&iface);
-        let Some(search) = search else {
-            log::trace!(
-                "tp({}): not searching for unknown path {} from non-discovery iface {}",
-                handler.config.name,
-                request.destination,
-                iface
-            );
-            return;
-        };
-        let slowest_bitrate = handler.iface_manager.lock().await.lowest_interface_bitrate();
-        handler
-            .path_requests
-            .set_request_timeout_lower_bound(medium_path_timeout_for_bitrate(slowest_bitrate));
-        if let Some(packet) = handler.path_requests.relay(&request, Some(iface)) {
-            let dispatch = handler
-                .send_recursive_path_request_with_modes(
-                    TxMessage { tx_type: TxMessageType::Broadcast(Some(iface)), packet },
-                    search.mode_filter(),
-                )
-                .await;
-            if dispatch.sent_ifaces == 0 && dispatch.queued_ifaces == 0 {
-                handler.path_requests.mark_discovery_unsent(&request.destination);
-            }
-        }
-    }
-}
-
 pub(super) async fn handle_fixed_destinations<'a>(
     packet: &Packet,
     handler: &mut MutexGuard<'a, TransportHandler>,
@@ -325,7 +193,7 @@ pub(super) async fn handle_link_request_as_destination<'a>(
     destination: Arc<Mutex<SingleInputDestination>>,
     packet: &Packet,
     iface: AddressHash,
-    mut handler: MutexGuard<'a, TransportHandler>,
+    handler: &mut MutexGuard<'a, TransportHandler>,
 ) {
     let mut destination = destination.lock().await;
     match destination.handle_packet(packet) {
@@ -351,6 +219,7 @@ pub(super) async fn handle_link_request_as_destination<'a>(
                 if let Ok(mut link) = link {
                     link.set_ingress_iface(iface);
                     link.follow_proof_policy(&destination.proof_policy);
+                    link.set_max_request_size(destination.max_request_size());
                     log::trace!(
                         "[tp] link_proof_tx dst={} link_id={}",
                         packet.destination,
@@ -365,14 +234,16 @@ pub(super) async fn handle_link_request_as_destination<'a>(
                         })
                         .await;
 
+                    let saved_link_id = *link.id();
+                    let dest_hash = link.destination().address_hash;
                     log::debug!(
                         "tp({}): save input link {} for destination {}",
                         handler.config.name,
-                        link.id(),
-                        link.destination().address_hash
+                        saved_link_id,
+                        dest_hash
                     );
 
-                    handler.in_links.insert(*link.id(), Arc::new(Mutex::new(link)));
+                    handler.insert_in_link(saved_link_id, Arc::new(Mutex::new(link)), dest_hash);
                 }
             }
         }
@@ -465,12 +336,28 @@ pub(super) async fn handle_link_request<'a>(
         packet.context as u8,
         packet.header.hops
     );
-    let from_local_client = handler.iface_manager.lock().await.is_local_client_interface(&iface);
-    if let Some(destination) = handler.single_in_destinations.get(&packet.destination).cloned() {
+    if let Some((destination, _)) =
+        handler.resident_in_destination_with_hit(&packet.destination, true)
+    {
         log::trace!("tp({}): handle link request for {}", handler.config.name, packet.destination);
 
-        handle_link_request_as_destination(destination, packet, iface, handler).await;
-    } else if !handler.config.transport_enabled && !from_local_client {
+        handle_link_request_as_destination(destination, packet, iface, &mut handler).await;
+        return;
+    }
+
+    let waiting = PendingLazyPacket::LinkRequest { packet: packet.clone(), iface };
+    if !defer_cold_lookup(&handler, packet.destination, waiting) {
+        handle_link_request_non_local(packet, iface, &mut handler).await;
+    }
+}
+
+pub(super) async fn handle_link_request_non_local<'a>(
+    packet: &Packet,
+    iface: AddressHash,
+    handler: &mut MutexGuard<'a, TransportHandler>,
+) {
+    let from_local_client = handler.iface_manager.lock().await.is_local_client_interface(&iface);
+    if !handler.config.transport_enabled && !from_local_client {
         log::trace!(
             "tp({}): dropping transit link request to {} because transport forwarding is disabled",
             handler.config.name,
@@ -483,9 +370,8 @@ pub(super) async fn handle_link_request<'a>(
             packet.destination
         );
 
-        handle_link_request_as_intermediate(iface, next_hop, next_iface, packet, &mut handler)
-            .await;
-    } else if !handle_unknown_owner_local_link_request(packet, iface, &mut handler).await
+        handle_link_request_as_intermediate(iface, next_hop, next_iface, packet, handler).await;
+    } else if !handle_unknown_owner_local_link_request(packet, iface, handler).await
         && !handler.hold_link_request(packet, iface).await
     {
         log::trace!(

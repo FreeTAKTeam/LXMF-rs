@@ -362,7 +362,7 @@ pub(super) async fn close_transport_requests(handler: &Arc<Mutex<TransportHandle
         link.close();
         retire_closed_link(&mut handler, &mut link);
     }
-    handler.in_links.clear();
+    handler.clear_in_links();
     handler.out_links.clear();
     super::resource_wire::publish_resource_events(&mut handler).await;
 }

@@ -190,8 +190,9 @@ pub(super) async fn handle_data<'a>(
     }
 
     if packet.header.destination_type == DestinationType::Single {
-        let has_local_destination =
-            handler.single_in_destinations.contains_key(&packet.destination);
+        let local_destination =
+            handler.resident_in_destination_with_hit(&packet.destination, false).map(|(d, _)| d);
+        let has_local_destination = local_destination.is_some();
         log::info!(
             "[tp-diag] inbound_single_data node={} dst={} iface={} local_destination={} ctx={:02x} len={}",
             handler.config.name,
@@ -201,8 +202,7 @@ pub(super) async fn handle_data<'a>(
             packet.context as u8,
             packet.data.len(),
         );
-        if let Some(destination) = handler.single_in_destinations.get(&packet.destination).cloned()
-        {
+        if let Some(destination) = local_destination {
             data_handled = true;
             let mut ratchet_used = false;
             let payload = if should_encrypt_packet(packet) {

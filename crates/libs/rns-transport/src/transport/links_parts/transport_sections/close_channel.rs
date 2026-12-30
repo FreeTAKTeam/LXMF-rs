@@ -140,7 +140,14 @@ impl Transport {
 
         let destination = Arc::new(Mutex::new(destination));
 
-        self.handler.lock().await.single_in_destinations.insert(address_hash, destination.clone());
+        let mut handler = self.handler.lock().await;
+        handler.single_in_destinations.insert(address_hash, destination.clone());
+        let pinned_len = handler.single_in_destinations.len();
+        handler
+            .lazy_destinations
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .on_pinned_registered(&address_hash, pinned_len);
 
         destination
     }
@@ -150,7 +157,13 @@ impl Transport {
         let removed_input = handler.single_in_destinations.remove(address).is_some();
         handler.single_in_destination_app_data.remove(address);
         let removed_output = handler.single_out_destinations.remove(address).is_some();
-        removed_input || removed_output
+        let pinned_len = handler.single_in_destinations.len();
+        let removed_lazy = handler
+            .lazy_destinations
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .on_deregistered(address, pinned_len);
+        removed_input || removed_output || removed_lazy
     }
 
     pub async fn find_interface_from_hash(&self, full_hash: &Hash) -> Option<AddressHash> {

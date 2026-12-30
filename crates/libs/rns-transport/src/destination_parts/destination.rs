@@ -67,6 +67,10 @@ impl Destination<PrivateIdentity, Input, Single> {
         self.deferred_proofs
     }
 
+    pub(crate) fn ratchets_enabled(&self) -> bool {
+        self.ratchet_state.enabled || self.ratchet_state.ratchets_path.is_some()
+    }
+
     /// Registers the callback asked under `ProofStrategy::App`. See
     /// `ProofRequestedHandler`'s doc comment for the reentrancy/blocking
     /// constraints this callback must honor.

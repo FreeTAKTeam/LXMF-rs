@@ -9,7 +9,7 @@ use crate::error::{RdoError, Result};
 use crate::identity::{destination_hash, Destination, PublicIdentity, SigningIdentity};
 use crate::owner::Owner;
 use crate::revision::Revision;
-use crate::store::{MemoryStore, OwnerStore};
+use crate::store::{BoundedOwnerStore, MemoryStore, OwnerStore};
 
 /// The app name of every RDO Destination.
 pub const APP_NAME: &str = "rdo";
@@ -137,5 +137,16 @@ impl Owner {
     pub fn open_object(identity: SigningIdentity, store: Arc<dyn OwnerStore>) -> Result<Self> {
         let object = ObjectIdentity::new(identity.public()).destination();
         Self::open_chain(identity, &object, store)
+    }
+
+    /// Reopens a binding v2 object keeping only the last `window` revisions
+    /// resident (`window >= 1`; see [`crate::owner::DEFAULT_HISTORY_WINDOW`]).
+    /// Out-of-window replay and withdrawal scans use `store` directly.
+    pub fn open_object_window(
+        identity: SigningIdentity,
+        store: Arc<dyn BoundedOwnerStore>,
+        window: usize,
+    ) -> Result<Self> {
+        Self::from_window(identity, store, window)
     }
 }

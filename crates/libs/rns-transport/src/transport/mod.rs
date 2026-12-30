@@ -74,6 +74,10 @@ pub use packet_signal::{PacketSignal, PacketSignalCache};
 mod destination_cache;
 mod destination_proof;
 pub use destination_proof::{DestinationProof, ReceivedDataWithProof};
+mod lazy_destinations;
+pub use lazy_destinations::{
+    DestinationResolver, LazyDestinationConfig, LazyDestinationStats, ResolvedDestination,
+};
 mod packet_disk_cache;
 mod path_request_wire;
 mod path_requests;
@@ -99,52 +103,7 @@ pub use reticulum_path_store::{
 };
 
 #[cfg(feature = "storage")]
-pub mod test_bridge {
-    use std::cell::RefCell;
-    use std::collections::HashMap;
-    use std::rc::Rc;
-
-    use crate::storage::messages::MessageRecord;
-
-    pub trait InboundTestBridge: Send + Sync {
-        fn accept_inbound_for_test(&self, record: MessageRecord) -> std::io::Result<()>;
-    }
-
-    thread_local! {
-        static BRIDGE: RefCell<HashMap<String, Rc<dyn InboundTestBridge>>> =
-            RefCell::new(HashMap::new());
-    }
-
-    pub fn reset() {
-        BRIDGE.with(|bridge| bridge.borrow_mut().clear());
-    }
-
-    pub fn register(identity: impl Into<String>, daemon: Rc<dyn InboundTestBridge>) {
-        BRIDGE.with(|bridge| {
-            bridge.borrow_mut().insert(identity.into(), daemon);
-        });
-    }
-
-    pub fn deliver_outbound(record: &MessageRecord) -> bool {
-        let daemon = BRIDGE.with(|bridge| bridge.borrow().get(&record.destination).cloned());
-        let Some(daemon) = daemon else {
-            return false;
-        };
-
-        let inbound = MessageRecord {
-            id: record.id.clone(),
-            source: record.source.clone(),
-            destination: record.destination.clone(),
-            title: record.title.clone(),
-            content: record.content.clone(),
-            timestamp: record.timestamp,
-            direction: "in".into(),
-            fields: record.fields.clone(),
-            receipt_status: None,
-        };
-        daemon.accept_inbound_for_test(inbound).is_ok()
-    }
-}
+pub mod test_bridge;
 
 // Transport-wide packet tracing remains off by default to keep runtime noise low.
 const PACKET_TRACE: bool = false;
@@ -261,6 +220,7 @@ pub(crate) struct TransportHandler {
     link_table: LinkTable,
     single_in_destinations: HashMap<AddressHash, Arc<Mutex<SingleInputDestination>>>,
     single_in_destination_app_data: HashMap<AddressHash, Vec<u8>>,
+    lazy_destinations: Arc<std::sync::Mutex<lazy_destinations::LazyDestinationState>>,
     single_out_destinations: HashMap<AddressHash, Arc<Mutex<SingleOutputDestination>>>,
     announced_link_costs: HashMap<AddressHash, rns_core::stamp::StampCost>,
     single_out_destinations_removed_total: u64,
@@ -350,6 +310,7 @@ pub struct Transport {
     iface_messages_tx: broadcast::Sender<RxMessage>,
     resource_events_tx: broadcast::Sender<ResourceEvent>,
     handler: Arc<Mutex<TransportHandler>>,
+    lazy_destinations: Arc<std::sync::Mutex<lazy_destinations::LazyDestinationState>>,
     iface_manager: Arc<Mutex<InterfaceManager>>,
     path_table_persistence: reticulum_path_store::PathTablePersistence,
     cancel: CancellationToken,
