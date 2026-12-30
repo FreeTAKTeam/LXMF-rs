@@ -233,8 +233,8 @@
     },
     {
       "path": "docs/contracts/sdk-v2-feature-matrix.md",
-      "bytes": 13263,
-      "sha256": "ad1336f6395cc77e511361ce836a65a0cede7a635fc18ba14f8d3ec75a74777f"
+      "bytes": 13295,
+      "sha256": "a779d5ab79c8e285f61b1207352e739eed88649b344fc0dc3993d261638e0d22"
     },
     {
       "path": "docs/contracts/sdk-v2-identity.md",

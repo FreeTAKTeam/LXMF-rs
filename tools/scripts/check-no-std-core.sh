@@ -32,4 +32,9 @@ for package in "${packages[@]}"; do
     done < <(jq -r '(.workspace_metadata // .metadata).boundaries.forbidden_core_deps[]' "$metadata")
   done
 done
+# The C ABI crate is an adapter outside the core policy, but firmware links it without std (#894).
+for features in "" alloc; do
+  echo "no_std check: rns-embedded-ffi features='${features}' target=${NO_STD_TARGET}"
+  cargo check --locked -p rns-embedded-ffi --lib --no-default-features --features "$features" --target "$NO_STD_TARGET"
+done
 echo "no_std core checks passed on ${NO_STD_TARGET}"

@@ -154,14 +154,12 @@ pub struct RnsEmbeddedV1Capabilities {
 
 impl Default for RnsEmbeddedV1Capabilities {
     fn default() -> Self {
-        let mut compile_time_capability_bits =
-            RNS_EMBEDDED_V1_CAP_BROADCAST_EXPLICIT_LIST | RNS_EMBEDDED_V1_CAP_COMPAT_LEGACY_FFI;
+        let mut compile_time_capability_bits = RNS_EMBEDDED_V1_CAP_BROADCAST_EXPLICIT_LIST
+            | RNS_EMBEDDED_V1_CAP_COMPAT_LEGACY_FFI
+            | RNS_EMBEDDED_V1_CAP_EVENT_GAP_SIGNALING;
         if cfg!(feature = "std") {
             compile_time_capability_bits |=
                 RNS_EMBEDDED_V1_CAP_MANAGED_RUNTIME | RNS_EMBEDDED_V1_CAP_BLOCKING_NEXT;
-        }
-        if cfg!(feature = "std") || cfg!(feature = "alloc") {
-            compile_time_capability_bits |= RNS_EMBEDDED_V1_CAP_EVENT_GAP_SIGNALING;
         }
         Self {
             struct_size: core::mem::size_of::<Self>(),
@@ -287,7 +285,7 @@ fn ensure_allocator_ready() {
     // because the heap is initialized exactly once before any allocation-heavy entrypoint.
     unsafe {
         if !RNS_ALLOCATOR_READY {
-            RNS_ALLOCATOR.init(RNS_ALLOCATOR_HEAP.as_mut_ptr() as usize, RNS_ALLOCATOR_HEAP.len());
+            RNS_ALLOCATOR.init(&raw mut RNS_ALLOCATOR_HEAP as usize, RNS_ALLOCATOR_HEAP_LEN);
             RNS_ALLOCATOR_READY = true;
         }
     }
