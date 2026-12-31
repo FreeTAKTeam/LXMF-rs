@@ -56,16 +56,9 @@ impl Transport {
     }
 
     pub async fn find_out_link(&self, link_id: &AddressHash) -> Option<Arc<Mutex<Link>>> {
-        let links = {
-            let handler = self.handler.lock().await;
-            handler.out_links.values().cloned().collect::<Vec<_>>()
-        };
-        for link in links {
-            if *link.lock().await.id() == *link_id {
-                return Some(link);
-            }
-        }
-        None
+        let link = self.handler.lock().await.out_links.get_by_id(link_id).cloned()?;
+        let matches = *link.lock().await.id() == *link_id;
+        matches.then_some(link)
     }
 
     pub async fn find_in_link(&self, link_id: &AddressHash) -> Option<Arc<Mutex<Link>>> {

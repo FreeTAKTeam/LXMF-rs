@@ -23,7 +23,7 @@ async fn lifecycle_fixture(
     if inbound {
         transport.handler.lock().await.in_links.insert(id, retained.clone());
     } else {
-        transport.handler.lock().await.out_links.insert(destination.address_hash, retained.clone());
+        transport.handler.lock().await.out_links.insert(destination.address_hash, id, retained.clone());
     }
     (transport, retained, peer, channel, signer)
 }
@@ -138,13 +138,14 @@ async fn retained_resource_cancel_preserves_replacement_and_native_result_after_
         channel.tx_channel.try_recv().expect("first advertisement");
         let mut replacement = Link::new(destination, transport.link_out_event_tx.clone());
         replacement.request();
+        let replacement_id = *replacement.id();
         let replacement = Arc::new(Mutex::new(replacement));
         transport
             .handler
             .lock()
             .await
             .out_links
-            .insert(destination.address_hash, replacement.clone());
+            .insert(destination.address_hash, replacement_id, replacement.clone());
         let mut events = transport.resource_events();
         assert!(matches!(
             transport.cancel_resource_on_link(&replacement, hash).await,
@@ -181,7 +182,7 @@ async fn retained_resource_cancel_preserves_replacement_and_native_result_after_
                 .lock()
                 .await
                 .out_links
-                .get(&destination.address_hash)
+                .get_by_dest(&destination.address_hash)
                 .expect("replacement"),
             &replacement
         ));
@@ -203,13 +204,14 @@ async fn retained_teardown_preserves_replacement_resource_and_closes_inbound_or_
         channel.tx_channel.try_recv().expect("retained advertisement");
         let (mut replacement, _) = activated_link_pair(destination, &signer);
         replacement.set_ingress_iface(*channel.address());
+        let replacement_id = *replacement.id();
         let replacement = Arc::new(Mutex::new(replacement));
         transport
             .handler
             .lock()
             .await
             .out_links
-            .insert(destination.address_hash, replacement.clone());
+            .insert(destination.address_hash, replacement_id, replacement.clone());
         let (_, replacement_completion) =
             observed_lifecycle_resource(&transport, &replacement).await;
         channel.tx_channel.try_recv().expect("replacement advertisement");
@@ -236,7 +238,7 @@ async fn retained_teardown_preserves_replacement_resource_and_closes_inbound_or_
         {
             let handler = transport.handler.lock().await;
             assert!(Arc::ptr_eq(
-                handler.out_links.get(&destination.address_hash).expect("replacement"),
+                handler.out_links.get_by_dest(&destination.address_hash).expect("replacement"),
                 &replacement
             ));
             assert!(!handler.in_links.values().any(|current| Arc::ptr_eq(current, &retained)));
@@ -280,7 +282,7 @@ async fn retained_teardown_keeps_old_interface_and_releases_link_before_dispatch
     assert_eq!(sent.tx_type, TxMessageType::Direct(*channel.address()));
     assert_eq!(sent.packet.destination, id);
     assert_eq!(lifecycle_plaintext(&peer, &sent.packet), id.as_slice());
-    assert!(!transport.handler.lock().await.out_links.contains_key(&destination.address_hash));
+    assert!(!transport.handler.lock().await.out_links.contains_dest(&destination.address_hash));
     assert_eq!(
         retained.lock().await.status(),
         LinkStatus::Pending,

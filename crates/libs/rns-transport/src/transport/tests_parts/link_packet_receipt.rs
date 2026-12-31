@@ -126,12 +126,13 @@ async fn owned_link_packet_proof_survives_timeout_teardown_and_cache_expiry() {
     channel.tx_channel.try_recv().expect("teardown handoff");
     let (mut replacement, _) = activated_link_pair(destination, &signer);
     replacement.set_ingress_iface(*channel.address());
+    let replacement_id = *replacement.id();
     transport
         .handler
         .lock()
         .await
         .out_links
-        .insert(destination.address_hash, Arc::new(Mutex::new(replacement)));
+        .insert(destination.address_hash, replacement_id, Arc::new(Mutex::new(replacement)));
     transport.handler.lock().await.packet_cache.lock().await.release(Duration::ZERO);
     super::inbound_processing::process_inbound_message(
         transport.handler.clone(),
@@ -162,7 +163,7 @@ async fn owned_link_packet_context_rejects_other_known_peer_and_wrong_generation
     let (_, other, other_peer, _, _) = lifecycle_fixture(false).await;
     let other_destination = other.lock().await.destination().address_hash;
     let other_id = *other.lock().await.id();
-    transport.handler.lock().await.out_links.insert(other_destination, other);
+    transport.handler.lock().await.out_links.insert(other_destination, other_id, other);
     let forged = other_peer.prove_packet(&packet);
     assert_eq!(forged.destination, other_id);
     handle_proof(forged.clone(), transport.get_handler(), *channel.address()).await;

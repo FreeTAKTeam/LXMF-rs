@@ -1,10 +1,10 @@
 impl TransportChannel {
     async fn find_link(&self) -> Option<Arc<Mutex<Link>>> {
-        let (out_links, in_link) = {
+        let (in_link, out_link) = {
             let handler = self.handler.lock().await;
             (
-                handler.out_links.values().cloned().collect::<Vec<_>>(),
                 handler.in_links.get(&self.link_id).cloned(),
+                handler.out_links.get_by_id(&self.link_id).cloned(),
             )
         };
 
@@ -12,13 +12,9 @@ impl TransportChannel {
             return Some(link);
         }
 
-        for link in out_links {
-            if *link.lock().await.id() == self.link_id {
-                return Some(link);
-            }
-        }
-
-        None
+        let link = out_link?;
+        let matches = *link.lock().await.id() == self.link_id;
+        matches.then_some(link)
     }
 
     pub fn link_id(&self) -> AddressHash {

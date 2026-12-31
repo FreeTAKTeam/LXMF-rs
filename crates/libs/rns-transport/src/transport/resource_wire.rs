@@ -260,7 +260,6 @@ pub(super) async fn retry_resource_transfers(handler: &mut TransportHandler, now
     let advertisements = handler.resource_manager.poll_outgoing(now);
     publish_resource_events(handler).await;
     for (link_id, request) in requests {
-        // `out_links` is keyed by destination, so an outbound Link is found by scanning.
         let Some(link) = handler.local_link_for_id(&link_id).await else {
             continue;
         };

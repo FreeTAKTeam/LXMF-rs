@@ -112,7 +112,7 @@ impl NativePair {
         let destination = link.destination().address_hash;
         let link = Arc::new(Mutex::new(link));
         let peer_link = Arc::new(Mutex::new(peer_link));
-        local.handler.lock().await.out_links.insert(destination, link.clone());
+        local.handler.lock().await.out_links.insert(destination, id, link.clone());
         peer.handler.lock().await.in_links.insert(id, peer_link.clone());
         Self { local, peer, link, peer_link, to_peer, to_local }
     }

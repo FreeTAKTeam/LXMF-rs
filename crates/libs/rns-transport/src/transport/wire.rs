@@ -168,17 +168,16 @@ pub(super) async fn handle_data<'a>(
         }
 
         let mut proof_packets = Vec::new();
-        for link in handler.out_links.values() {
+        if let Some(link) = handler.out_links.get_by_id(&packet.destination).cloned() {
             let mut link = link.lock().await;
-            if *link.id() != packet.destination {
-                continue;
+            if *link.id() == packet.destination {
+                link.note_signal(signal);
+                let result = link.handle_packet(packet, iface);
+                if let LinkHandleResult::Proof(proof_packet) = result {
+                    proof_packets.push(proof_packet);
+                }
+                data_handled = true;
             }
-            link.note_signal(signal);
-            let result = link.handle_packet(packet, iface);
-            if let LinkHandleResult::Proof(proof_packet) = result {
-                proof_packets.push(proof_packet);
-            }
-            data_handled = true;
         }
 
         for packet in link_packets {

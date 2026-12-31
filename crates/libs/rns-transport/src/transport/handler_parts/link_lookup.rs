@@ -18,16 +18,11 @@ impl TransportHandler {
         &self,
         link_id: &AddressHash,
     ) -> Option<Arc<Mutex<Link>>> {
-        let mut link =
-            self.in_links.get(link_id).cloned().or_else(|| self.out_links.get(link_id).cloned());
-        if link.is_none() {
-            for candidate in self.out_links.values() {
-                if *candidate.lock().await.id() == *link_id {
-                    link = Some(candidate.clone());
-                    break;
-                }
-            }
+        if let Some(link) = self.in_links.get(link_id).cloned() {
+            return Some(link);
         }
-        link
+        let link = self.out_links.get_by_id(link_id).cloned()?;
+        let matches = *link.lock().await.id() == *link_id;
+        matches.then_some(link)
     }
 }

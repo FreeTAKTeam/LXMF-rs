@@ -15,12 +15,12 @@ async fn subscriber(transport: &Transport, capacity: usize) -> InterfaceChannel 
     };
     let (mut outbound, _inbound) = activated_link_pair(destination, &signer);
     outbound.set_ingress_iface(*channel.address());
-    transport
-        .get_handler()
-        .lock()
-        .await
-        .out_links
-        .insert(destination.address_hash, Arc::new(Mutex::new(outbound)));
+    let outbound_id = *outbound.id();
+    transport.get_handler().lock().await.out_links.insert(
+        destination.address_hash,
+        outbound_id,
+        Arc::new(Mutex::new(outbound)),
+    );
     channel
 }
 

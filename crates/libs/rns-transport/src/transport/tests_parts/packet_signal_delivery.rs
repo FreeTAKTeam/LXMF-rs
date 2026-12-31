@@ -106,8 +106,13 @@ async fn handle_data_keeps_each_outgoing_links_signal_isolated() {
         ));
         outbound.set_ingress_iface(iface.address);
         events.push(tx.subscribe());
+        let outbound_id = *outbound.id();
         let outbound = Arc::new(Mutex::new(outbound));
-        handler.lock().await.out_links.insert(destination.desc.address_hash, outbound.clone());
+        handler.lock().await.out_links.insert(
+            destination.desc.address_hash,
+            outbound_id,
+            outbound.clone(),
+        );
         links.push(outbound);
         peers.push(peer);
     }

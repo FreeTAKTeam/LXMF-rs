@@ -24,7 +24,7 @@ async fn transport_register_channel_handler_dispatches_inbound_channel_message()
     ));
 
     let link_id = *outbound.id();
-    handler.lock().await.out_links.insert(destination.address_hash, Arc::new(Mutex::new(outbound)));
+    handler.lock().await.out_links.insert(destination.address_hash, link_id, Arc::new(Mutex::new(outbound)));
 
     let seen = Arc::new(StdMutex::new(Vec::new()));
     let seen_clone = seen.clone();
@@ -74,7 +74,7 @@ async fn transport_channel_message_state_tracks_delivery() {
 
     let link_id = *outbound.id();
     let outbound = Arc::new(Mutex::new(outbound));
-    handler.lock().await.out_links.insert(destination.address_hash, outbound.clone());
+    handler.lock().await.out_links.insert(destination.address_hash, link_id, outbound.clone());
     inbound.register_channel_handler(0x55AA, |_| true);
 
     let (sequence, packet) = {
@@ -197,7 +197,7 @@ async fn transport_channel_handle_supports_typed_messages() {
     ));
 
     let link_id = *outbound.id();
-    handler.lock().await.out_links.insert(destination.address_hash, Arc::new(Mutex::new(outbound)));
+    handler.lock().await.out_links.insert(destination.address_hash, link_id, Arc::new(Mutex::new(outbound)));
     let channel = transport.channel(link_id);
 
     let seen = Arc::new(StdMutex::new(Vec::new()));
@@ -246,7 +246,7 @@ async fn transport_channel_handle_can_remove_handlers() {
     ));
 
     let link_id = *outbound.id();
-    handler.lock().await.out_links.insert(destination.address_hash, Arc::new(Mutex::new(outbound)));
+    handler.lock().await.out_links.insert(destination.address_hash, link_id, Arc::new(Mutex::new(outbound)));
     let channel = transport.channel(link_id);
 
     let seen = Arc::new(StdMutex::new(Vec::new()));
@@ -310,7 +310,7 @@ async fn transport_channel_handle_can_open_channel_without_handlers() {
 
     let link_id = *outbound.id();
     let outbound = Arc::new(Mutex::new(outbound));
-    handler.lock().await.out_links.insert(destination.address_hash, outbound.clone());
+    handler.lock().await.out_links.insert(destination.address_hash, link_id, outbound.clone());
     let channel = transport.channel(link_id);
     channel.open().await.expect("open channel");
 
@@ -346,7 +346,7 @@ async fn send_resource_returns_error_when_advertisement_dispatch_drops() {
     ));
 
     let link_id = *outbound.id();
-    handler.lock().await.out_links.insert(destination.address_hash, Arc::new(Mutex::new(outbound)));
+    handler.lock().await.out_links.insert(destination.address_hash, link_id, Arc::new(Mutex::new(outbound)));
     let mut resource_events = transport.resource_events();
 
     let result = transport.send_resource(&link_id, b"resource".to_vec(), None).await;
@@ -395,7 +395,7 @@ async fn cancel_resource_sends_initiator_cancel_and_removes_outbound_state() {
 
     let link_id = *outbound.id();
     let outbound = Arc::new(Mutex::new(outbound));
-    handler.lock().await.out_links.insert(destination.address_hash, outbound.clone());
+    handler.lock().await.out_links.insert(destination.address_hash, link_id, outbound.clone());
     let mut resource_events = transport.resource_events();
 
     let resource_hash =
